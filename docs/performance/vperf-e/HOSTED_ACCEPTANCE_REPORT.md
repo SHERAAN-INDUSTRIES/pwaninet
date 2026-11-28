@@ -63,7 +63,12 @@ dashboard discover IDs cached.
 - Deploy commit: `d980ae8` on `perf/backend-api`.
 - Incident note: root filesystem hit 100% during the session; ~4 GB was
   later freed (pip cache + agent temp files) which allowed the WP2.3
-  disposable-DB suite to run. The hosted backend was observed stopped
+  disposable-DB suite to run. Full WP2.3 suite subsequently executed:
+  52 tests, OK (2 skipped) in 273.6 s — includes the feed budget test
+  and all bootstrap/header/feed/media contract tests. One stale
+  assertion in `test_header_api` (pre-VPERF-01 avatar URL contract)
+  was updated to the versioned authorized-transport contract.
+  The hosted backend was observed stopped
   once mid-session and is currently served by pid 606551 (another
   agent's restart). Disk remains ~99% full — owner should free space
   (e.g. Steam library 42 GB, ~/.cache 5 GB) for reliability.
