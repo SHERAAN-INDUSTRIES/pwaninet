@@ -11,21 +11,26 @@ class ChatUserSerializer(serializers.ModelSerializer):
     """Lightweight user serializer for chat messages, reactions, and members (zero N+1 queries)."""
     profile_pic_url = serializers.SerializerMethodField()
 
+    # VPERF-01C: emit the shared resolved URL — raw profile_pic.url points
+    # at unreachable CDN prefixes under hosted_dev.
+    profile_pic = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = [
             'id', 'username', 'first_name', 'second_name', 'last_name',
-            'profile_pic', 'profile_pic_url'
+            'profile_pic', 'profile_pic_url', 'is_online'
         ]
         read_only_fields = fields
 
+    def get_profile_pic(self, obj):
+        return self.get_profile_pic_url(obj)
+
     def get_profile_pic_url(self, obj):
-        if obj.profile_pic and hasattr(obj.profile_pic, 'url'):
-            try:
-                return obj.profile_pic.url
-            except Exception:
-                pass
-        return f"{settings.STATIC_URL}images/default_pic1.jpg"
+        # VPERF-01: shared with legacy chat surfaces — versioned avatar
+        # transport for uploads, fingerprinted static silver default.
+        from pwaninet.default_assets import resolve_avatar
+        return resolve_avatar(obj, bundled_default=False)['url']
 
 
 class LinkPreviewSerializer(serializers.ModelSerializer):

@@ -1516,7 +1516,8 @@
         }
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" style="width: 0.8rem; height: 0.8rem;"></span>...';
-        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || (document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1]) || '';
+        const csrfCookie = (name) => (document.cookie.split('; ').find(row => row.startsWith(name + '='))?.split('=')[1]) || '';
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || csrfCookie('csrftoken') || csrfCookie('pwaninet_local_csrftoken') || '';
         fetch('/messaging/v1/conversations/', {
           method: 'POST',
           headers: {

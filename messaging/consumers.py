@@ -654,12 +654,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 conversation_id=self.conversation_id
             ).exclude(user_id=self.user_id).select_related('user', 'last_read_message').first()
             if member and member.last_read_message_id:
-                reader_avatar = None
-                if hasattr(member.user, 'profile_pic') and member.user.profile_pic:
-                    try:
-                        reader_avatar = member.user.profile_pic.url
-                    except Exception:
-                        reader_avatar = None
+                from pwaninet.default_assets import resolve_avatar
+                reader_avatar = resolve_avatar(member.user, bundled_default=False)['url']
                 return {
                     'user_id': member.user_id,
                     'last_read_message_id': member.last_read_message_id,
@@ -701,12 +697,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 except Exception:
                     pass
 
-                reader_avatar = None
-                if hasattr(self.user, 'profile_pic') and self.user.profile_pic:
-                    try:
-                        reader_avatar = self.user.profile_pic.url
-                    except Exception:
-                        reader_avatar = None
+                from pwaninet.default_assets import resolve_avatar
+                reader_avatar = resolve_avatar(self.user, bundled_default=False)['url']
 
                 return target_msg.id, reader_avatar
             return None, None

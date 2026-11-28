@@ -1137,7 +1137,6 @@ def conversation_media(request, conversation_id):
     return render(request, 'messaging/partials/conversation_media_items.html', context)
 
 
-@csrf_exempt
 @login_required
 def create_conversation(request):
     """Create a new conversation or redirect to existing one."""

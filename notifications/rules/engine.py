@@ -263,8 +263,19 @@ class RulesEngine:
         # Create notification
         # Include actor information in metadata for push notifications
         actor_avatar = None
-        if event.actor and hasattr(event.actor, 'profile_picture'):
-            actor_avatar = event.actor.profile_picture.url if event.actor.profile_picture else None
+        if event.actor is not None:
+            try:
+                from pwaninet.default_assets import resolve_avatar, resolve_group_avatar
+                pic = getattr(event.actor, 'profile_pic', None)
+                group_pic = getattr(event.actor, 'group_pic', None)
+                if pic is not None or group_pic is not None:
+                    actor_avatar = (
+                        resolve_avatar(event.actor, bundled_default=False)['url']
+                        if pic is not None
+                        else resolve_group_avatar(event.actor, bundled_default=False)['url']
+                    )
+            except Exception:
+                actor_avatar = None
 
         notification = NotificationObject.objects.create(
             recipient_id=recipient_id,

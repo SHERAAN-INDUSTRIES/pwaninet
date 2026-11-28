@@ -64,12 +64,12 @@ class ChatNotificationService:
 
     @staticmethod
     def get_user_avatar_url(user) -> str:
-        """Return user's profile picture URL or fallback icon."""
+        """Return user's resolved avatar URL or fallback icon."""
         if not user:
             return DEFAULT_AVATAR_PATH
         try:
-            if getattr(user, 'profile_pic', None) and user.profile_pic.name:
-                return user.profile_pic.url
+            from pwaninet.default_assets import resolve_avatar
+            return resolve_avatar(user, bundled_default=False)['url']
         except Exception:
             pass
         return DEFAULT_AVATAR_PATH
@@ -942,8 +942,8 @@ class ChatNotificationService:
                 last_read_id = getattr(member, 'last_read_message_id', None)
                 avatar = None
                 try:
-                    if getattr(reader_user, 'profile_pic', None):
-                        avatar = reader_user.profile_pic.url
+                    from pwaninet.default_assets import resolve_avatar
+                    avatar = resolve_avatar(reader_user, bundled_default=False)['url']
                 except Exception:
                     avatar = None
                 for oid in other_ids:

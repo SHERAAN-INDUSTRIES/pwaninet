@@ -547,9 +547,28 @@ class NotificationViewSet(viewsets.ModelViewSet):
             return NotificationUpdateSerializer
         return NotificationSerializer
 
+    # Statuses that mean "no longer unread" — mirrors
+    # queries.notification_queries.get_unread_count.
+    _READ_TERMINAL = (
+        NotificationStatuses.READ.value,
+        NotificationStatuses.ARCHIVED.value,
+        NotificationStatuses.EXPIRED.value,
+    )
+    # Status restored when marking a notification unread again.
+    _UNREAD_STATUS = NotificationStatuses.DELIVERED.value
+
     def get_queryset(self):
         # Users can only see their own notifications
-        return NotificationObject.objects.filter(recipient=self.request.user)
+        qs = NotificationObject.objects.filter(recipient=self.request.user)
+        # VNT-01: `?read=0|1` filters by the canonical unread definition
+        # (anything not READ/ARCHIVED/EXPIRED), since notifications move
+        # through CREATED→QUEUED→DELIVERED→SEEN before READ.
+        read_param = self.request.query_params.get('read')
+        if read_param in ('0', 'false'):
+            qs = qs.exclude(status__in=self._READ_TERMINAL)
+        elif read_param in ('1', 'true'):
+            qs = qs.filter(status=NotificationStatuses.READ.value)
+        return qs
 
     def perform_create(self, serializer):
         serializer.save(recipient=self.request.user)
@@ -557,16 +576,17 @@ class NotificationViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def unread_count(self, request):
         """Get unread notification count for current user"""
-        count = self.get_queryset().filter(status=NotificationStatuses.CREATED.value).count()
-        return Response({'unread_count': count})
+        from notifications.queries.notification_queries import get_unread_count
+        return Response({'unread_count': get_unread_count(request.user)})
 
     @action(detail=False, methods=['post'])
     def mark_all_read(self, request):
         """Mark all notifications as read for current user"""
-        count = self.get_queryset().filter(status=NotificationStatuses.CREATED.value).update(
-            status=NotificationStatuses.READ.value
-        )
+        count = self.get_queryset().exclude(
+            status__in=self._READ_TERMINAL
+        ).update(status=NotificationStatuses.READ.value)
         invalidate_unread_count_cache(request.user.id)
+        broadcast_unread_count(request.user.id)
         return Response({'marked_read': count})
 
     @action(detail=True, methods=['post'])
@@ -582,9 +602,10 @@ class NotificationViewSet(viewsets.ModelViewSet):
     def mark_unread(self, request, pk=None):
         """Mark a specific notification as unread"""
         notification = self.get_object()
-        notification.status = NotificationStatuses.CREATED.value
+        notification.status = self._UNREAD_STATUS
         notification.save()
         invalidate_unread_count_cache(request.user.id)
+        broadcast_unread_count(request.user.id)
         return Response({'status': 'marked as unread'})
 
     @action(detail=True, methods=['get'])
@@ -598,8 +619,38 @@ class NotificationViewSet(viewsets.ModelViewSet):
 
         return Response({
             'notification_id': str(notification.notification_id),
-            'payload': payload
+            # VNT-01: NotificationPayload is a dataclass — serialize via
+            # to_dict() which emits JSON-safe primitives (isoformat times).
+            'payload': payload.to_dict() if hasattr(payload, 'to_dict') else payload
         })
+
+    def list(self, request, *args, **kwargs):
+        """VNT-01: `?include_payload=1` attaches each item's canonical
+        rendered payload so the React client needs one request per page."""
+        response = super().list(request, *args, **kwargs)
+        if request.query_params.get('include_payload') != '1':
+            return response
+        from notifications.rendering.adapters import get_payload_adapter
+        adapter = get_payload_adapter
+        items = response.data.get('results', []) if isinstance(response.data, dict) else []
+        # Map serialized rows back to model instances by notification_id.
+        ids = [row.get('notification_id') for row in items]
+        by_id = {
+            str(n.notification_id): n
+            for n in self.get_queryset().filter(notification_id__in=ids)
+        }
+        for row in items:
+            notif = by_id.get(str(row.get('notification_id')))
+            if notif is None:
+                row['payload'] = None
+                continue
+            try:
+                payload = adapter(notif).to_standard_payload(notif)
+                row['payload'] = payload.to_dict() if hasattr(payload, 'to_dict') else payload
+            except Exception:
+                logger.warning('include_payload failed for %s', row.get('notification_id'), exc_info=True)
+                row['payload'] = None
+        return response
 
     @action(detail=False, methods=['get'])
     def list_rendered(self, request):
@@ -613,7 +664,7 @@ class NotificationViewSet(viewsets.ModelViewSet):
             payload = adapter.to_standard_payload(notification)
             rendered.append({
                 'notification_id': str(notification.notification_id),
-                'payload': payload
+                'payload': payload.to_dict() if hasattr(payload, 'to_dict') else payload
             })
 
         return Response({
@@ -650,12 +701,16 @@ class NotificationViewSet(viewsets.ModelViewSet):
             count = queryset.count()
 
             if action_type == 'mark_read':
-                queryset.update(status=NotificationStatuses.READ.value)
+                count = queryset.exclude(
+                    status__in=self._READ_TERMINAL
+                ).update(status=NotificationStatuses.READ.value)
                 invalidate_unread_count_cache(request.user.id)
                 broadcast_unread_count(request.user.id)
                 return Response({'success': True, 'marked_read': count, 'count': count})
             elif action_type == 'mark_unread':
-                queryset.update(status=NotificationStatuses.CREATED.value)
+                count = queryset.exclude(
+                    status__in=self._READ_TERMINAL
+                ).update(status=self._UNREAD_STATUS)
                 invalidate_unread_count_cache(request.user.id)
                 broadcast_unread_count(request.user.id)
                 return Response({'success': True, 'marked_unread': count, 'count': count})
@@ -671,6 +726,85 @@ class NotificationViewSet(viewsets.ModelViewSet):
                 )
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    # ── VNT-01: JSON action endpoints for the React client ──────────────
+    # Thin wrappers over the same service logic the HTML views use;
+    # identical ownership rules (recipient=request.user via get_object).
+
+    @staticmethod
+    def _notification_actor(notification):
+        metadata = notification.metadata or {}
+        actor_id = metadata.get('actor_id')
+        if actor_id:
+            from users.models import User
+            target = User.objects.filter(id=actor_id).first()
+            if target:
+                return target
+        actor_username = metadata.get('actor_username')
+        if actor_username:
+            from users.models import User
+            return User.objects.filter(username=actor_username).first()
+        return None
+
+    @action(detail=True, methods=['post'])
+    def follow_back(self, request, pk=None):
+        notification = self.get_object()
+        target = self._notification_actor(notification)
+        followed = False
+        if target and target != request.user:
+            from users.models import Follow
+            _, created = Follow.objects.get_or_create(
+                follower=request.user, followed=target)
+            followed = created or Follow.objects.filter(
+                follower=request.user, followed=target).exists()
+            invalidate_unread_count_cache(target.id)
+            try:
+                from users.services.friend_suggestion_service import (
+                    invalidate_friend_suggestions_cache)
+                invalidate_friend_suggestions_cache(request.user.id)
+            except Exception:
+                pass
+        if notification.status != NotificationStatuses.READ.value:
+            mark_single_notification_as_read(request.user, notification.notification_id)
+        invalidate_unread_count_cache(request.user.id)
+        return Response({'success': True, 'following': bool(followed)})
+
+    @action(detail=True, methods=['post'])
+    def pinch(self, request, pk=None):
+        notification = self.get_object()
+        target = self._notification_actor(notification)
+        pinched = False
+        if target and target != request.user:
+            from users.models import Pinch
+            can_pinch, _ = Pinch.can_pinch(request.user, target)
+            if can_pinch:
+                Pinch.objects.get_or_create(
+                    pinch_user=request.user, pinched_user=target)
+                pinched = True
+                invalidate_unread_count_cache(target.id)
+        if notification.status != NotificationStatuses.READ.value:
+            mark_single_notification_as_read(request.user, notification.notification_id)
+        invalidate_unread_count_cache(request.user.id)
+        return Response({'success': True, 'pinched': pinched})
+
+    @action(detail=True, methods=['get'])
+    def target(self, request, pk=None):
+        """Resolve the notification's destination URL for SPA navigation."""
+        notification = self.get_object()
+        return Response({'url': resolve_notification_target_url(notification)})
+
+    @action(detail=False, methods=['post', 'delete'])
+    def do_not_disturb(self, request):
+        if request.method == 'DELETE':
+            NotificationPreferenceService.clear_do_not_disturb(request.user)
+            return Response({'success': True})
+        try:
+            hours = int((request.data or {}).get('hours', 1))
+        except (TypeError, ValueError):
+            return Response({'success': False, 'error': 'Invalid hours'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        NotificationPreferenceService.set_do_not_disturb(request.user, hours)
+        return Response({'success': True})
 
 
 # Push Notification Views

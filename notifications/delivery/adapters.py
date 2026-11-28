@@ -15,6 +15,21 @@ from notifications.models import NotificationObject, DeliveryAttempt, PushSubscr
 logger = logging.getLogger(__name__)
 
 
+def _live_actor_avatar(actor):
+    """VPERF-01C: live shared avatar resolution for delivery payloads."""
+    if actor is None:
+        return None
+    try:
+        from pwaninet.default_assets import resolve_avatar, resolve_group_avatar
+        if getattr(actor, 'profile_pic', None) is not None:
+            return resolve_avatar(actor, bundled_default=False)['url']
+        if getattr(actor, 'group_pic', None) is not None:
+            return resolve_group_avatar(actor, bundled_default=False)['url']
+    except Exception:
+        return None
+    return None
+
+
 class DeliveryAdapter(ABC):
     """
     Abstract base class for delivery adapters.
@@ -86,16 +101,14 @@ class InAppAdapter(DeliveryAdapter):
                 from notifications.queries.notification_queries import get_unread_count
                 unread_count = get_unread_count(notification.recipient)
 
-                # Resolve actor avatar and thumbnail for rich in-app toast
+                # Resolve actor avatar and thumbnail for rich in-app toast.
+                # VPERF-01C: prefer live shared resolution over the stale
+                # metadata snapshot; snapshot is only a last resort.
                 actor_avatar = None
-                if notification.metadata and isinstance(notification.metadata, dict):
+                if hasattr(notification, 'actor') and notification.actor:
+                    actor_avatar = _live_actor_avatar(notification.actor)
+                if not actor_avatar and notification.metadata and isinstance(notification.metadata, dict):
                     actor_avatar = notification.metadata.get('actor_avatar')
-                if not actor_avatar and hasattr(notification, 'actor') and notification.actor:
-                    if hasattr(notification.actor, 'profile_pic') and notification.actor.profile_pic:
-                        try:
-                            actor_avatar = notification.actor.profile_pic.url
-                        except Exception:
-                            pass
                 if not actor_avatar:
                     actor_avatar = '/static/images/web-app-manifest-192x192-rounded.png'
 
@@ -322,14 +335,10 @@ class PushAdapter(DeliveryAdapter):
         actor_avatar = None
         if payload and payload.actors and payload.actors[0].avatar:
             actor_avatar = payload.actors[0].avatar
+        if not actor_avatar and hasattr(notification, 'actor') and notification.actor:
+            actor_avatar = _live_actor_avatar(notification.actor)
         if not actor_avatar and notification.metadata and isinstance(notification.metadata, dict):
             actor_avatar = notification.metadata.get('actor_avatar')
-        if not actor_avatar and hasattr(notification, 'actor') and notification.actor:
-            try:
-                if hasattr(notification.actor, 'profile_pic') and notification.actor.profile_pic:
-                    actor_avatar = notification.actor.profile_pic.url
-            except Exception:
-                pass
         if not actor_avatar:
             actor_avatar = '/static/images/web-app-manifest-192x192-rounded.png'
 

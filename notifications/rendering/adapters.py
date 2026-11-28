@@ -81,6 +81,22 @@ def _clean_media_url(url: Optional[str]) -> Optional[str]:
     return f'/media/{path.lstrip("/")}'
 
 
+def _actor_avatar_url(actor):
+    """VPERF-01C: live shared avatar resolution; metadata snapshots are only
+    a last resort for actors that no longer resolve."""
+    if actor is None:
+        return None
+    try:
+        from pwaninet.default_assets import resolve_avatar, resolve_group_avatar
+        if getattr(actor, 'profile_pic', None) is not None:
+            return resolve_avatar(actor, bundled_default=False)['url']
+        if getattr(actor, 'group_pic', None) is not None:
+            return resolve_group_avatar(actor, bundled_default=False)['url']
+    except Exception:
+        return None
+    return None
+
+
 class PayloadAdapter:
 
     """
@@ -241,7 +257,7 @@ class NotificationObjectAdapter(PayloadAdapter):
                                     id=actor_id,
                                     name=actor_name,
                                     username=event.actor.username or '',
-                                    avatar=system_avatar if is_system_notification else (event.actor.profile_pic.url if event.actor.profile_pic else None),
+                                    avatar=system_avatar if is_system_notification else _actor_avatar_url(event.actor),
                                     verified=getattr(event.actor, 'is_verified', False),
                                     timestamp=event.timestamp
                                 ))
@@ -271,7 +287,7 @@ class NotificationObjectAdapter(PayloadAdapter):
                         id=user.id,
                         name=resolved_name,
                         username=user.username or '',
-                        avatar=system_avatar if is_system_notification else (user.profile_pic.url if user.profile_pic else actor_avatar),
+                        avatar=system_avatar if is_system_notification else (_actor_avatar_url(user) or actor_avatar),
                         verified=getattr(user, 'is_verified', False),
                         timestamp=actor_timestamp
                     ))
@@ -310,7 +326,7 @@ class NotificationObjectAdapter(PayloadAdapter):
                         id=event.actor.id,
                         name=event.actor.get_full_name() or event.actor.username,
                         username=event.actor.username or '',
-                        avatar=system_avatar if is_system_notification else (event.actor.profile_pic.url if event.actor.profile_pic else None),
+                        avatar=system_avatar if is_system_notification else _actor_avatar_url(event.actor),
                         verified=getattr(event.actor, 'is_verified', False),
                         timestamp=event.timestamp
                     ))
@@ -343,8 +359,8 @@ class NotificationObjectAdapter(PayloadAdapter):
                 context_name = group.name
                 context_icon = 'people'
                 # Include group avatar if available
-                if hasattr(group, 'group_pic') and group.group_pic:
-                    context_avatar_url = group.group_pic.url
+                from pwaninet.default_assets import resolve_group_avatar
+                context_avatar_url = resolve_group_avatar(group, bundled_default=False)['url']
             except Exception:
                 if metadata.get('group_name'):
                     context_name = metadata.get('group_name')

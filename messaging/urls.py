@@ -1,5 +1,6 @@
 from django.urls import path, include, re_path
 from rest_framework.routers import DefaultRouter
+from . import react_api
 from .views import (
     ConversationViewSet,
     MessageViewSet,
@@ -28,6 +29,13 @@ app_name = 'messaging'
 
 urlpatterns = [
     path('v1/', include(router.urls)),
+    # VCH-01 additive JSON contracts for the React messaging client.
+    path('v1/react/conversations/', react_api.react_conversations, name='react_conversations'),
+    path('v1/react/contacts/', react_api.react_contacts, name='react_contacts'),
+    path('v1/react/conversations/<int:conversation_id>/', react_api.react_conversation_detail, name='react_conversation_detail'),
+    path('v1/react/conversations/<int:conversation_id>/media/', react_api.react_conversation_media, name='react_conversation_media'),
+    path('v1/react/unread-count/', react_api.react_unread_count, name='react_unread_count'),
+    path('v1/react/messages/search/', react_api.react_message_search, name='react_message_search'),
     path('', conversation_list, name='conversation_list'),
     path('conversation/<int:conversation_id>/', conversation_detail, name='conversation_detail'),
     path('conversation/<int:conversation_id>/media/', conversation_media, name='conversation_media'),

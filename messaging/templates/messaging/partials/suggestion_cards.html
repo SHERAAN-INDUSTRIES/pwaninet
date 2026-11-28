@@ -443,7 +443,7 @@ function handleFollowAction(button, userId) {
         headers: {
             'X-Requested-With': 'XMLHttpRequest',
             'Content-Type': 'application/json',
-            'X-CSRFToken': getCookie('csrftoken'),
+            'X-CSRFToken': (getCookie('csrftoken') || getCookie('pwaninet_local_csrftoken')),
         },
         body: JSON.stringify({})
     })
@@ -490,7 +490,7 @@ function handleMessagingAction(button, userId) {
     button.disabled = true;
 
     const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || 
-                      getCookie('csrftoken') || '';
+                      (getCookie('csrftoken') || getCookie('pwaninet_local_csrftoken')) || '';
 
     // First call the standard REST endpoint
     fetch('/messaging/v1/conversations/', {

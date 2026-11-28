@@ -4,6 +4,22 @@ from datetime import timedelta
 from notifications.models import NotificationObject
 from notifications.notifications.registry import NotificationStatuses
 
+
+def _live_actor_avatar(actor_id, fallback):
+    """VPERF-01C: prefer the live resolved avatar over the persisted
+    ``metadata.actor_avatar`` snapshot, which may hold a stale or dead
+    storage URL captured when the notification was created."""
+    try:
+        from django.contrib.auth import get_user_model
+        from pwaninet.default_assets import resolve_avatar
+        user = get_user_model().objects.filter(pk=actor_id).only('profile_pic').first()
+        if user is not None:
+            return resolve_avatar(user)['url']
+    except Exception:
+        pass
+    return fallback
+
+
 def get_notifications_for_user(user, notification_type=None, is_read=None, search_query=None):
     queryset = NotificationObject.objects.filter(recipient=user).exclude(
         status__in=[NotificationStatuses.ARCHIVED.value, NotificationStatuses.EXPIRED.value]
@@ -589,7 +605,7 @@ def get_notifications_hybrid_grouped(user, notification_type=None, is_read=None,
                 sender_avatars.append({
                     'id': aid,
                     'username': meta.get('actor_username', 'Someone'),
-                    'profile_pic': meta.get('actor_avatar')
+                    'profile_pic': _live_actor_avatar(aid, meta.get('actor_avatar'))
                 })
         group['sender_avatars'] = sender_avatars
         
@@ -598,7 +614,7 @@ def get_notifications_hybrid_grouped(user, notification_type=None, is_read=None,
             first_meta = group['notifications'][0].metadata or {}
             actor_id = group['actors'][0]
             actor_user = first_meta.get('actor_username', 'Someone')
-            actor_pic = first_meta.get('actor_avatar')
+            actor_pic = _live_actor_avatar(actor_id, first_meta.get('actor_avatar'))
             
             sender_group = {
                 'sender': {'id': actor_id, 'username': actor_user},
