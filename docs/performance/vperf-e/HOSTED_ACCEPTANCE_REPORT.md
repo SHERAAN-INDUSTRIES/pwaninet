@@ -25,10 +25,11 @@ dashboard discover IDs cached.
 
 ## Acceptance checklist
 
-- [x] Feed query-count regression test written
-      (`test_feed_query_budget_does_not_scale_with_images_and_reposts`,
-      ≤45-query bound). **Not executed locally** — test-DB migration
-      exhausted disk; run in CI / after cleanup.
+- [x] Feed query-count regression test written AND executed:
+      `tests.wp2_3.test_home_feed` — 9 tests, all PASS in 67.8 s against
+      the disposable pgvector container (incl.
+      `test_feed_query_budget_does_not_scale_with_images_and_reposts`,
+      ≤45-query bound).
 - [x] Feed ordering/visibility/reposts/reactions preserved — serializer
       semantics verified field-by-field against DB truth on dev data
       (is_liked/is_reposted/image stats/repost-banner show flag: 0
@@ -60,10 +61,12 @@ dashboard discover IDs cached.
   stack independently.
 - Branch: `perf/backend-api` in `/home/zayne/projects/pwaninet`.
 - Deploy commit: `d980ae8` on `perf/backend-api`.
-- Incident note: root filesystem hit 100% during the session; the hosted
-  backend was observed stopped once and restarted (another agent's
-  restart pid 606551 is currently serving). Disk space must be freed
-  before the regression test suite or further deploys are reliable.
+- Incident note: root filesystem hit 100% during the session; ~4 GB was
+  later freed (pip cache + agent temp files) which allowed the WP2.3
+  disposable-DB suite to run. The hosted backend was observed stopped
+  once mid-session and is currently served by pid 606551 (another
+  agent's restart). Disk remains ~99% full — owner should free space
+  (e.g. Steam library 42 GB, ~/.cache 5 GB) for reliability.
 - Reports live in `pwaninet/docs/performance/vperf-e/`.
 - Cache TTLs are LocMemCache-bounded (≤300 s); all invalidation is
   process-local and resets on restart — safe under the single-worker
