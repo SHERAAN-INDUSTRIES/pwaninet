@@ -39,11 +39,19 @@ dashboard discover IDs cached.
 - [x] Session payload identical; only `_branding_payload()` cached.
 - [x] Messaging/spark/docs/groups response shapes unchanged (payload byte
       sizes identical pre/post on dev data).
-- [ ] `npm run hosted:backend` restart + hosted smoke pending — requires
-      owner go-ahead; full hosted stack never independently stopped.
+- [x] `npm run hosted:backend` restart executed; post-restart health suite
+      all PASS (root_redirect, spa_shell, django_health, api_session 200,
+      api_no_store, ws_route, backend/proxy processes).
 - [x] Before/after table populated (in-process; ≥5 iterations/endpoint).
-- [ ] Hosted smoke post-deploy: login → session → bootstrap(+chrome/
-      secondary) → feed → messaging + documents + spark endpoints.
+- [x] Hosted smoke post-deploy (app-dev.pwaninet.app, president account,
+      warm, incl. ~450 ms edge constant):
+      session 0.37–0.63 s; bootstrap 0.34 s warm (2.8 s first cold hit);
+      unread 0.29 s; chrome 0.31–0.40 s; secondary 0.34–0.36 s;
+      feed 0.53–0.85 s; messaging conversations 1.1–1.6 s;
+      documents repository-home 1.1–1.9 s;
+      spark conversations 0.45–0.68 s; groups dashboard 0.74–0.93 s.
+      All 200; feed/bootstrap payload contracts verified (expected keys,
+      pagination fields, no shape drift).
 
 ## Deployment notes
 
@@ -51,6 +59,11 @@ dashboard discover IDs cached.
   scripts) — coordinates restart of uvicorn only; never stop the full
   stack independently.
 - Branch: `perf/backend-api` in `/home/zayne/projects/pwaninet`.
+- Deploy commit: `d980ae8` on `perf/backend-api`.
+- Incident note: root filesystem hit 100% during the session; the hosted
+  backend was observed stopped once and restarted (another agent's
+  restart pid 606551 is currently serving). Disk space must be freed
+  before the regression test suite or further deploys are reliable.
 - Reports live in `pwaninet/docs/performance/vperf-e/`.
 - Cache TTLs are LocMemCache-bounded (≤300 s); all invalidation is
   process-local and resets on restart — safe under the single-worker
