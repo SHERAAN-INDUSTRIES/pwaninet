@@ -247,6 +247,18 @@
             {% endwith %}
         </div>
 
+        <!-- Download button (reel stage, matched to landscape video controls) -->
+        <button class="media-download-btn position-absolute top-0 start-0 m-2{% if not post.allow_downloads %} disabled opacity-50{% endif %}" {% if not post.allow_downloads %}disabled aria-disabled="true"{% endif %}
+                data-post-id="{{ post.share_id }}"
+                data-media-type="video"
+                data-download-allowed="{{ post.allow_downloads|yesno:'true,false' }}"
+                {% if post.allow_downloads %}data-url="{% protected_download_url post 'video' %}"{% endif %}
+                data-thumbnail="{% if post.get_video_poster %}{{ post.get_video_poster }}{% elif post.thumbnail_url %}{{ post.thumbnail_url }}{% else %}''{% endif %}"
+                title="{% trans 'Download' %}"
+                aria-label="{% trans 'Download reel' %}">
+            <i aria-hidden="true" data-lucide="download" class="vasto-icon"></i>
+        </button>
+
         <!-- Video Element (Centered 9:16 surface, HLS adaptive or direct MP4 fallback) -->
         {% with hls_url=post.get_hls_url feed_video=post.get_video_for_feed %}
         <video class="reel-video-element feed-video"
@@ -302,6 +314,7 @@
                     class="reel-stage-overlay-btn reel-expand-btn text-white"
                     data-post-id="{{ post.share_id }}"
                     data-action="fullscreen"
+                    onclick="(function(){ if(window.videoManager && window.videoManager.openFullscreenReels){ window.videoManager.openFullscreenReels('{{ post.share_id }}'); } })()"
                     title="{% trans 'Full Screen' %}"
                     aria-label="{% trans 'Expand reel' %}">
                 <i aria-hidden="true" data-lucide="maximize" class="vasto-icon"></i>
@@ -374,6 +387,34 @@
             <i aria-hidden="true" data-lucide="share" class="vasto-icon fs-5"></i>
             <span class="fw-bold">{% trans "Share" %}</span>
         </button>
+    </div>
+    <!-- Inline Comment Composer (reel parity with post_card.html) -->
+    <div id="comment-area-{{ post.share_id }}" class="px-3 pb-3 pt-2 border-top bg-white">
+        <form hx-post="{% url 'posts:add_comment' post.share_id %}?from_card=1"
+              hx-swap="none"
+              enctype="multipart/form-data"
+              class="d-flex flex-column w-100"
+              hx-on::after-request="if(event.detail.successful) { this.reset(); if(window.MediaPicker) MediaPicker.clearAttachment(this); }">
+            {% csrf_token %}
+            <div class="comment-attachment-preview-container"></div>
+            <div class="d-flex align-items-center gap-2 w-100">
+                <img src="{{ request.user.profile_pic.url|default:'/static/images/default-avatar.png' }}" class="rounded-circle border flex-shrink-0" style="width: 32px; height: 32px; object-fit: cover;" alt="{{ request.user.username }}">
+                <div class="flex-grow-1 position-relative">
+                    <input type="hidden" name="content" class="composer-hidden-content">
+                    <div id="comment-input-{{ post.share_id }}" class="form-control border-0 rounded-pill composer-input-editable" contenteditable="true" role="textbox" aria-multiline="false" data-placeholder="{% trans 'Write a comment...' %}" style="font-size: 13px; background-color: var(--search-bg, #e9ecef); padding: 8px 96px 8px 16px; min-height: 38px; max-height: 120px; overflow-y: auto;"></div>
+                    <label class="btn border-0 p-0 text-muted position-absolute mb-0" style="right: 66px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; cursor: pointer;" title="{% trans 'Attach photo as sticker' %}">
+                        <i aria-hidden="true" data-lucide="camera" class="vasto-icon fs-6"></i>
+                        <input type="file" name="attachment_image" class="comment-photo-input d-none" accept="image/*">
+                    </label>
+                    <button type="button" class="btn border-0 p-0 text-muted position-absolute composer-media-trigger" data-media-picker data-input="#comment-input-{{ post.share_id }}" style="right: 36px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;" title="{% trans 'Emoji, GIFs & Stickers' %}">
+                        <i aria-hidden="true" data-lucide="smile" class="vasto-icon fs-6"></i>
+                    </button>
+                    <button type="submit" class="btn border-0 rounded-circle position-absolute" style="width: 32px; height: 32px; right: 4px; top: 50%; transform: translateY(-50%); padding: 0; display: flex; align-items: center; justify-content: center; background: transparent;" aria-label="{% trans 'Submit comment' %}">
+                        <i aria-hidden="true" data-lucide="send" class="vasto-icon text-primary" style="font-size: 15px;"></i>
+                    </button>
+                </div>
+            </div>
+        </form>
     </div>
     {% endif %}
 </div>

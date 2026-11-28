@@ -121,6 +121,9 @@ class Post(models.Model):
 
     docs = models.FileField(upload_to='posts/docs', max_length=500, blank=True, null=True)
     audio = models.FileField(upload_to='posts/audio', max_length=500, blank=True, null=True, help_text='Attach music/audio to post')
+    audio_start = models.FloatField(null=True, blank=True, help_text='VPS-02: selected segment start (seconds) for published audio')
+    audio_end = models.FloatField(null=True, blank=True, help_text='VPS-02: selected segment end (seconds); null = to end')
+    audio_title = models.CharField(max_length=200, blank=True, null=True, help_text='VPS-02: display title for attached audio')
     thumbnail = SafeImageField(upload_to='posts/thumbnails', max_length=500, blank=True, null=True, help_text='Thumbnail for gradient/text posts')
     gradient_class = models.CharField(max_length=50, choices=GRADIENT_CHOICES, default='grad-ocean', blank=True)
     has_signature = models.BooleanField(default=False)
@@ -500,12 +503,11 @@ class Post(models.Model):
 
         avatars = []
         for u in reposters:
-            pic_url = '/static/images/default-avatar.png'
             try:
-                if u.profile_pic and hasattr(u.profile_pic, 'url'):
-                    pic_url = u.profile_pic.url
+                from pwaninet.default_assets import resolve_avatar
+                pic_url = resolve_avatar(u, bundled_default=False)['url']
             except Exception:
-                pass
+                pic_url = '/static/images/default-avatar.png'
             avatars.append({
                 'id': u.id,
                 'username': u.username,

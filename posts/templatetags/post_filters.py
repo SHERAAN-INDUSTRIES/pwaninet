@@ -123,3 +123,11 @@ def repost_header_info(post, user=None):
         return post.get_repost_header_info(viewer=user)
     except Exception:
         return {'show': False}
+
+@register.filter
+def is_link_preview_url(content, url):
+    """True when the post text is just the link-preview URL (bare-link post)."""
+    if not content or not url:
+        return False
+    return str(content).strip() == str(url).strip()
+

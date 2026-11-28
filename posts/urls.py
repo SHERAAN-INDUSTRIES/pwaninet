@@ -1,7 +1,23 @@
 from django.urls import path
 from . import views
+from . import api_home
+from . import api_playback
+from . import api_profile
 
 urlpatterns = [
+    path('api/v1/social/feed/', api_home.home_feed, name='react_home_feed'),
+    path('api/v1/social/users/<str:username>/profile/', api_profile.profile, name='react_profile'),
+    path('api/v1/social/users/<str:username>/posts/', api_profile.profile_posts, name='react_profile_posts'),
+    path('api/v1/social/users/<str:username>/connections/<str:list_type>/', api_profile.profile_connections, name='react_profile_connections'),
+    path('api/v1/social/users/<str:username>/follow/', api_profile.profile_follow, name='react_profile_follow'),
+    path('api/v1/social/users/<str:username>/pinch/', api_profile.profile_pinch, name='react_profile_pinch'),
+    path('api/v1/social/users/<str:username>/shared-viewed/', api_profile.profile_shared_viewed, name='react_profile_shared_viewed'),
+    path('api/v1/social/users/<int:user_id>/block/', api_profile.profile_block, name='react_profile_block'),
+    path('api/v1/social/posts/<uuid:share_id>/media/<str:kind>/<int:index>/', api_home.home_media, name='react_home_media'),
+    path('api/v1/social/users/<int:user_id>/avatar/', api_home.user_avatar, name='react_user_avatar'),
+    path('api/v1/social/users/<int:user_id>/cover/', api_home.user_cover, name='react_user_cover'),
+    path('api/v1/social/posts/<uuid:share_id>/hls/<path:asset_path>', api_home.home_hls, name='react_home_hls'),
+    path('api/v1/social/posts/<uuid:share_id>/playback/', api_playback.playback, name='react_playback'),
     path('', views.home_view, name='home'),
     path('post/new/', views.create_post_view, name='create_post'),
     path('post/<uuid:share_id>/', views.post_detail_view, name='post_details'),
@@ -24,6 +40,7 @@ urlpatterns = [
     # API endpoints
     path('api/posts/', views.PostViewSet.as_view({'get': 'list', 'post': 'create'}), name='post_list'),
     path('api/posts/<uuid:share_id>/', views.PostViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update', 'delete': 'destroy'}), name='post_detail_api'),
+    path('api/posts/<uuid:share_id>/comments/', views.PostViewSet.as_view({'get': 'comments'}), name='post_comments_api'),
     path('api/posts/<uuid:share_id>/repost/', views.PostViewSet.as_view({'post': 'repost', 'delete': 'delete_repost'}), name='post_repost'),
     path('api/posts/<uuid:share_id>/share/', views.PostViewSet.as_view({'post': 'share'}), name='post_share_api'),
     path('api/posts/<uuid:share_id>/hide/', views.PostViewSet.as_view({'post': 'hide'}), name='post_hide'),

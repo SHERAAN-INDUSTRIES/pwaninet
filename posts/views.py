@@ -19,6 +19,17 @@ from celery.result import AsyncResult
 logger = logging.getLogger(__name__)
 
 
+def _resolved_avatar_url(user):
+    """VPERF-01C: shared avatar resolution (versioned transport or default)."""
+    from pwaninet.default_assets import resolve_avatar
+    return resolve_avatar(user, bundled_default=False)['url']
+
+
+def _resolved_group_avatar_url(group):
+    from pwaninet.default_assets import resolve_group_avatar
+    return resolve_group_avatar(group, bundled_default=False)['url']
+
+
 def download_post_media(request, share_id):
     """Serve post media only through a short-lived, author-permission-checked URL."""
     token = request.GET.get('token', '')
@@ -38,6 +49,7 @@ def download_post_media(request, share_id):
         return HttpResponseForbidden('The author has disabled downloads for this post.')
     media_type = payload.get('type')
     media = None
+    media_open = None
     if media_type == 'image':
         media = post.images.filter(pk=payload.get('media')).first()
         media = media.image if media else None
@@ -46,11 +58,28 @@ def download_post_media(request, share_id):
     elif media_type == 'audio':
         media = post.audio
     elif media_type == 'document':
-        media = post.docs or (post.shared_document.file if post.shared_document_id and post.shared_document.file else None)
+        if post.docs and getattr(post.docs, 'name', None):
+            media = post.docs
+            from posts.services.media_storage import read_storage_for
+            docs_field = post._meta.get_field('docs')
+            media_open = lambda: read_storage_for(post, docs_field).open(media.name, 'rb')
+        elif post.shared_document_id:
+            shared_document = post.shared_document
+            if shared_document is not None:
+                from documents.access_policy import DocumentAccessPolicy
+                if not DocumentAccessPolicy.can_read(download_user, shared_document):
+                    return HttpResponseNotFound('Media not found.')
+            shared_version = shared_document.latest_version if shared_document else None
+            document_file = shared_version.files.first() if shared_version else None
+            if document_file and document_file.file:
+                if document_file.storage_private and shared_document.uploaded_by_id != download_user.id:
+                    return HttpResponseNotFound('Media not found.')
+                media = document_file.file
     if not media or not getattr(media, 'name', None):
         return HttpResponseNotFound('Media not found.')
     try:
-        response = FileResponse(media.open('rb'), as_attachment=True, filename=media.name.rsplit('/', 1)[-1])
+        handle = media_open() if media_open else media.open('rb')
+        response = FileResponse(handle, as_attachment=True, filename=media.name.rsplit('/', 1)[-1])
         return response
     except (OSError, ValueError):
         return HttpResponseNotFound('Media is unavailable.')
@@ -111,8 +140,8 @@ class PostViewSet(viewsets.ModelViewSet):
         import logging
         logger = logging.getLogger(__name__)
         logger.info('[PostViewSet.create] Starting post creation')
-        logger.info('[PostViewSet.create] Request data: %s', request.data)
-        logger.info('[PostViewSet.create] Request files: %s', request.FILES)
+        logger.info('[PostViewSet.create] Request fields: %s, files: %s',
+                    sorted(request.data.keys()), sorted(request.FILES.keys()))
         logger.info('[PostViewSet.create] Custom gradient fields: custom_gradient_text=%s, custom_gradient_color1=%s, custom_gradient_color2=%s, custom_gradient_text_color=%s',
                     request.data.get('custom_gradient_text'),
                     request.data.get('custom_gradient_color1'),
@@ -121,8 +150,8 @@ class PostViewSet(viewsets.ModelViewSet):
 
         try:
             response = super().create(request, *args, **kwargs)
-            logger.info('[PostViewSet.create] Post created successfully')
-            logger.info('[PostViewSet.create] Response data: %s', response.data)
+            logger.info('[PostViewSet.create] Post created successfully (status=%s)',
+                        getattr(response, 'status_code', None))
             # Mark this as a new post in session for back button logic
             request.session['is_new_post'] = True
             share_id = response.data.get('id') or response.data.get('pk')
@@ -310,7 +339,7 @@ class PostViewSet(viewsets.ModelViewSet):
                     'author': {
                         'id': comment.author.id,
                         'username': comment.author.username,
-                        'profile_pic': comment.author.profile_pic.url if comment.author.profile_pic else None
+                        'profile_pic': _resolved_avatar_url(comment.author)
                     },
                     'created_at': comment.created_at.strftime('%B %d, %Y at %I:%M %p')
                 })
@@ -379,7 +408,7 @@ class PostViewSet(viewsets.ModelViewSet):
                     'id': comment.author.id,
                     'username': comment.author.username,
                     'full_name': comment.author.get_full_name(),
-                    'profile_pic': comment.author.profile_pic.url if comment.author.profile_pic else None
+                    'profile_pic': _resolved_avatar_url(comment.author)
                 },
                 'created_at': comment.created_at.strftime('%B %d, %Y at %I:%M %p')
             }, status=status.HTTP_201_CREATED)
@@ -425,12 +454,7 @@ class PostViewSet(viewsets.ModelViewSet):
             template = 'posts/partials/reel_card.html' if original_post.is_reel else 'posts/partials/post_card.html'
             return render(request, template, context)
 
-        user_avatar = '/static/images/default-avatar.png'
-        if request.user.is_authenticated and request.user.profile_pic:
-            try:
-                user_avatar = request.user.profile_pic.url
-            except Exception:
-                pass
+        user_avatar = _resolved_avatar_url(request.user)
 
         return Response({
             'status': 'success',
@@ -695,7 +719,7 @@ class CommentViewSet(viewsets.ModelViewSet):
                             'author': {
                                 'id': comment.author.id,
                                 'username': comment.author.username,
-                                'profile_pic': comment.author.profile_pic.url if comment.author.profile_pic else None
+                                'profile_pic': _resolved_avatar_url(comment.author)
                             },
                             'created_at': comment.created_at.isoformat()
                         }
@@ -1046,16 +1070,13 @@ def create_post_view(request):
             logger.error(f"Form errors: {form.errors}")
 
         if form.is_valid():
-            logger.info(f"Calling create_post_for_user with FILES: {request.FILES}")
+            logger.info("Calling create_post_for_user (file fields: %s)", list(request.FILES.keys()))
             # Get group from POST data (hidden input)
             group_id = request.POST.get('group') or selected_group_id
             post = create_post_for_user(form, request.user, request.FILES, group_id=group_id)
-            logger.info(f"Post created with ID: {post.id}")
-            logger.info(f"Post group: {post.group}")
-            logger.info(f"Post images count: {post.images.count()}")
-            logger.info(f"Post video: {post.video}")
-            logger.info(f"Post docs: {post.docs}")
-            logger.info(f"Post audio: {post.audio}")
+            logger.info(f"Post created with ID: {post.id}, group: {post.group_id}, "
+                        f"images: {post.images.count()}, has_video: {bool(post.video)}, "
+                        f"has_docs: {bool(post.docs)}, has_audio: {bool(post.audio)}")
             messages.success(request, 'Post created successfully.')
             # Mark this as a new post in session for back button logic
             request.session['is_new_post'] = True
@@ -1413,7 +1434,7 @@ def view_image_fullscreen(request, share_id, image_index):
         'other_likers_count': len(other_likers),
         'total_likes': len(liked_users),
         'is_liked': is_liked,
-        'current_user_profile_pic': request.user.profile_pic.url if request.user.profile_pic else None,
+        'current_user_profile_pic': _resolved_avatar_url(request.user),
     }
 
     if request.headers.get('HX-Request'):
@@ -1429,18 +1450,18 @@ def share_post_view(request, share_id):
         share_type = request.POST.get('share_type')  # 'user' or 'group'
         message = request.POST.get('message', '')
 
-        # Debug: Log the POST data
+        # Log only safe request metadata — never bodies, messages or targets.
         import logging
         logger = logging.getLogger(__name__)
-        logger.info(f"Share request - share_type: {share_type}, POST data: {dict(request.POST)}")
+        logger.info("Share request - share_type: %s, POST fields: %s",
+                    share_type, sorted(request.POST.keys()))
 
         try:
             if share_type == 'user':
                 # Handle multiple users (comma-separated)
                 usernames_str = request.POST.get('shared_to_usernames', '')
-                logger.info(f"Usernames string: {usernames_str}")
                 usernames = [u.strip() for u in usernames_str.split(',') if u.strip()]
-                logger.info(f"Parsed usernames: {usernames}")
+                logger.info("Share targets parsed: %d usernames", len(usernames))
 
                 shared_count = 0
                 for username in usernames:
@@ -1530,7 +1551,7 @@ def share_post_view(request, share_id):
 
     # Only redirect if not an HTMX request
     if not request.headers.get('HX-Request'):
-        return redirect('posts:post_details', share_share_id=share_id)
+        return redirect('posts:post_details', share_id=share_id)
     return HttpResponse('')
 
 
@@ -1731,7 +1752,7 @@ def get_share_targets(request):
         users_data = []
         for u in users_qs[:20]:
             try:
-                pic_url = u.profile_pic.url if (u.profile_pic and hasattr(u.profile_pic, 'url')) else '/static/images/default_avatar.png'
+                pic_url = _resolved_avatar_url(u)
             except Exception:
                 pic_url = '/static/images/default_avatar.png'
             users_data.append({
@@ -1767,10 +1788,7 @@ def get_share_targets(request):
         groups_data = []
         for g in groups_qs[:15]:
             try:
-                photo_attr = getattr(g, 'get_photo_url', None)
-                pic_url = photo_attr() if callable(photo_attr) else photo_attr
-                if not pic_url:
-                    pic_url = g.group_pic.url if (g.group_pic and hasattr(g.group_pic, 'url')) else '/static/images/default_group.jpg'
+                pic_url = _resolved_group_avatar_url(g)
             except Exception:
                 pic_url = '/static/images/default_group.jpg'
 

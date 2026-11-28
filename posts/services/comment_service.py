@@ -8,6 +8,12 @@ from asgiref.sync import async_to_sync
 DEFAULT_VISIBLE_COMMENTS = 3
 COMMENTS_PAGE_SIZE = 15
 
+
+def _resolved_avatar_url(user):
+    """VPERF-01C: shared avatar resolution for realtime comment payloads."""
+    from pwaninet.default_assets import resolve_avatar
+    return resolve_avatar(user, bundled_default=False)['url']
+
 def build_comments_context(post, user, show_all_comments=False, page=1, page_size=COMMENTS_PAGE_SIZE):
     from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 
@@ -106,7 +112,7 @@ def add_comment_to_post(post, author, content, parent_comment=None, attachment_t
                 'id': comment.author.id,
                 'username': comment.author.username,
                 'full_name': comment.author.get_full_name(),
-                'profile_pic': comment.author.profile_pic.url if comment.author.profile_pic else None
+                'profile_pic': _resolved_avatar_url(comment.author)
             },
             'content': comment.content,
             'attachment_type': comment.attachment_type,
@@ -252,7 +258,7 @@ def add_comment_to_image(post_image, author, content, attachment_type='none', at
                     'id': comment.author.id,
                     'username': comment.author.username,
                     'full_name': comment.author.get_full_name(),
-                    'profile_pic': comment.author.profile_pic.url if comment.author.profile_pic else None
+                    'profile_pic': _resolved_avatar_url(comment.author)
                 },
                 'content': comment.content,
                 'attachment_type': comment.attachment_type,

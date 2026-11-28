@@ -45,6 +45,86 @@ def _abort_dead_post(post_id):
         pass
 
 
+def _hls_playlist_refs(body: str, playlist_key: str):
+    """Object keys referenced by an HLS playlist body.
+
+    Handles master→variant URIs, media-segment URIs and URI="..."
+    attributes (EXT-X-MAP, EXT-X-KEY). Returns bucket-relative keys.
+    """
+    import posixpath
+    import re
+    refs = set()
+    base = posixpath.dirname(playlist_key)
+    for raw in body.splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            attr = re.search(r'URI="([^"]+)"', line)
+            if attr:
+                uri = attr.group(1)
+            else:
+                continue
+        else:
+            uri = line
+        if not uri or uri.startswith(('http://', 'https://', '/')) or '..' in uri.split('/'):
+            continue
+        refs.add(posixpath.normpath(posixpath.join(base, uri)))
+    return refs
+
+
+def _verify_private_hls_tree(s3_client, bucket, version_prefix, require_source=False):
+    """Prove the private version tree is complete before marking ready.
+
+    Lists every object under ``version_prefix`` (e.g.
+    ``media/posts/videos/<id>/versions/<ver>``), then walks the manifest
+    chain — master.m3u8 → variant playlists → segments — and requires
+    every referenced object to exist server-side. A partially mirrored
+    tree returns False so no ``.edge-ready`` marker is written.
+    """
+    import posixpath
+
+    prefix = version_prefix.rstrip('/') + '/'
+    try:
+        keys = set()
+        paginator = s3_client.get_paginator('list_objects_v2')
+        for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+            for obj in page.get('Contents', []):
+                keys.add(obj['Key'])
+        if not keys:
+            return False
+
+        master_key = f'{prefix}hls/master.m3u8'
+        if master_key not in keys:
+            return False
+        master_body = s3_client.get_object(Bucket=bucket, Key=master_key)['Body'].read().decode('utf-8', 'replace')
+
+        expected = {master_key}
+        for variant_rel in _hls_playlist_refs(master_body, master_key):
+            if not variant_rel.startswith(prefix) or not variant_rel.endswith('.m3u8'):
+                return False
+            if variant_rel not in keys:
+                return False
+            expected.add(variant_rel)
+            variant_body = s3_client.get_object(Bucket=bucket, Key=variant_rel)['Body'].read().decode('utf-8', 'replace')
+            for seg_key in _hls_playlist_refs(variant_body, variant_rel):
+                if not seg_key.startswith(prefix):
+                    return False
+                if seg_key not in keys:
+                    return False
+                expected.add(seg_key)
+
+        if require_source:
+            # The versioned raw source must sit inside the same tree.
+            sources = [k for k in keys if posixpath.basename(k).startswith('source')]
+            if not sources:
+                return False
+            expected.update(sources)
+
+        return expected.issubset(keys)
+    except Exception as exc:
+        logger.warning('[HLS] Private tree verification error for %s: %s', version_prefix, exc)
+        return False
+
+
 @shared_task(bind=True)
 def create_post_with_media(self, user_id, content, unit_id=None, group_id=None, 
                           gradient_class='none', images_data=None, video_data=None, 
@@ -259,6 +339,22 @@ def process_large_video(self, post_id):
 
         return duration, width, height
 
+    def _rendition_ready(out_dir, playlist_abs, min_segments):
+        """True when a previous attempt finished this rendition cleanly."""
+        try:
+            if min_segments <= 0 or not os.path.exists(playlist_abs):
+                return False
+            with open(playlist_abs, 'r', errors='ignore') as handle:
+                if '#EXT-X-ENDLIST' not in handle.read():
+                    return False
+            segments = [
+                name for name in os.listdir(out_dir)
+                if name.startswith('seg') and name.endswith('.ts')
+            ]
+            return len(segments) >= min_segments
+        except Exception:
+            return False
+
     # ------------------------------------------------------------------
     # Rendition ladder: (label, target_height, video_kbps, audio_kbps)
     # Renditions taller than the source are skipped automatically.
@@ -349,7 +445,16 @@ def process_large_video(self, post_id):
         # ------------------------------------------------------------------
         # Prepare output directory
         # ------------------------------------------------------------------
-        hls_rel_dir = os.path.join('posts', 'videos', str(post_id), 'hls')
+        # Immutable media version path (VMS-04D): each transcode run writes
+        # to a unique version directory so grants issued for a previous
+        # version can never resolve replacement media. Old grant roots end
+        # at `.../hls/` while new trees live under `.../versions/<ver>/hls/`.
+        import time as _time
+        import uuid as _uuid
+        media_version_dir = f"v{int(_time.time())}-{_uuid.uuid4().hex[:8]}"
+        hls_rel_dir = os.path.join(
+            'posts', 'videos', str(post_id), 'versions', media_version_dir, 'hls'
+        )
         hls_abs_dir = os.path.join(settings.MEDIA_ROOT, hls_rel_dir)
         os.makedirs(hls_abs_dir, exist_ok=True)
 
@@ -364,6 +469,8 @@ def process_large_video(self, post_id):
         if not eligible:
             eligible = [RENDITIONS[0]]  # always produce at least 240p
 
+        # 2s HLS segments; keep one segment of tolerance for rounding.
+        min_segments = max(1, int(duration / 2) - 1) if duration else 0
         total_steps = len(eligible)
         for step, (label, target_res, video_kbps, audio_kbps) in enumerate(eligible, start=1):
             start_pct = int((step - 1) / total_steps * 80) + 10
@@ -394,6 +501,24 @@ def process_large_video(self, post_id):
                 target_w = int(round(src_width * (target_h / src_height))) if (src_height and src_width) else int(round(target_h * 16 / 9))
                 if target_w % 2 != 0:
                     target_w += 1
+
+            playlist_rel = os.path.join(hls_rel_dir, label, 'index.m3u8')
+            if _rendition_ready(out_dir, playlist_abs, min_segments):
+                produced.append((label, target_w, target_h, (video_kbps + audio_kbps) * 1000, playlist_rel))
+                logger.info('[HLS] Post %s: %s (%dx%d) already complete, skipping', post_id, label, target_w, target_h)
+                if _source_upload_dead(post_id):
+                    logger.info('[HLS] Post %s cancelled mid-transcode, aborting', post_id)
+                    _abort_dead_post(post_id)
+                    return
+                done_pct = int(step / total_steps * 80) + 10
+                _emit(user_id, {
+                    'post_id':  post_id,
+                    'share_id': share_id_str,
+                    'status':   'transcoding',
+                    'progress': done_pct,
+                    'message':  f'{label} stream ready',
+                })
+                continue
 
             cmd = [
                 FFMPEG, '-y',
@@ -432,7 +557,6 @@ def process_large_video(self, post_id):
                 logger.error('[HLS] FFmpeg failed for %s/%s: %s', post_id, label, stderr_text)
                 raise RuntimeError(f'FFmpeg failed for {label}: {stderr_text[-500:]}')
 
-            playlist_rel = os.path.join(hls_rel_dir, label, 'index.m3u8')
             produced.append((label, target_w, target_h, (video_kbps + audio_kbps) * 1000, playlist_rel))
             logger.info('[HLS] Post %s: %s (%dx%d) done', post_id, label, target_w, target_h)
 
@@ -485,7 +609,7 @@ def process_large_video(self, post_id):
             extracted_audio_path = None
 
         # ------------------------------------------------------------------
-        # Upload HLS files to Cloudflare R2 if cloud storage is active
+        # Upload HLS files to object storage if cloud storage is active
         # ------------------------------------------------------------------
         if getattr(settings, 'USE_S3', False):
             _emit(user_id, {
@@ -500,35 +624,160 @@ def process_large_video(self, post_id):
                 r2_cfg = getattr(settings, 'R2_BOTO3_CONFIG', {})
                 s3_client = boto3.client('s3', **r2_cfg)
                 bucket_name = settings.AWS_STORAGE_BUCKET_NAME
+                private_bucket = getattr(settings, 'PRIVATE_MEDIA_BUCKET', '') or ''
 
+                # VMS-04E-FINAL — private-first for restricted posts. Media
+                # for posts that anonymous viewers cannot see is written
+                # ONLY to the private bucket; no public copy is ever
+                # created. Public-visibility posts keep the public copy
+                # during the migration window (legacy Django consumers)
+                # plus the private mirror the edge Worker reads.
+                from posts.media_grants import (
+                    media_visibility_class,
+                    private_key_prefix,
+                )
+                restricted = media_visibility_class(post) == 'private'
+                private_prefix = private_key_prefix()
+                private_only = restricted and bool(private_bucket)
+                if restricted and not private_bucket:
+                    # Fail closed: restricted media must never land on
+                    # the public bucket just because the private bucket
+                    # is unconfigured.
+                    raise RuntimeError(
+                        f'PRIVATE_MEDIA_BUCKET not configured; cannot '
+                        f'safely process restricted post {post_id}'
+                    )
+
+                hls_files = []
                 for root, _, files in os.walk(hls_abs_dir):
                     for fname in files:
                         file_path = os.path.join(root, fname)
                         rel_to_media = os.path.relpath(file_path, settings.MEDIA_ROOT)
-                        s3_key = f"media/{rel_to_media.replace(os.sep, '/')}"
-                        content_type = 'application/vnd.apple.mpegurl' if fname.endswith('.m3u8') else 'video/mp2t'
-                        extra_args = {
-                            'ContentType': content_type,
-                            'CacheControl': 'max-age=3600' if fname.endswith('.m3u8') else 'max-age=31536000, public',
-                        }
-                        s3_client.upload_file(file_path, bucket_name, s3_key, ExtraArgs=extra_args)
-                logger.info('[HLS] Uploaded all HLS files to R2 bucket %s for post %s', bucket_name, post_id)
+                        rel_posix = rel_to_media.replace(os.sep, '/')
+                        hls_files.append((file_path, rel_posix, fname))
 
-                # Also upload the raw source video to R2 in background so CDN has the full source
+                # Upload targets: (bucket, cache_style, key_prefix).
+                # The private bucket always receives the immutable
+                # versioned tree under private_key_prefix(); the public
+                # bucket only for public-visibility posts under the
+                # legacy `media/` prefix.
+                targets = []
+                if not private_only:
+                    targets.append((bucket_name, 'public', 'media'))
+                if private_bucket:
+                    targets.append((private_bucket, 'private', private_prefix))
+
+                private_uploaded_keys = []
+                for file_path, rel_posix, fname in hls_files:
+                    content_type = 'application/vnd.apple.mpegurl' if fname.endswith('.m3u8') else 'video/mp2t'
+                    for target_bucket, style, key_prefix in targets:
+                        s3_key = f"{key_prefix}/{rel_posix}"
+                        if style == 'public':
+                            extra_args = {
+                                'ContentType': content_type,
+                                'CacheControl': 'max-age=3600' if fname.endswith('.m3u8') else 'max-age=31536000, public',
+                            }
+                        else:
+                            extra_args = {
+                                'ContentType': content_type,
+                                'CacheControl': 'private, max-age=31536000',
+                            }
+                        s3_client.upload_file(file_path, target_bucket, s3_key, ExtraArgs=extra_args)
+                        if style == 'private':
+                            private_uploaded_keys.append(s3_key)
+                if private_uploaded_keys:
+                    logger.info(
+                        '[HLS] Uploaded %d HLS objects (%s) for post %s',
+                        len(hls_files),
+                        'private-only' if private_only else 'public+private',
+                        post_id,
+                    )
+                elif targets:
+                    logger.info('[HLS] Uploaded all HLS files to R2 bucket %s for post %s', bucket_name, post_id)
+
+                # Raw source video. Public posts keep the legacy flat
+                # public copy; the private bucket always gets an
+                # IMMUTABLE versioned object inside the version dir so
+                # grants pin exact bytes (VMS-04E req: immutable MP4
+                # identity, not only HLS paths).
+                private_source_rel = None
                 try:
                     if post.video and hasattr(post.video, 'name') and post.video.name:
-                        raw_s3_key = f"media/{post.video.name.replace(os.sep, '/')}"
-                        raw_ext = os.path.splitext(post.video.name)[1].lower()
+                        raw_rel = post.video.name.replace(os.sep, '/')
+                        raw_ext = os.path.splitext(raw_rel)[1].lower()
                         raw_mime = 'video/mp4' if raw_ext == '.mp4' else 'video/quicktime' if raw_ext == '.mov' else 'video/webm'
-                        s3_client.upload_file(
-                            source_path,
-                            bucket_name,
-                            raw_s3_key,
-                            ExtraArgs={'ContentType': raw_mime, 'CacheControl': 'max-age=31536000, public'}
-                        )
-                        logger.info('[HLS] Uploaded raw source video %s to R2 for post %s', raw_s3_key, post_id)
+                        if not private_only:
+                            raw_s3_key = f"media/{raw_rel}"
+                            s3_client.upload_file(
+                                source_path,
+                                bucket_name,
+                                raw_s3_key,
+                                ExtraArgs={'ContentType': raw_mime, 'CacheControl': 'max-age=31536000, public'}
+                            )
+                            logger.info('[HLS] Uploaded raw source video %s to R2 for post %s', raw_s3_key, post_id)
+                        if private_bucket:
+                            private_source_rel = (
+                                f"posts/videos/{post_id}/versions/{media_version_dir}"
+                                f"/source{raw_ext or '.mp4'}"
+                            )
+                            s3_client.upload_file(
+                                source_path,
+                                private_bucket,
+                                f"{private_prefix}/{private_source_rel}",
+                                ExtraArgs={'ContentType': raw_mime, 'CacheControl': 'private, max-age=31536000'},
+                            )
+                            private_uploaded_keys.append(f"{private_prefix}/{private_source_rel}")
                 except Exception as raw_err:
                     logger.warning('[HLS] Could not upload raw source video to R2 (non-fatal): %s', raw_err)
+
+                # VMS-04E — authoritative edge-readiness marker. Written
+                # LAST, only after the private tree is VERIFIED: every
+                # manifest-referenced object must exist in the bucket
+                # before the marker claims completeness.
+                if private_bucket:
+                    try:
+                        verified = _verify_private_hls_tree(
+                            s3_client, private_bucket,
+                            f"{private_prefix}/posts/videos/{post_id}/versions/{media_version_dir}",
+                            require_source=bool(private_source_rel),
+                        )
+                        if not verified:
+                            raise RuntimeError(
+                                f'private HLS tree verification failed for post {post_id}'
+                            )
+                        marker_key = (
+                            f"{private_prefix}/"
+                            f"{master_rel.replace(os.sep, '/')}"
+                        )
+                        # marker sits beside master.m3u8 inside the version dir
+                        marker_key = marker_key.rsplit('/', 1)[0] + '/.edge-ready'
+                        s3_client.put_object(
+                            Bucket=private_bucket,
+                            Key=marker_key,
+                            Body=_json.dumps({
+                                'version': media_version_dir,
+                                'objects': len(private_uploaded_keys),
+                                'playlist': master_rel.replace(os.sep, '/'),
+                                'source': private_source_rel,
+                            }).encode(),
+                            ContentType='application/json',
+                            CacheControl='private, no-store',
+                        )
+                        logger.info(
+                            '[HLS] Edge-readiness marker written for post %s: %s',
+                            post_id, marker_key,
+                        )
+                    except Exception as marker_err:
+                        logger.error(
+                            '[HLS] Edge-readiness marker failed for post %s '
+                            '(edge playback will fall back to proxy): %s',
+                            post_id, marker_err,
+                        )
+                        if private_only:
+                            # A restricted post with no verified private
+                            # tree must NOT report READY — the proxy has
+                            # no public copy to serve either.
+                            raise
 
             except Exception as r2_err:
                 logger.error('[HLS] Failed to upload HLS files to R2 for post %s: %s', post_id, r2_err)
@@ -901,7 +1150,19 @@ def generate_video_poster(post_id):
                 shutil.copyfileobj(src, dst)
             video_path = tmp_video_path
 
-        poster_path = os.path.join(settings.MEDIA_ROOT, 'posts/videos/posters', f"post_{post.id}_poster.jpg")
+        # VMS-04E-FINAL — immutable poster identity: the filename carries
+        # a hash of the source video identity so a re-upload can never
+        # overwrite a poster that grants/caches may still reference.
+        import hashlib
+        try:
+            _video_size = post.video.size
+        except Exception:
+            _video_size = 0
+        _ver_tag = hashlib.sha256(
+            f'{post.video.name}|{_video_size}'.encode()
+        ).hexdigest()[:8]
+        poster_filename = f"post_{post.id}_{_ver_tag}_poster.jpg"
+        poster_path = os.path.join(settings.MEDIA_ROOT, 'posts/videos/posters', poster_filename)
 
         # Ensure directory exists
         os.makedirs(os.path.dirname(poster_path), exist_ok=True)
@@ -918,9 +1179,52 @@ def generate_video_poster(post_id):
             ]
             subprocess.run(cmd, check=True, capture_output=True)
 
-            # Update post with poster (uses Django storage backend, saves to R2 automatically if USE_S3=1)
+            # Update post with poster. Restricted posts write ONLY to the
+            # private bucket — no public copy is created at any point.
+            from posts.services.media_storage import (
+                post_is_private,
+                private_write_storage,
+            )
+            _poster_storage = private_write_storage(post)
+            if (
+                _poster_storage is None
+                and post_is_private(post)
+                and getattr(settings, 'USE_S3', False)
+            ):
+                # Fail closed: a restricted poster must not land on the
+                # public bucket when the private bucket is unconfigured.
+                logger.error(
+                    '[Poster] PRIVATE_MEDIA_BUCKET not configured; '
+                    'skipping poster for restricted post %s', post_id,
+                )
+                return
             with open(poster_path, 'rb') as f:
-                post.video_poster.save(f"post_{post.id}_poster.jpg", f, save=True)
+                if _poster_storage is not None:
+                    post.video_poster.storage = _poster_storage
+                post.video_poster.save(poster_filename, f, save=True)
+
+            # VMS-04D — mirror the poster into the private bucket so derived
+            # assets never exist ONLY on the public mixed-visibility bucket.
+            # Skipped when the save above already landed in the private
+            # bucket (restricted posts are private-first).
+            private_bucket = getattr(settings, 'PRIVATE_MEDIA_BUCKET', '') or ''
+            if _poster_storage is None and private_bucket and getattr(settings, 'USE_S3', False):
+                try:
+                    import boto3
+                    s3_client = boto3.client('s3', **getattr(settings, 'R2_BOTO3_CONFIG', {}))
+                    poster_name = (post.video_poster.name or '').replace('\\', '/')
+                    if poster_name:
+                        from posts.media_grants import private_key_prefix
+                        s3_client.upload_file(
+                            poster_path, private_bucket,
+                            f"{private_key_prefix()}/{poster_name}",
+                            ExtraArgs={'ContentType': 'image/jpeg', 'CacheControl': 'private, max-age=31536000'},
+                        )
+                except Exception as priv_poster_err:
+                    logger.error(
+                        '[Poster] Private-bucket mirror failed for post %s: %s',
+                        post_id, priv_poster_err,
+                    )
 
             logger.info(f"Generated video poster for post {post_id}")
 
@@ -935,8 +1239,6 @@ def generate_video_poster(post_id):
                 except Exception:
                     pass
 
-            logger.warning("FFmpeg not found, skipping video poster generation")
-            
     except Post.DoesNotExist:
         logger.error(f"Post {post_id} not found for video poster generation")
     except Exception as e:
@@ -1033,3 +1335,112 @@ def generate_post_link_preview_task(post_id):
     except Exception as e:
         logger.error(f"Error in generate_post_link_preview_task for post {post_id}: {e}")
         return False
+
+
+@shared_task(bind=True, max_retries=2, default_retry_delay=30)
+def process_audio(self, post_id):
+    """VPS-02/B4: apply the selected audio segment server-side.
+
+    When ``post.audio_start``/``audio_end`` are set, the stored file is
+    re-encoded to that window as AAC/M4A (small, universally playable,
+    stays under the 20 MB post audio cap). ``audio_title`` is metadata
+    only and needs no processing. Best-effort: any failure keeps the
+    originally uploaded file so the post is never left without audio.
+    """
+    import subprocess
+    import tempfile
+    import shutil
+    from django.core.files.base import ContentFile
+    from posts.models import Post
+
+    try:
+        post = Post.objects.get(id=post_id)
+    except Post.DoesNotExist:
+        return "gone"
+    if not post.audio:
+        return "no-audio"
+
+    start = post.audio_start
+    end = post.audio_end
+    has_window = start is not None or end is not None
+    if not has_window:
+        return "noop"
+
+    tmp_dir = None
+    try:
+        # VMS-04E-FINAL: restricted posts keep audio in the private bucket.
+        # Read through the visibility-aware chain (private first, legacy
+        # fallback) — the field's own storage only sees the public bucket.
+        from posts.services.media_storage import (
+            private_write_storage, read_storage_for, save_post_file,
+        )
+        audio_field = Post._meta.get_field('audio')
+        read_storage = read_storage_for(post, audio_field)
+        write_storage = private_write_storage(post)
+
+        src_path = None
+        try:
+            # Only trust the local-path fast path when the field's own
+            # storage actually holds the object — restricted posts keep
+            # audio in the private bucket, invisible to default storage.
+            if post.audio.storage.exists(post.audio.name):
+                src_path = post.audio.path
+        except (NotImplementedError, ValueError, AttributeError):
+            src_path = None
+        if src_path is None:
+            tmp_dir = tempfile.mkdtemp(prefix='pwani_audio_')
+            src_path = os.path.join(tmp_dir, 'source' + (os.path.splitext(post.audio.name)[1] or '.bin'))
+            with read_storage.open(post.audio.name, 'rb') as src, open(src_path, 'wb') as dst:
+                shutil.copyfileobj(src, dst, length=1024 * 1024)
+
+        out_path = os.path.join(
+            tmp_dir or tempfile.mkdtemp(prefix='pwani_audio_out_'),
+            f'audio_{post.id}.m4a',
+        )
+        if tmp_dir is None:
+            tmp_dir = os.path.dirname(out_path)
+
+        cmd = ['ffmpeg', '-y', '-v', 'error']
+        if start:
+            cmd += ['-ss', str(float(start))]
+        if end is not None:
+            cmd += ['-to', str(float(end))]
+        cmd += ['-i', src_path, '-vn', '-c:a', 'aac', '-b:a', '128k', out_path]
+        result = subprocess.run(cmd, capture_output=True, timeout=300)
+        if result.returncode != 0 or not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
+            logger.warning(
+                'process_audio: ffmpeg failed for post %s: %s',
+                post_id, (result.stderr or b'')[-400:],
+            )
+            return "ffmpeg-failed"
+
+        with open(out_path, 'rb') as fh:
+            # Drop the untrimmed original so storage doesn't keep both.
+            # It may live in the private bucket (restricted posts) or the
+            # legacy/public location — delete from both, ignoring misses.
+            original_name = post.audio.name
+            for storage in {id(s): s for s in (
+                post.audio.storage, write_storage,
+            ) if s is not None}.values():
+                try:
+                    storage.delete(original_name)
+                except Exception:
+                    pass
+            save_post_file(
+                post, 'audio', f'audio_{post.id}.m4a',
+                ContentFile(fh.read()), storage=write_storage,
+            )
+        # The segment is now baked into the file; clear the window so a
+        # retry or re-run can never trim the trimmed audio a second time.
+        Post.objects.filter(id=post_id).update(audio_start=None, audio_end=None)
+        logger.info('process_audio: trimmed audio for post %s (%ss-%ss)', post_id, start, end)
+        return "trimmed"
+    except subprocess.TimeoutExpired:
+        logger.warning('process_audio: timed out for post %s', post_id)
+        return "timeout"
+    except Exception:
+        logger.exception('process_audio failed for post %s', post_id)
+        raise self.retry(exc=Exception('audio processing failed'))
+    finally:
+        if tmp_dir:
+            shutil.rmtree(tmp_dir, ignore_errors=True)

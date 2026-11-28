@@ -13,12 +13,8 @@ def broadcast_repost_update(post, user, is_reposted):
     try:
         channel_layer = get_channel_layer()
         if channel_layer:
-            avatar_url = '/static/images/default-avatar.png'
-            try:
-                if user.profile_pic and hasattr(user.profile_pic, 'url'):
-                    avatar_url = user.profile_pic.url
-            except Exception:
-                pass
+            from pwaninet.default_assets import resolve_avatar
+            avatar_url = resolve_avatar(user, bundled_default=False)['url']
 
             async_to_sync(channel_layer.group_send)(
                 "feed_updates",
