@@ -2420,6 +2420,81 @@ class PwanimateCollectionListCreateView(APIView):
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
 
+class PwanimatePreferencesView(APIView):
+    """
+    JSON contract for Spark personalization preferences.
+
+    Mirrors the fields the Django settings page edits
+    (nickname, tone, response_style, personal_instructions, voice_style,
+    voice_gender, auto_tts_enabled) plus the display context the empty-state
+    hero needs. Writes go through PwanimatePreferenceService so validation
+    and persistence rules stay identical to the template flow.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @staticmethod
+    def _payload(request):
+        from pwanimate.services.preferences import (
+            PwanimatePreferenceService,
+            PwanimateTone,
+            PwanimateResponseStyle,
+            PwanimateVoiceStyle,
+            PwanimateVoiceGender,
+        )
+
+        prefs = PwanimatePreferenceService.get_or_create_preferences(request.user)
+        full_name = (getattr(request.user, "get_full_name", lambda: "")() or "").strip()
+        user_display = full_name if full_name and full_name != "None None" else request.user.get_username()
+        return {
+            "nickname": prefs.nickname,
+            "tone": prefs.tone,
+            "response_style": prefs.response_style,
+            "personal_instructions": prefs.personal_instructions,
+            "voice_style": prefs.voice_style,
+            "voice_gender": prefs.voice_gender,
+            "auto_tts_enabled": bool(prefs.auto_tts_enabled),
+            "tone_choices": PwanimateTone.choices,
+            "response_style_choices": PwanimateResponseStyle.choices,
+            "voice_style_choices": PwanimateVoiceStyle.choices,
+            "voice_gender_choices": PwanimateVoiceGender.choices,
+            "user_display": user_display,
+            "student_username": request.user.get_username(),
+            "student_interests": getattr(request.user, "interests", "") or "",
+            "conversations_count": PwanimateConversation.objects.filter(user=request.user).count(),
+        }
+
+    def get(self, request):
+        response = Response(self._payload(request), status=status.HTTP_200_OK)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    def post(self, request):
+        from pwanimate.services.preferences import PwanimatePreferenceService
+
+        data = request.data or {}
+        try:
+            auto_tts = data.get("auto_tts_enabled")
+            PwanimatePreferenceService.update_preferences(
+                user=request.user,
+                nickname=data.get("nickname") if "nickname" in data else None,
+                tone=data.get("tone") if "tone" in data else None,
+                response_style=data.get("response_style") if "response_style" in data else None,
+                personal_instructions=data.get("personal_instructions") if "personal_instructions" in data else None,
+                voice_style=data.get("voice_style") if "voice_style" in data else None,
+                voice_gender=data.get("voice_gender") if "voice_gender" in data else None,
+                auto_tts_enabled=(bool(auto_tts) if auto_tts is not None else None),
+            )
+        except ValidationError as exc:
+            message_dict = getattr(exc, "message_dict", None)
+            if message_dict:
+                errors = {k: v[0] if isinstance(v, list) and v else str(v) for k, v in message_dict.items()}
+            else:
+                errors = {"__all__": exc.messages if hasattr(exc, "messages") else [str(exc)]}
+            return Response({"error": "Invalid preferences.", "errors": errors}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(self._payload(request), status=status.HTTP_200_OK)
+
+
 class PwanimateQuotaStatusView(APIView):
     """
     Returns the current provider quota status.

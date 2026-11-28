@@ -115,12 +115,8 @@ class UserProfileTool(BaseDomainTool):
             or target_user.username
         )
 
-        profile_photo_url = None
-        if target_user.profile_pic:
-            try:
-                profile_photo_url = target_user.profile_pic.url
-            except Exception:
-                profile_photo_url = str(target_user.profile_pic)
+        from pwaninet.default_assets import resolve_avatar
+        profile_photo_url = resolve_avatar(target_user, bundled_default=False)['url']
 
         try:
             profile_url = reverse("users:profile", kwargs={"username": target_user.username})

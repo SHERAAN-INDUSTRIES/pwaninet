@@ -211,12 +211,8 @@ class PeopleDiscoveryService:
             or candidate.username
         )
 
-        avatar_url = ""
-        if candidate.profile_pic:
-            try:
-                avatar_url = candidate.profile_pic.url
-            except Exception:
-                avatar_url = str(candidate.profile_pic)
+        from pwaninet.default_assets import resolve_avatar
+        avatar_url = resolve_avatar(candidate, bundled_default=False)['url']
 
         try:
             profile_url = reverse("users:profile", kwargs={"username": candidate.username})

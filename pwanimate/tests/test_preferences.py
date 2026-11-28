@@ -337,3 +337,70 @@ class PwanimatePreferencesCompatibilityTests(TestCase):
         self.assertEqual(conv.user, self.user)
         self.assertEqual(self.user.pwanimate_preferences, pref)
         self.assertEqual(self.user.pwanimate_conversations.count(), 1)
+
+
+class PwanimatePreferencesApiTests(TestCase):
+    """Regression tests for GET/POST /api/pwanimate/preferences/ (React Spark client)."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="api_student",
+            email="api@vasto.local",
+            password="testpassword123",
+            first_name="Api",
+            last_name="Student",
+        )
+        self.url = "/api/pwanimate/preferences/"
+
+    def test_get_requires_authentication(self):
+        response = self.client.get(self.url)
+        self.assertIn(response.status_code, (401, 403))
+
+    def test_get_returns_defaults_and_creates_row(self):
+        self.client.force_authenticate(user=self.user)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["nickname"], "")
+        self.assertEqual(data["tone"], PwanimateTone.NEUTRAL)
+        self.assertEqual(data["response_style"], PwanimateResponseStyle.BALANCED)
+        self.assertFalse(data["auto_tts_enabled"])
+        self.assertIn("tone_choices", data)
+        self.assertEqual(data["student_username"], "api_student")
+        self.assertTrue(PwanimatePreferences.objects.filter(user=self.user).exists())
+
+    def test_post_partial_update_persists(self):
+        self.client.force_authenticate(user=self.user)
+        response = self.client.post(
+            self.url,
+            {"nickname": "Scholar", "tone": "friendly", "auto_tts_enabled": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["nickname"], "Scholar")
+        self.assertEqual(data["tone"], "friendly")
+        self.assertTrue(data["auto_tts_enabled"])
+        # Omitted fields keep defaults
+        self.assertEqual(data["response_style"], PwanimateResponseStyle.BALANCED)
+        pref = PwanimatePreferences.objects.get(user=self.user)
+        self.assertEqual(pref.nickname, "Scholar")
+        self.assertTrue(pref.auto_tts_enabled)
+
+    def test_post_rejects_invalid_choice(self):
+        self.client.force_authenticate(user=self.user)
+        response = self.client.post(self.url, {"tone": "not-a-tone"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.json())
+
+    def test_preferences_isolated_per_user(self):
+        other = User.objects.create_user(username="other_api", password="x")
+        self.client.force_authenticate(user=self.user)
+        self.client.post(self.url, {"nickname": "Mine"}, format="json")
+        self.client.force_authenticate(user=other)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["nickname"], "")

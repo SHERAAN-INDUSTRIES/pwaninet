@@ -130,7 +130,10 @@ class PersonalMemoryService:
                     fact.purpose = 'academic_learning'
                 if fact.memory_key.startswith('preference:') or preference_key(fact.text):
                     fact.memory_key = preference_key(fact.text)
-                fact.embedding=None; fact.embedding_model=''; fact.fingerprint=''; fact.automatic=False
+                fact.embedding=None; fact.embedding_model=''
+                fact.embedding_dimensions=0; fact.embedding_source_version=0
+                fact.embedding_updated_at=None
+                fact.fingerprint=''; fact.automatic=False
                 fact.consent_revision=pref.revision
             elif action in {'approve','reject'}:
                 if (not enabled(pref) or fact.status!='proposed' or fact.consent_revision!=pref.revision):
@@ -155,15 +158,32 @@ class PersonalMemoryService:
                             stale.status = 'superseded'
                             stale.superseded_by = fact
                             stale.version += 1
-                            stale.save(update_fields=['status', 'superseded_by', 'version', 'updated_at'])
+                            stale.embedding = None
+                            stale.embedding_model = ''
+                            stale.embedding_dimensions = 0
+                            stale.embedding_source_version = 0
+                            stale.embedding_updated_at = None
+                            stale.save(update_fields=['status', 'superseded_by', 'version', 'updated_at',
+                                'embedding', 'embedding_model', 'embedding_dimensions',
+                                'embedding_source_version', 'embedding_updated_at'])
                 fact.decided_at=timezone.now()
-                if action=='reject': fact.text=''  # no indefinite rejected personal content
+                if action=='reject':
+                    fact.text=''  # no indefinite rejected personal content
+                    fact.embedding=None;fact.embedding_model=''
+                    fact.embedding_dimensions=0;fact.embedding_source_version=0
+                    fact.embedding_updated_at=None
             elif action=='revoke':
                 fact.status='revoked';fact.decided_at=timezone.now()
                 fact.embedding=None;fact.embedding_model=''
+                fact.embedding_dimensions=0;fact.embedding_source_version=0
+                fact.embedding_updated_at=None
             else: raise ValueError('Unknown memory action')
             fact.version+=1
             fact.save()
+            if action=='approve':
+                # Queue after commit; the task revalidates consent/status/revision.
+                from pwanimate.services.memory_embeddings import queue_embedding
+                queue_embedding(fact, fact.version)
             return fact
 
     @classmethod

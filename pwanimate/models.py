@@ -1154,8 +1154,8 @@ class PendingAction(models.Model):
 
 class SparkMemoryPreference(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    enabled = models.BooleanField(default=True)
-    consent_version = models.PositiveIntegerField(default=1)
+    enabled = models.BooleanField(default=False)
+    consent_version = models.PositiveIntegerField(default=0)
     revision = models.PositiveIntegerField(default=0)
     reset_at = models.DateTimeField(null=True, blank=True)
     automatic_extraction = models.BooleanField(default=False)
@@ -1513,6 +1513,11 @@ class SparkPersonalMemory(models.Model):
     superseded_by = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL)
     embedding = VectorField(dimensions=768, null=True, blank=True)
     embedding_model = models.CharField(max_length=100, blank=True, default='')
+    embedding_dimensions = models.PositiveSmallIntegerField(default=0)
+    # The fact revision that produced the stored vector. Retrieval only accepts
+    # a vector whose source revision still matches the current fact revision.
+    embedding_source_version = models.PositiveIntegerField(default=0)
+    embedding_updated_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     consent_revision = models.PositiveIntegerField(default=0)
     decided_at = models.DateTimeField(null=True, blank=True)
