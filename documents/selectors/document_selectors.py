@@ -79,9 +79,10 @@ class DocumentSelector:
             Prefetch(
                 'academic_units',
                 queryset=DocumentAcademicUnit.objects.select_related(
-                    'academic_unit'
-                ).only('academic_unit__code', 'academic_unit__name')
+                    'academic_unit', 'academic_level', 'semester'
+                )
             ),
+            'versions__files',
         )
         
         if category:
@@ -110,7 +111,16 @@ class DocumentSelector:
             document__is_available=True,
             document__visibility='public',
             document__is_ai_generated=False,
-        ).select_related('document__analytics').order_by('-popularity_score')[:limit]
+        ).select_related(
+            'document__category',
+            'document__uploaded_by',
+            'document__analytics',
+        ).prefetch_related(
+            'document__academic_units__academic_unit',
+            'document__academic_units__academic_level',
+            'document__academic_units__semester',
+            'document__versions__files',
+        ).order_by('-popularity_score')[:limit]
         
         documents = [index.document for index in queryset]
         
@@ -167,7 +177,16 @@ class DocumentSelector:
             document__visibility='public',
             document__is_ai_generated=False,
             document__created_at__gte=cutoff_date,
-        ).select_related('document').order_by('-trending_score')[:limit]
+        ).select_related(
+            'document__category',
+            'document__uploaded_by',
+            'document__analytics',
+        ).prefetch_related(
+            'document__academic_units__academic_unit',
+            'document__academic_units__academic_level',
+            'document__academic_units__semester',
+            'document__versions__files',
+        ).order_by('-trending_score')[:limit]
         
         documents = [index.document for index in queryset]
         
@@ -207,9 +226,18 @@ class DocumentSelector:
             # Score documents based on relevance
             def relevance_score(doc):
                 score = 0
+                # VPERF-E: reuse the prefetched academic_units cache when the
+                # queryset already loaded it — .all().only() bypasses the
+                # prefetch cache and issued ~3 queries per document.
+                prefetched = getattr(doc, '_prefetched_objects_cache', {}).get(
+                    'academic_units')
+                links = (
+                    list(prefetched) if prefetched is not None
+                    else list(doc.academic_units.all())
+                )
                 doc_units = set(
                     au.academic_unit.code
-                    for au in doc.academic_units.all().only('academic_unit__code')
+                    for au in links
                     if getattr(au, 'academic_unit', None)
                 )
 
@@ -223,7 +251,7 @@ class DocumentSelector:
                 if getattr(user, 'academic_level', None):
                     doc_levels = set(
                         au.academic_level.level
-                        for au in doc.academic_units.all().only('academic_level__level')
+                        for au in links
                         if getattr(au, 'academic_level', None)
                     )
                     if user.academic_level.level in doc_levels:
@@ -233,7 +261,7 @@ class DocumentSelector:
                 if getattr(user, 'semester', None):
                     doc_sem_nums = set(
                         au.semester.number
-                        for au in doc.academic_units.all().only('semester__number')
+                        for au in links
                         if getattr(au, 'semester', None)
                     )
                     if user.semester.number in doc_sem_nums:

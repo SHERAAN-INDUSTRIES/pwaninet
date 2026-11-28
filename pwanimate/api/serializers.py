@@ -116,7 +116,15 @@ class ConversationListSerializer(serializers.ModelSerializer):
     def get_study_session(self, obj):
         try:
             from pwanimate.services.study_session import StudySessionService
-            session = StudySessionService.get_session_for_conversation(obj.user,obj)
+            # VPERF-E: list views attach a batch-resolved context; detail
+            # views fall back to the per-conversation service call.
+            ctx = getattr(obj, '_vperf_resolved_study_context', None)
+            if isinstance(ctx, Exception):
+                session = None
+            elif ctx is not None:
+                session = ctx.session
+            else:
+                session = StudySessionService.get_session_for_conversation(obj.user,obj)
         except Exception:
             session = None
         if not session:

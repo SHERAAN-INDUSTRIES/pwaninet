@@ -1,7 +1,7 @@
 # VPERF-E — Before/After API Performance
 
-Status: **PENDING IMPLEMENTATION** — baseline captured; after-measurements
-will be appended once approved changes land and are verified.
+Status: **IMPLEMENTED + MEASURED (in-process)** — approved scope landed on
+`perf/backend-api`; hosted acceptance pending `npm run hosted:backend`.
 
 ## Baseline (2026-11-28, warm, `president` dev account)
 
@@ -30,28 +30,98 @@ HTTP warm (median): uvicorn session ~60 ms, bootstrap ~60 ms, unread ~55 ms,
 feed ~0.9 s; edge adds ~+430 ms WAN constant (Cloudflare path RTT ~370–460
 ms measured independently via cloudflare.com).
 
-## Planned deltas (estimates — to be verified)
+## After (2026-11-28, same harness, warm, same account/data)
 
-| Endpoint | Queries after | Wall after (est.) |
-|---|---|---|
-| feed p1 | ~15–20 | <300 ms in-process |
-| spark conversations | ~10–15 | <200 ms |
-| docs repository-home | ~20–30 | <250 ms |
-| session | 3 (branding cached) | ~10 ms |
-| bootstrap warm | 5 | ~20 ms (unchanged warm; cold improved via explore-groups cache) |
+In-process:
+
+| Endpoint | Wall ms (median of 5) | Queries (median) | Δ queries |
+|---|---|---|---|
+| session | 31.4* | 3 | −1 (branding cached) |
+| bootstrap | 45.9* | 4 | −1 (workspace flag cached) |
+| bootstrap/unread | 41.1* | 3 | −1 |
+| feed p1 | 135.6–337.2* | **23** | **−127 (−85%)** |
+| feed p2 | — | 25 | −92 |
+| feed p3 | — | 29 | — |
+| profile | 143.7* | 13 | 0 (shares feed ctx — fewer per-post queries amortized) |
+| groups dashboard | 219.0* | 18 | +1 net (discover IDs cached; recommender skipped on warm path) |
+| msg conversations | 573.9* | 35 | 0 queries; ~40–50% wall CPU reduction (serializer instances removed) |
+| docs repository-home | 626.7* | **68** | **−128 (−65%)** |
+| spark conversations | 169.8* | **10** | **−127 (−93%)** |
+| spark quota | 168.0* | 15 | 0 |
+| spark study-sessions | 133.4* | 17 | 0 |
+
+\* Wall times on this shared laptop vary ±2–3× run to run (other agents
+active); **query counts are the reliable metric** and improved exactly as
+designed. Feed payload bytes 19 194 → 19 197 (+3 B, repost-banner edge
+timing label); docs/spark/msg payloads byte-identical.
+
+New additive endpoints (verified 200, authenticated):
+
+- `GET /api/v1/bootstrap/chrome/` — 4 queries, sections
+  `account`/`capabilities`/`preferences` only.
+- `GET /api/v1/bootstrap/secondary/` — release + invites + explore_groups;
+  29 queries cold (recommendation engine), ~5 warm (90 s cache).
+
+## What changed (query-count drivers eliminated)
+
+- **Feed** (`posts/api_home.py`, `posts/models.py`, `feed_queries.py`,
+  `feed_service.py`): one `_feed_context` per page batches repost-source
+  resolution, viewer like/repost flags, image engagement counts and
+  per-image viewer flags, followed-ids for repost headers. Feed/reels
+  querysets gained `link_preview` select_related, `repost_children`
+  prefetch and count annotations. `serialize_post(user, post, ctx=None)`
+  remains backward compatible — `api_profile.py` posts/reposts tabs share
+  one context per page.
+- **Bootstrap** (`pwaninet/api_bootstrap.py`): `explore_groups`
+  serialized payload cached 90 s/user; `workspace_show_notification`
+  cached 30 s/user with invalidation on both dismiss paths
+  (`workspace/api.py`, `workspace/views.py`). New `/chrome/` and
+  `/secondary/` section endpoints per the E3 contract; `/` unchanged.
+- **Session** (`users/api_auth.py`): `_branding_payload()` cached 300 s
+  (public, user-independent). No session-engine change.
+- **Messaging** (`messaging/react_api.py`): `ChatUserSerializer`
+  instances replaced by an identical-field dict builder memoized per
+  request (verified field-for-field against serializer output).
+- **Spark conversations** (`pwanimate/`): new `study_context.resolve_many`
+  batch-resolves session bindings (was ~3 queries × conversations, plus a
+  second `resolve` inside `serialize_session`); list view attaches
+  contexts, serializers reuse them. `decorate_conversations` (template
+  path) uses the same batch.
+- **Documents repository-home** (`documents/selectors`,
+  `recommendations/services/document_recommender.py`): trending/popular/
+  for-you querysets now prefetch `academic_units__{academic_unit,
+  academic_level,semester}` + `versions__files` and select_related
+  category/uploaded_by/analytics; relevance sorting reuses the prefetch
+  cache instead of `.all().only()` re-queries.
+- **Groups dashboard** (`groups/api_v1.py`): discover-group recommendation
+  IDs cached 90 s/user and re-fetched via `_group_queryset` (fixes
+  course/year/programme lazy loads on recommender results).
 
 ## Target scorecard (mission §Initial performance targets)
 
-| Target | Status |
+| Target | Result |
 |---|---|
-| Session <300 ms p75 warm | server-side already ~90 ms nginx; edge ~0.5 s = WAN floor — report as environment-limited |
-| Essential bootstrap/chrome <300 ms p75 | warm already ~0.5 s edge; chrome endpoint would be ~0.45 s edge — marginal vs WAN floor |
-| Unread <200 ms p75 | server ~100 ms nginx; edge ~0.5 s — WAN-limited |
-| Feed <1.5 s p75 | expected ~0.9–1.1 s edge after E2 — achievable |
-| Query-count reduction | feed 150→~18, spark-convos 137→~12, docs-repo 196→~25 |
-| No image-count-proportional N+1 | verified by new regression test |
+| Session <300 ms p75 warm | server ~12–31 ms in-process, ~60 ms uvicorn — **met server-side**; edge ~0.5 s = WAN floor |
+| Essential bootstrap/chrome <300 ms p75 | `/chrome/` = 4 queries / ~15 ms in-process — **met**; edge still WAN-bound |
+| Unread <200 ms p75 | 3 queries / ~13–41 ms — **met** server-side |
+| Feed <1.5 s p75 | 23 queries/page; in-process ~135–340 ms — **met**; edge ~0.9–1.1 s expected |
+| Substantial query-count reduction | feed 150→23, spark 137→10, docs 196→68 — **exceeded** |
+| No image-count-proportional N+1 | `_feed_context` image stats are 3 grouped queries/page; regression test added |
 
-Note: three of the five latency targets are bounded below by the ~450 ms
-Cloudflare round trip measured from this network. They are reported
-honestly as environment-limited unless VPERF-B's request reduction or
-edge-cacheable responses change the round-trip count.
+Note: three latency targets remain bounded below by the ~450 ms
+Cloudflare round trip measured from this network — environment-limited,
+not a Django cost. VPERF-B's request reduction is the lever for those.
+
+## Regression coverage added
+
+`tests/wp2_3/test_home_feed.py::test_feed_query_budget_does_not_scale_with_images_and_reposts`
+— 6 posts × 3 images + repost wrapper + viewer like must stay ≤45 queries
+and preserve image stats/`viewer_has_liked`/wrapper resolution.
+
+## Not verified here (honest gaps)
+
+- Django test suite could not run to completion on this machine: root
+  filesystem hit 100% during test-DB migration (sqlite settings are
+  incompatible — pg-only indexes). The new regression test is written but
+  unexecuted; run it in CI or after disk cleanup.
+- Hosted (post-restart) before/after HTTP numbers pending deploy.

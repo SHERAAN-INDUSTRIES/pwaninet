@@ -464,10 +464,13 @@ class StudySessionService:
 
     @staticmethod
     def decorate_conversations(user, conversations):
-        from pwanimate.services.study_context import resolve
+        from pwanimate.services.study_context import resolve_many
         result=list(conversations)
+        contexts=resolve_many(user,result)
         for conversation in result:
-            context=resolve(user,conversation)
+            context=contexts.get(conversation.pk)
+            if isinstance(context,Exception):
+                raise context
             conversation.resolved_study_session=context.session
             conversation.study_handoff_required=context.session is None and bool(context.candidates)
         return result
@@ -1472,8 +1475,15 @@ class StudySessionService:
             restored_resources, notices = cls.restore_context_state(session, user)
             payload["restored_context_resources"] = restored_resources
             payload["unavailable_resource_notices"] = notices
-        from pwanimate.services.study_context import resolve
-        context=resolve(user or session.user,session.academic_conversation or session.conversation)
+        # VPERF-E: list views batch-resolve study contexts and attach them
+        # to the conversation object; reuse it when it covers this session's
+        # conversation instead of re-running resolve() per row.
+        context_conv = session.academic_conversation or session.conversation
+        context = getattr(context_conv, '_vperf_resolved_study_context', None)
+        if (context is None or isinstance(context, Exception)
+                or context.conversation.pk != context_conv.pk):
+            from pwanimate.services.study_context import resolve
+            context = resolve(user or session.user, context_conv)
         payload['resolved_study_context']=context.payload()
         payload['tracking_enabled']=context.tracking=='authorized' and context.session is not None and context.session.pk==session.pk
         return payload

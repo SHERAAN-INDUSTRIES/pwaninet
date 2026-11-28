@@ -81,6 +81,98 @@ def resolve(user, conversation):
     return ResolvedStudyContext(conversation,selected,conversation.study_binding_generation,candidates,tracking)
 
 
+def resolve_many(user, conversations):
+    """Batch equivalent of ``resolve()`` for a page of conversations.
+
+    VPERF-E: the conversation list previously ran ``resolve`` (and
+    ``serialize_session`` re-ran it) per row — each call refetched the
+    conversation and scanned every study session the user owns. This
+    produces identical ``ResolvedStudyContext`` objects (or the same
+    exception ``resolve`` would raise) using a fixed number of queries.
+
+    Returns ``{conversation_pk: ResolvedStudyContext | Exception}``.
+    """
+    result = {}
+    conversations = [c for c in conversations if c is not None]
+    if not conversations:
+        return result
+    if not user or not getattr(user, "is_authenticated", False):
+        for c in conversations:
+            result[c.pk] = StudyConflict('Conversation is not owned.')
+        return result
+
+    conv_ids = [c.pk for c in conversations]
+    sessions = list(
+        PwanimateStudySession.objects.filter(user=user).filter(
+            Q(conversation_id__in=conv_ids)
+            | Q(academic_conversation_id__in=conv_ids)
+        ).select_related(
+            'learning_record', 'unit', 'conversation', 'academic_conversation',
+            'latest_checkpoint',
+        ).order_by('pk')
+    )
+    by_conv = {cid: [] for cid in conv_ids}
+    for s in sessions:
+        for cid in (s.conversation_id, s.academic_conversation_id):
+            if cid in by_conv and all(existing.pk != s.pk for existing in by_conv[cid]):
+                by_conv[cid].append(s)
+    for cid in by_conv:
+        by_conv[cid].sort(key=lambda s: s.pk)
+
+    # Shared lookups for the tracking computation (identical semantics to
+    # the per-call SparkAcademicTrackingPreference / enrollments reads).
+    pref = SparkAcademicTrackingPreference.objects.filter(user=user).first()
+    from pwanimate.services.unit_learning import UnitLearningService
+    enrollments = {
+        e.pk: e for e in UnitLearningService.enrollments(user)
+    }
+
+    for conv in conversations:
+        try:
+            if conv.user_id != user.pk:
+                raise StudyConflict('Conversation is not owned.')
+            candidates = by_conv.get(conv.pk, [])
+            selected = next(
+                (s for s in candidates
+                 if s.pk == conv.canonical_study_session_id), None)
+            if conv.canonical_study_session_id and selected is None:
+                raise StudyConflict(
+                    'Selected session binding is no longer valid.')
+            if selected is None and len(candidates) == 1:
+                selected = candidates[0]
+            tracking = 'untracked'
+            if selected and selected.learning_record_id:
+                record = selected.learning_record
+                tracking = 'needs_consent'
+                try:
+                    if record.user_id != user.pk:
+                        raise LookupError('Learning record not found')
+                    enrollment = enrollments.get(record.enrollment_id)
+                    if (not enrollment
+                            or not UnitLearningService.eligible(enrollment)
+                            or enrollment.semester_id != record.semester_id
+                            or enrollment.academic_unit_id
+                            != record.academic_unit_id):
+                        raise ValueError('This term or enrollment is read-only')
+                    if (pref and pref.mode != 'disabled'
+                            and record.authorized_at
+                            and record.consent_revision == pref.revision
+                            and (pref.mode == 'automatic'
+                                 or record.authorized_conversation_id
+                                 == conv.pk)):
+                        tracking = 'authorized'
+                except (ValueError, LookupError):
+                    tracking = 'read_only'
+                if pref and pref.mode == 'disabled':
+                    tracking = 'disabled'
+            result[conv.pk] = ResolvedStudyContext(
+                conv, selected, conv.study_binding_generation,
+                candidates, tracking)
+        except Exception as exc:  # preserve resolve()'s failure surface
+            result[conv.pk] = exc
+    return result
+
+
 @transaction.atomic
 def select(user,conversation,session_id,generation):
     conv=PwanimateConversation.objects.select_for_update().get(pk=conversation.pk,user=user)

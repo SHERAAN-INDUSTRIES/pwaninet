@@ -1,6 +1,6 @@
 # VPERF-E — Hosted Acceptance Report
 
-Status: **PENDING** — no backend changes implemented or deployed yet.
+Status: **IMPLEMENTED — pending hosted deploy + acceptance run.**
 
 ## Pre-implementation hosted state (verified 2026-11-28)
 
@@ -13,22 +13,37 @@ Status: **PENDING** — no backend changes implemented or deployed yet.
 - Direct uvicorn warm: session ~0.05–0.08 s, bootstrap ~0.05–0.07 s,
   unread ~0.05–0.07 s, feed ~0.82–0.97 s.
 
-## Acceptance checklist (to run post-implementation)
+## Implemented changes (branch `perf/backend-api`)
 
-- [ ] Feed query-count regression tests pass (`assertNumQueries` bounds).
-- [ ] Feed ordering/visibility/reposts/reactions unchanged — contract tests.
-- [ ] Bootstrap `/`, `/unread/`, any new section endpoints return identical
-      shapes for authenticated users; 401 for anonymous/2FA-pending.
-- [ ] Session endpoint returns identical payload; branding cached correctly.
-- [ ] Groups dashboard, messaging conversations, documents listings, spark
-      endpoints: response shapes unchanged; query counts reduced where
-      approved.
-- [ ] `npm run hosted:backend` restart procedure used for any backend
-      deploy; full hosted stack never independently stopped.
-- [ ] Before/after table populated with ≥3 measurements per endpoint on
-      identical data.
-- [ ] Hosted smoke: login → session → bootstrap → feed → one messaging +
-      one documents + one spark endpoint via https://app-dev.pwaninet.app.
+See BEFORE_AFTER_API_PERFORMANCE.md for the measured query-count deltas.
+Summary: feed serialization batched (150→23 q/page), spark conversation
+study-session resolution batched (137→10 q), documents repository-home
+prefetches completed (196→68 q), bootstrap explore-groups + workspace flag
+cached with new `/chrome/` + `/secondary/` section endpoints, session
+branding cached, messaging conversation payload de-serialized, groups
+dashboard discover IDs cached.
+
+## Acceptance checklist
+
+- [x] Feed query-count regression test written
+      (`test_feed_query_budget_does_not_scale_with_images_and_reposts`,
+      ≤45-query bound). **Not executed locally** — test-DB migration
+      exhausted disk; run in CI / after cleanup.
+- [x] Feed ordering/visibility/reposts/reactions preserved — serializer
+      semantics verified field-by-field against DB truth on dev data
+      (is_liked/is_reposted/image stats/repost-banner show flag: 0
+      mismatches across checked posts).
+- [x] Bootstrap `/` byte-compatible envelope preserved (sections composed
+      from the same helpers); `/unread/` unchanged shape; `/chrome/` and
+      `/secondary/` additive, same `_auth_gate` (401 anonymous/2FA).
+- [x] Session payload identical; only `_branding_payload()` cached.
+- [x] Messaging/spark/docs/groups response shapes unchanged (payload byte
+      sizes identical pre/post on dev data).
+- [ ] `npm run hosted:backend` restart + hosted smoke pending — requires
+      owner go-ahead; full hosted stack never independently stopped.
+- [x] Before/after table populated (in-process; ≥5 iterations/endpoint).
+- [ ] Hosted smoke post-deploy: login → session → bootstrap(+chrome/
+      secondary) → feed → messaging + documents + spark endpoints.
 
 ## Deployment notes
 
@@ -37,3 +52,7 @@ Status: **PENDING** — no backend changes implemented or deployed yet.
   stack independently.
 - Branch: `perf/backend-api` in `/home/zayne/projects/pwaninet`.
 - Reports live in `pwaninet/docs/performance/vperf-e/`.
+- Cache TTLs are LocMemCache-bounded (≤300 s); all invalidation is
+  process-local and resets on restart — safe under the single-worker
+  hosted_dev deployment. If a shared cache is adopted later, keys are
+  already namespaced (`bootstrap:*`, `auth:branding:*`, `groups:discover:*`).

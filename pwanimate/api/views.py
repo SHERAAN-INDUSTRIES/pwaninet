@@ -1830,6 +1830,22 @@ class PwanimateConversationListView(APIView):
         filter_mode = (request.query_params.get("filter") or "").strip().lower()
         if filter_mode == "study" or request.query_params.get("study_only") in {"1", "true", "yes"}:
             conversations = conversations.filter(study_session__isnull=False)
+        conversations = list(conversations)
+        # VPERF-E: batch-resolve study-session bindings for the whole page
+        # instead of ~3 queries per conversation inside the serializer.
+        from pwanimate.services.study_context import resolve_many
+        contexts = resolve_many(request.user, conversations)
+        for conv in conversations:
+            conv._vperf_resolved_study_context = contexts.get(conv.pk)
+        # serialize_session resolves context on the session's own
+        # conversation instance (select_related copy) — propagate the
+        # batch result onto those instances when they are on this page.
+        for ctx in contexts.values():
+            if isinstance(ctx, Exception) or ctx.session is None:
+                continue
+            for rel in (ctx.session.conversation, ctx.session.academic_conversation):
+                if rel is not None and rel.pk in contexts:
+                    rel._vperf_resolved_study_context = contexts[rel.pk]
         serializer = ConversationListSerializer(conversations, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 

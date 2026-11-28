@@ -2,7 +2,7 @@ import random
 import logging
 from datetime import datetime
 from django.core.cache import cache
-from django.db.models import Q, Count
+from django.db.models import Q, Count, Prefetch
 from posts.queries.feed_queries import (
     get_following_ids, get_liked_post_ids_for_user,
     get_reposted_post_ids_for_user,
@@ -143,7 +143,18 @@ def get_reels_carousel(user, limit=8, offset=0):
         from users.services.privacy import visible_posts_for
         candidate_qs = (
             visible_posts_for(user, Post.objects.filter(filters))
-            .select_related('author', 'unit', 'group')
+            .select_related('author', 'unit', 'group', 'link_preview')
+            .prefetch_related(
+                'reposts__reposter',
+                Prefetch('repost_children', queryset=Post.objects.only(
+                    'id', 'author_id', 'repost_of_id', 'created_at'
+                ).select_related('author')),
+            )
+            .annotate(
+                like_count_annotated=Count('likes', distinct=True),
+                comment_count_annotated=Count('comments', distinct=True),
+                repost_count_annotated=Count('reposts', distinct=True),
+            )
             .order_by('-created_at')[offset:offset + 40]
         )
 

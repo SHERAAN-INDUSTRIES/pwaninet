@@ -121,4 +121,6 @@ def workspace_dismiss(request):
     state, _ = WorkspaceSyncState.objects.get_or_create(user=request.user)
     state.dismissed_at = timezone.now()
     state.save(update_fields=["dismissed_at", "updated_at"])
+    from pwaninet.api_bootstrap import invalidate_workspace_sync_flag
+    invalidate_workspace_sync_flag(request.user)
     return redirect("posts:home")

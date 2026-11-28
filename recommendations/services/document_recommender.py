@@ -158,7 +158,8 @@ def get_for_you_documents(user, limit=8, use_cache=True):
     ).prefetch_related(
         'academic_units__academic_unit',
         'academic_units__academic_level',
-        'academic_units__semester'
+        'academic_units__semester',
+        'versions__files',
     ).distinct().order_by('-recommendation_score', '-created_at')
 
     results = list(annotated_qs[:limit])

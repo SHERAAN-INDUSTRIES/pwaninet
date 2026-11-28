@@ -1,5 +1,5 @@
 from datetime import timedelta
-from django.db.models import Case, Count, IntegerField, Q, Value, When, F, FloatField
+from django.db.models import Case, Count, IntegerField, Prefetch, Q, Value, When, F, FloatField
 from django.db.models.functions import Cast
 from django.utils import timezone
 from users.models import Follow, User
@@ -55,7 +55,11 @@ def get_prioritized_feed_queryset(user, following_ids, user_group_ids):
     filters &= ~Q(author_id__in=hidden_author_ids)
 
     from users.services.privacy import visible_posts_for
-    return visible_posts_for(user, Post.objects.filter(filters)).select_related('author', 'unit', 'group').prefetch_related('likes', 'comments', 'reposts', 'reposts__reposter').annotate(
+    return visible_posts_for(user, Post.objects.filter(filters)).select_related('author', 'unit', 'group', 'link_preview').prefetch_related(
+        'likes', 'comments', 'reposts', 'reposts__reposter',
+        Prefetch('repost_children', queryset=Post.objects.only(
+            'id', 'author_id', 'repost_of_id', 'created_at').select_related('author')),
+    ).annotate(
         like_count_annotated=Count('likes', distinct=True),
         comment_count_annotated=Count('comments', distinct=True),
         repost_count_annotated=Count('reposts', distinct=True),

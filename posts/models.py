@@ -366,33 +366,54 @@ class Post(models.Model):
         self.get_repost_avatars(viewer=viewer, max_avatars=0)
         return getattr(self, '_visible_repost_count', 0)
 
-    def get_repost_header_info(self, viewer=None):
+    def get_repost_header_info(self, viewer=None, following_ids=None):
         """
         Determine top postcard header text ("reposted this") using Option A:
         Only show when the current viewer OR a friend the viewer follows reposted it
         (or if the post is a direct repost_of / has repost_context).
+
+        ``following_ids`` may be supplied by batch callers (e.g. the React
+        feed serializer) to avoid one Follow query per post; when omitted the
+        set is resolved exactly as before.
         """
         if not self.pk:
             return {'show': False}
 
         viewer_id = viewer.id if (viewer and viewer.is_authenticated) else None
-        following_ids = set()
-        if viewer and viewer.is_authenticated:
-            try:
-                from users.models import Follow
-                following_ids = set(Follow.objects.filter(follower=viewer).values_list('followed_id', flat=True))
-            except Exception:
-                following_ids = set()
+        if following_ids is None:
+            following_ids = set()
+            if viewer and viewer.is_authenticated:
+                try:
+                    from users.models import Follow
+                    following_ids = set(Follow.objects.filter(follower=viewer).values_list('followed_id', flat=True))
+                except Exception:
+                    following_ids = set()
+        else:
+            following_ids = set(following_ids)
 
         entries = []
         seen_uids = set()
 
-        for r in self.reposts.select_related('reposter').order_by('-created_at'):
+        # Use prefetched relations when present (React feed batches them);
+        # otherwise keep the original select_related queries.
+        prefetched = getattr(self, '_prefetched_objects_cache', {})
+        if 'reposts' in prefetched:
+            reposts = sorted(
+                self.reposts.all(), key=lambda r: r.created_at, reverse=True)
+        else:
+            reposts = self.reposts.select_related('reposter').order_by('-created_at')
+        for r in reposts:
             if r.reposter and r.reposter.id not in seen_uids:
                 seen_uids.add(r.reposter.id)
                 entries.append((r.reposter, r.created_at))
 
-        for rc in self.repost_children.select_related('author').order_by('-created_at'):
+        if 'repost_children' in prefetched:
+            children = sorted(
+                self.repost_children.all(),
+                key=lambda r: r.created_at, reverse=True)
+        else:
+            children = self.repost_children.select_related('author').order_by('-created_at')
+        for rc in children:
             if rc.author and rc.author.id not in seen_uids:
                 seen_uids.add(rc.author.id)
                 entries.append((rc.author, rc.created_at))
