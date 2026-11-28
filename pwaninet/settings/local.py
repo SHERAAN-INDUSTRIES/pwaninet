@@ -84,6 +84,15 @@ CSRF_TRUSTED_ORIGINS = list(set([
 
 CORS_ALLOW_ALL_ORIGINS = True
 
+# WebSocket origins mirror the local CSRF trust list (channels pattern syntax:
+# '*.example.com' -> '.example.com'). Keeps LAN mobile testing and Cloudflare
+# tunnels working without weakening production, which sets its own list.
+WS_ALLOWED_ORIGINS = list(dict.fromkeys(
+    [origin.replace('https://*.', 'https://.').replace('http://*.', 'http://.')
+     for origin in CSRF_TRUSTED_ORIGINS]
+    + ['capacitor://localhost']
+))
+
 # Disable CSRF for API endpoints in local development
 CSRF_COOKIE_HTTPONLY = False
 

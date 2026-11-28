@@ -3,6 +3,22 @@ HTTP Caching Headers Middleware
 Adds cache control headers to improve performance by allowing browsers to cache static resources
 """
 
+import re
+
+# VPERF-D4: authorized media transports set their own private cache policy
+# (ETag/304 revalidation or versioned private max-age). The blanket /api/
+# no-store override must not erase it — but ONLY for safe GETs on the
+# dedicated media endpoints; every other API response stays no-store.
+_AUTHORIZED_MEDIA_GET = re.compile(
+    r'^/(?:'
+    r'api/v1/social/posts/[0-9a-f-]{36}/(?:media|hls)/'
+    r'|api/v1/social/users/\d+/(?:avatar|cover)/'
+    r'|api/v1/bootstrap/avatar/'
+    r'|groups/api/v1/groups/\d+/media/'
+    r')'
+)
+
+
 class CacheHeadersMiddleware:
     """
     Middleware to add cache control headers to responses
@@ -55,6 +71,11 @@ class CacheHeadersMiddleware:
                 return response
 
         if request.path.startswith('/api/') or request.method in ('POST', 'PUT', 'PATCH', 'DELETE') or is_html or request.path.endswith('.html'):
+            # Authorized media GETs keep the view's private cache policy so
+            # conditional revalidation (ETag -> 304) can work; authorization
+            # is still enforced inside the view on every request.
+            if request.method == 'GET' and _AUTHORIZED_MEDIA_GET.match(request.path):
+                return response
             response['Cache-Control'] = 'no-cache, no-store, must-revalidate'
             response['Pragma'] = 'no-cache'
             response['Expires'] = '0'

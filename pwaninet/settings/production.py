@@ -54,16 +54,64 @@ CSRF_COOKIE_SAMESITE = 'Lax'
 # Brute-force rate limiting
 AXES_ENABLED = True
 
-# CSRF Trusted Origins configuration
+# CSRF Trusted Origins — explicit production allowlist. Development origins
+# inherited from base.py (localhost, private-IP helpers, trycloudflare tunnels)
+# must never leak into production, so this list is built from scratch rather
+# than merged with CSRF_TRUSTED_ORIGINS.
+_LOOPBACK_HOSTS = {'localhost', '127.0.0.1', '0.0.0.0', '::1'}
+
+
+def _web_origin(origin):
+    """True for http(s) origins; capacitor:// and other schemes are native."""
+    return origin.startswith(('http://', 'https://'))
+
+
+def _no_loopback(origin):
+    """Drop loopback browser origins: a public deployment can never legitimately
+    receive them, and env files shared with development must not widen prod."""
+    if not _web_origin(origin):
+        return True
+    from urllib.parse import urlparse
+    return (urlparse(origin).hostname or '').lower() not in _LOOPBACK_HOSTS
+
+
+def _env_list(name):
+    return [o.strip() for o in os.environ.get(name, '').split(',') if o.strip()]
+
+
 _prod_csrf = [
     'https://pwaninet.app',
     'https://*.pwaninet.app',
-    'https://*.trycloudflare.com',
     'https://cdn.pwaninet.app',
     'capacitor://localhost',
-    *[f"https://{h}" for h in ALLOWED_HOSTS if h and not h.startswith('.')],
 ]
-CSRF_TRUSTED_ORIGINS = list(set(CSRF_TRUSTED_ORIGINS + _prod_csrf))
+# Deployment-specific hosts may be added via ALLOWED_HOSTS; only non-loopback
+# entries become trusted origins, always over https.
+_prod_csrf += [
+    f'https://{h}' for h in ALLOWED_HOSTS
+    if h and h not in _LOOPBACK_HOSTS and not h.startswith('.')
+]
+_env_csrf = [o for o in _env_list('CSRF_TRUSTED_ORIGINS') if _no_loopback(o)]
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(_prod_csrf + _env_csrf))
+
+# Credentialed CORS — same fail-closed policy. The React app is served
+# same-origin, so this exists for the Capacitor shell and explicitly
+# configured alternate deployments only.
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys(
+    ['https://pwaninet.app', 'https://cdn.pwaninet.app', 'capacitor://localhost']
+    + [o for o in _env_list('CORS_ALLOWED_ORIGINS') if _no_loopback(o)]
+))
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r.strip() for r in _env_list('CORS_ALLOWED_ORIGIN_REGEXES') if r.strip()
+]
+CORS_ALLOW_CREDENTIALS = True
+
+# WebSocket browser origins — channels OriginValidator patterns ('*.x' is
+# Django syntax; channels uses '.x'). Explicit and loopback/tunnel-free.
+WS_ALLOWED_ORIGINS = list(dict.fromkeys(
+    ['https://pwaninet.app', 'https://.pwaninet.app', 'capacitor://localhost']
+    + [o for o in _env_list('WS_ALLOWED_ORIGINS') if _no_loopback(o)]
+))
 
 # Channels layer Redis configuration for production multi-worker environments
 REDIS_URL = os.environ.get('REDIS_URL')

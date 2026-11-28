@@ -321,6 +321,13 @@ def qr_code_svg(request):
 
 urlpatterns = [
     path('api/calling/', include('calling.urls')),
+    path('api/v1/auth/', include('users.api_auth')),
+    path('api/v1/onboarding/', include('users.api_onboarding')),
+    path('api/v1/bootstrap/', include('pwaninet.api_bootstrap')),
+    path('api/v1/workspace/', include('workspace.api')),
+    path('api/v1/settings/', include('users.api_settings')),
+    path('api/v1/admin/', include('admin_dashboard.api')),
+    path('api/v1/search/', include('search.api_urls')),
     path('offline/native-state/', native_offline.state, name='native_offline_state'),
     path('offline/native-reel/<uuid:share_id>/', native_offline.reel, name='native_offline_reel'),
     # Favicon at root (browsers auto-request /favicon.ico)
@@ -415,3 +422,7 @@ urlpatterns = [
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATICFILES_DIRS[0])
+
+# JSON error surface for unmatched /api/ paths; HTML defaults elsewhere.
+handler404 = 'pwaninet.api_errors.not_found'
+handler403 = 'pwaninet.api_errors.permission_denied_error'
