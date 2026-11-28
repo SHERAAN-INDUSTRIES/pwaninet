@@ -1,0 +1,324 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Vasto API v1 — supplementary contract (auth + bootstrap)",
+    "version": "1.0.0-wp2.4",
+    "description": "Supplementary OpenAPI fragment for the plain-Django JSON endpoints under /api/v1/ that drf-spectacular cannot introspect (function views). Canonical prose contracts: docs/react-migration/wp2/wp2.2/AUTH_API_CONTRACT.md and wp2.3/BOOTSTRAP_API_CONTRACT.md. All endpoints: credentialed same-origin session cookies; unsafe methods require X-CSRFToken; every response is Cache-Control: private, no-store. Errors use {\"error\":{\"code\",\"message\"}}."
+  },
+  "servers": [{"url": "/"}],
+  "paths": {
+    "/api/v1/auth/csrf/": {
+      "get": {
+        "operationId": "authCsrf",
+        "summary": "Issue/rotate CSRF token for anonymous and authenticated clients",
+        "responses": {
+          "200": {"description": "CSRF token", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CsrfResponse"}}}}
+        }
+      }
+    },
+    "/api/v1/auth/session/": {
+      "get": {
+        "operationId": "authSession",
+        "summary": "Authoritative authentication state",
+        "responses": {
+          "200": {"description": "Session state", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SessionState"}}}}
+        }
+      }
+    },
+    "/api/v1/auth/login/": {
+      "post": {
+        "operationId": "authLogin",
+        "summary": "Credential login (may return challenge_pending for mandatory 2FA)",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LoginRequest"}}}},
+        "responses": {
+          "200": {"description": "Authenticated or challenge_pending", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SessionState"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "429": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/auth/register/": {
+      "post": {
+        "operationId": "authRegister",
+        "summary": "Registration via existing PwaniSignupForm semantics",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RegisterRequest"}}}},
+        "responses": {
+          "200": {"description": "Registered (possibly email-verification pending)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SessionState"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "429": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/auth/logout/": {
+      "post": {
+        "operationId": "authLogout",
+        "summary": "Logout; revokes session and broadcasts force_logout",
+        "responses": {
+          "200": {"description": "Logged out", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SessionState"}}}},
+          "403": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/auth/2fa/verify/": {
+      "post": {
+        "operationId": "auth2faVerify",
+        "summary": "Complete pending 2FA challenge (TOTP or recovery code)",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TwoFactorVerifyRequest"}}}},
+        "responses": {
+          "200": {"description": "Authenticated", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SessionState"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "401": {"$ref": "#/components/responses/Error"},
+          "429": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/auth/2fa/cancel/": {
+      "post": {
+        "operationId": "auth2faCancel",
+        "summary": "Cancel pending 2FA challenge",
+        "responses": {
+          "200": {"description": "Challenge cleared", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "400": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/auth/recovery/start/": {
+      "post": {
+        "operationId": "authRecoveryStart",
+        "summary": "Start password recovery (uniform response; enumeration-resistant)",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecoveryStartRequest"}}}},
+        "responses": {
+          "200": {"description": "Uniform acceptance", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "429": {"$ref": "#/components/responses/Error", "description": "Rate limited; Retry-After header present"}
+        }
+      }
+    },
+    "/api/v1/auth/recovery/verify/": {
+      "post": {
+        "operationId": "authRecoveryVerify",
+        "summary": "Verify recovery code/TOTP",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}},
+        "responses": {
+          "200": {"description": "Recovery grant issued", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "429": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/auth/recovery/reset/": {
+      "post": {
+        "operationId": "authRecoveryReset",
+        "summary": "Consume single-use reset grant; sets new password",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}},
+        "responses": {
+          "200": {"description": "Password reset", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/auth/email/resend/": {
+      "post": {
+        "operationId": "authEmailResend",
+        "summary": "Resend verification email (authenticated)",
+        "responses": {
+          "200": {"description": "Accepted", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "401": {"$ref": "#/components/responses/Error"},
+          "429": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/auth/email/verify/{uidb64}/{token}/": {
+      "post": {
+        "operationId": "authEmailVerify",
+        "summary": "Consume signed email-verification token",
+        "parameters": [
+          {"name": "uidb64", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "token", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "Verified", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "400": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/auth/accounts/": {
+      "get": {
+        "operationId": "authAccounts",
+        "summary": "List accounts enrolled on this device",
+        "parameters": [{"name": "X-Device-ID", "in": "header", "required": true, "schema": {"type": "string"}}],
+        "responses": {
+          "200": {"description": "Device accounts", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "401": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/auth/accounts/switch/": {
+      "post": {
+        "operationId": "authAccountSwitch",
+        "summary": "Switch session to another device-enrolled account",
+        "parameters": [{"name": "X-Device-ID", "in": "header", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["account_id"], "properties": {"account_id": {"type": "integer"}}}}}},
+        "responses": {
+          "200": {"description": "Switched; session cookie replaced", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SessionState"}}}},
+          "400": {"$ref": "#/components/responses/Error"},
+          "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/bootstrap/": {
+      "get": {
+        "operationId": "bootstrap",
+        "summary": "Authenticated application context (contract v1)",
+        "responses": {
+          "200": {"description": "Bootstrap payload", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Bootstrap"}}}},
+          "401": {"$ref": "#/components/responses/Error", "description": "authentication_required or challenge_pending"}
+        }
+      }
+    },
+    "/api/v1/bootstrap/unread/": {
+      "get": {
+        "operationId": "bootstrapUnread",
+        "summary": "Volatile unread counters only",
+        "responses": {
+          "200": {"description": "Unread counters", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BootstrapUnread"}}}},
+          "401": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Error": {
+        "description": "Structured error",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": {"type": "string", "description": "Stable machine-readable code"},
+              "message": {"type": "string", "description": "Safe human-readable message"}
+            }
+          }
+        }
+      },
+      "CsrfResponse": {
+        "type": "object",
+        "properties": {"csrfToken": {"type": "string"}}
+      },
+      "Account": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "username": {"type": "string"},
+          "display_name": {"type": "string"},
+          "email_verified": {"type": "boolean"}
+        }
+      },
+      "SessionState": {
+        "type": "object",
+        "properties": {
+          "state": {"type": "string", "enum": ["anonymous", "challenge_pending", "authenticated"]},
+          "account": {"$ref": "#/components/schemas/Account"},
+          "challenge": {"type": "object"}
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["username", "password"],
+        "properties": {
+          "username": {"type": "string"},
+          "password": {"type": "string", "format": "password"},
+          "next": {"type": "string", "description": "Safe continuation path"}
+        }
+      },
+      "RegisterRequest": {"type": "object"},
+      "TwoFactorVerifyRequest": {
+        "type": "object",
+        "properties": {
+          "code": {"type": "string", "description": "TOTP or recovery code"},
+          "challenge_id": {"type": "string"}
+        }
+      },
+      "RecoveryStartRequest": {
+        "type": "object",
+        "properties": {"identifier": {"type": "string"}}
+      },
+      "Bootstrap": {
+        "type": "object",
+        "required": ["version", "generated_at", "account", "capabilities", "unread", "preferences", "release", "invites"],
+        "properties": {
+          "version": {"type": "integer", "enum": [1]},
+          "generated_at": {"type": "string", "format": "date-time"},
+          "account": {"$ref": "#/components/schemas/BootstrapAccount"},
+          "capabilities": {"$ref": "#/components/schemas/Capabilities"},
+          "unread": {"$ref": "#/components/schemas/Unread"},
+          "preferences": {"$ref": "#/components/schemas/Preferences"},
+          "release": {"$ref": "#/components/schemas/Release"},
+          "invites": {"$ref": "#/components/schemas/Invites"}
+        }
+      },
+      "BootstrapAccount": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "username": {"type": "string"},
+          "display_name": {"type": "string"},
+          "email_verified": {"type": "boolean"},
+          "global_role": {"type": "string", "enum": ["PRESIDENT", "DELEGATE", "VERIFIED", "NORMAL"]},
+          "is_staff": {"type": "boolean"},
+          "has_completed_onboarding": {"type": "boolean"}
+        }
+      },
+      "Capabilities": {
+        "type": "object",
+        "properties": {
+          "sections": {"type": "object", "additionalProperties": {"type": "boolean"}},
+          "features": {
+            "type": "object",
+            "properties": {
+              "voice_calling": {"type": "boolean"},
+              "resumable_uploads": {"type": "boolean"}
+            }
+          }
+        }
+      },
+      "Unread": {
+        "type": "object",
+        "properties": {
+          "notifications": {"type": ["integer", "null"]},
+          "messages": {"type": ["integer", "null"]},
+          "group_activity": {"type": ["boolean", "null"]},
+          "workspace_sync": {"type": ["boolean", "null"]}
+        }
+      },
+      "Preferences": {"type": "object", "additionalProperties": {"type": "string"}},
+      "Release": {"type": "object", "additionalProperties": true},
+      "Invites": {
+        "type": "object",
+        "properties": {
+          "app_url": {"type": ["string", "null"]},
+          "platform_url": {"type": ["string", "null"]}
+        }
+      },
+      "BootstrapUnread": {
+        "type": "object",
+        "required": ["version", "generated_at", "unread"],
+        "properties": {
+          "version": {"type": "integer", "enum": [1]},
+          "generated_at": {"type": "string", "format": "date-time"},
+          "unread": {"$ref": "#/components/schemas/Unread"}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1189 @@
+# Template And Route Inventory
+
+Audit date: 21 November 2026 (Africa/Nairobi). Snapshot: current working tree, including pre-existing uncommitted changes. Audit only; recommendations describe future work.
+
+There are **16 installed first-party applications**, of which **15 are in scope**; `workspace` is inventoried only as an integration boundary. There are **17 AppConfig declarations**, including the uninstalled `messaging.frozen` copy. The scan found **387 HTML files**, **377 in template directories**, **265 JavaScript files**, **251 JavaScript files under application static roots**, and **31 CSS files**. There are **462 explicit path/re_path declarations** across the scan (440 project HTTP declarations, 6 WebSocket declarations including a legacy copy, 9 frozen HTTP declarations and 7 test/support declarations) and **439 root-reachable declarations**, of which **413 are non-include declarations**. Six active DRF router mounts reconstruct to **196 URL patterns / 98 named logical patterns**, including API roots and format suffix variants. These are exact counts under the documented definitions, not a claim that all declarations are unique production URLs.
+
+## Method and limits
+
+Inventory comes from AST parsing and source scanning, with no project settings imported, database connection, server startup or production requests. `evidence/build_inventory.py` records the file population and the exclusion policy; `inventory.json` contains exact paths, source locations, inheritance, static references, HTMX attributes and module signals. `expand_routers.py` imports installed DRF under isolated empty settings, constructs inert viewset stand-ins from declared base types, lookup fields and action decorators, and records the actual router patterns in `router-patterns.json`. It does not call application views. Runtime permissions, methods disabled inside view logic, conditional settings, third-party includes, Django admin model registrations and DEBUG media/static patterns need a controlled resolver export before a runtime URL total can be asserted.
+
+The file scan excludes dependency/environment trees, `.git`, collected `staticfiles`, user/private media, build/cache directories and nested `repos`. These are excluded from source counts; that is not proof they are empty or unused. Android source asset copies and `www` are included and labelled separately. Generated reports are excluded from their own inventory. Credential values, environment files and private document bodies were not read or copied. Some dependency HTML under unusual roots can be present in the repository-wide HTML count; the template-directory count is the useful migration denominator.
+
+Static references establish a component is referenced, not that production executes it. Missing literal references do not establish unused status because Django, dynamic imports and computed paths can resolve at runtime. Source decorators and class bodies establish potential response/authentication behavior, not successful endpoint execution. Readiness grades are capability assessments, not test certification. Existing screenshots and prior audit documents are contextual evidence only, not fresh WP0 screenshots or new test results.
+
+## Installed local applications
+
+- admin_dashboard — `admin_dashboard/apps.py:4`
+- calling — `calling/apps.py:4`
+- courses — `courses/apps.py:4`
+- documents — `documents/apps.py:4`
+- groups — `groups/apps.py:4`
+- messaging — `messaging/apps.py:4`
+- notifications — `notifications/apps.py:4`
+- posts — `posts/apps.py:4`
+- pwanimate — `pwanimate/apps.py:5`
+- pwanimate.billing — `pwanimate/billing/apps.py:11`
+- recommendations — `recommendations/apps.py:4`
+- releases — `releases/apps.py:4`
+- search — `search/apps.py:4`
+- uploads — `uploads/apps.py:4`
+- users — `users/apps.py:4`
+- workspace — `workspace/apps.py:4` — outside feature scope
+
+`messaging.frozen/apps.py:4` duplicates the messaging AppConfig but is not installed. `core`, `realtime`, `spark_vector` and the `pwaninet` project package are not additional installed apps. Do not count directories as apps.
+
+## All explicit routes
+
+Each entry is a source declaration, not an HTTP method count. `path('', ...)` aliases and duplicate registrations are retained. The JSON evidence also records mount chains.
+
+- `admin_dashboard/urls.py:7` — `` → `admin_dashboard.views.dashboard_home`; name `dashboard_home`
+- `admin_dashboard/urls.py:8` — `documents/` → `admin_dashboard.views.documents`; name `documents`
+- `admin_dashboard/urls.py:9` — `documents/<int:document_id>/reindex/` → `admin_dashboard.views.reindex_document`; name `reindex_document`
+- `admin_dashboard/urls.py:10` — `ai/providers/` → `admin_dashboard.views.ai_providers`; name `ai_providers`
+- `admin_dashboard/urls.py:11` — `ai/models/` → `admin_dashboard.views.ai_models`; name `ai_models`
+- `admin_dashboard/urls.py:12` — `ai/models/toggle/` → `admin_dashboard.views.toggle_model`; name `toggle_model`
+- `admin_dashboard/urls.py:13` — `ai/usage/` → `admin_dashboard.views.ai_usage`; name `ai_usage`
+- `admin_dashboard/urls.py:14` — `users/logins/` → `admin_dashboard.views.user_logins`; name `user_logins`
+- `admin_dashboard/urls.py:15` — `admins/` → `admin_dashboard.views.admin_manager`; name `admin_manager`
+- `admin_dashboard/urls.py:16` — `admins/<int:user_id>/revoke/` → `admin_dashboard.views.revoke_user_sessions`; name `revoke_user_sessions`
+- `admin_dashboard/urls.py:17` — `feedback/` → `admin_dashboard.views.feedback_inbox`; name `feedback_inbox`
+- `admin_dashboard/urls.py:18` — `feedback/<uuid:ticket_id>/` → `admin_dashboard.views.feedback_detail`; name `feedback_detail`
+- `admin_dashboard/urls.py:19` — `feedback/user/<uuid:ticket_id>/` → `admin_dashboard.views.user_feedback_view`; name `user_feedback_view`
+- `admin_dashboard/urls.py:20` — `feedback/submit/` → `admin_dashboard.views.submit_feedback`; name `submit_feedback`
+- `calling/urls.py:6` — `` → `calling.views.collection`; name `collection`
+- `calling/urls.py:7` — `<uuid:call_id>/` → `calling.views.detail`; name `detail`
+- `calling/urls.py:8` — `<uuid:call_id>/connection/` → `calling.views.connection`; name `connection`
+- `courses/urls.py:14` — `api/` → `include(router.urls)`; name `unnamed`; include `router.urls`
+- `courses/urls.py:17` — `load-years/` → `courses.views.load_years`; name `load_years`
+- `documents/academic/urls.py:10` — `dashboard/` → `documents.academic.views.academic_dashboard`; name `dashboard`
+- `documents/academic/urls.py:11` — `programme-units/add/` → `documents.academic.views.add_programme_unit_api`; name `add_programme_unit`
+- `documents/academic/urls.py:12` — `profile/update/` → `documents.academic.views.update_academic_profile_api`; name `update_academic_profile`
+- `documents/academic/urls.py:13` — `lookup-unit/` → `documents.academic.views.lookup_academic_unit_api`; name `lookup_unit`
+- `documents/academic/urls.py:14` — `units-for-context/` → `documents.academic.views.units_for_context_api`; name `units_for_context`
+- `documents/academic/urls.py:15` — `load-levels/` → `documents.academic.views.load_academic_levels`; name `load_levels`
+- `documents/academic/urls.py:16` — `load-years/` → `documents.academic.views.load_academic_years`; name `load_years`
+- `documents/academic/urls.py:17` — `load-semesters/` → `documents.academic.views.load_semesters`; name `load_semesters`
+- `documents/academic/urls.py:18` — `my-units/` → `documents.academic.views.student_units_api`; name `student_units_api`
+- `documents/academic/urls.py:19` — `my-units/sync/` → `documents.academic.views.sync_student_units_api`; name `sync_student_units_api`
+- `documents/academic/urls.py:20` — `my-units/enroll/` → `documents.academic.views.enroll_student_unit`; name `enroll_student_unit`
+- `documents/academic/urls.py:21` — `my-units/<int:unit_id>/unenroll/` → `documents.academic.views.unenroll_student_unit`; name `unenroll_student_unit`
+- `documents/academic/urls.py:22` — `timetable/upload/` → `documents.academic.views.upload_timetable_view`; name `timetable_upload`
+- `documents/academic/urls.py:23` — `timetable/active/` → `documents.academic.views.timetable_active_api`; name `timetable_active`
+- `documents/academic/urls.py:24` — `timetable/<int:timetable_id>/status/` → `documents.academic.views.timetable_status_api`; name `timetable_status`
+- `documents/academic/urls.py:25` — `timetable/<int:timetable_id>/slot/` → `documents.academic.views.timetable_slot_mutation_view`; name `timetable_slot_mutation`
+- `documents/urls.py:24` — `` → `documents.views.repository_home`; name `home`
+- `documents/urls.py:27` — `search/` → `documents.views.search_results`; name `search`
+- `documents/urls.py:28` — `search/clear/` → `documents.views.clear_recent_searches`; name `clear_recent_searches`
+- `documents/urls.py:29` — `search-suggestions/` → `documents.views.search_suggestions_view`; name `search_suggestions`
+- `documents/urls.py:32` — `document/<uuid:share_id>/` → `documents.views.document_detail`; name `document_detail`
+- `documents/urls.py:33` — `private-resource-files/<int:file_id>/<str:asset>/` → `documents.views.private_resource_asset`; name `private_resource_asset`
+- `documents/urls.py:36` — `document/<uuid:share_id>/edit/` → `documents.views.edit_document`; name `edit_document`
+- `documents/urls.py:37` — `document/<uuid:share_id>/delete/` → `documents.views.delete_document`; name `delete_document`
+- `documents/urls.py:38` — `document/<uuid:share_id>/toggle-availability/` → `documents.views.toggle_document_availability`; name `toggle_availability`
+- `documents/urls.py:39` — `document/<uuid:share_id>/new-version/` → `documents.views.upload_new_version`; name `new_version`
+- `documents/urls.py:40` — `document/<uuid:share_id>/delete-modal/` → `documents.views.delete_document_modal`; name `delete_document_modal`
+- `documents/urls.py:43` — `upload/` → `documents.views.upload_document`; name `upload`
+- `documents/urls.py:44` — `upload/progress/` → `documents.views.upload_progress`; name `upload_progress`
+- `documents/urls.py:47` — `library/` → `documents.views.my_library`; name `my_library`
+- `documents/urls.py:48` — `library/uploads/` → `documents.views.my_uploads`; name `my_uploads`
+- `documents/urls.py:49` — `library/resources/` → `documents.views.my_resources`; name `my_resources`
+- `documents/urls.py:50` — `library/bookmarks/` → `documents.views.my_bookmarks`; name `my_bookmarks`
+- `documents/urls.py:51` — `library/downloads/` → `documents.views.my_downloads`; name `my_downloads`
+- `documents/urls.py:52` — `library/history/` → `documents.views.my_history`; name `my_history`
+- `documents/urls.py:53` — `library/clear-history/` → `documents.views.clear_history`; name `clear_history`
+- `documents/urls.py:56` — `document/<uuid:share_id>/bookmark/` → `documents.views.toggle_bookmark`; name `toggle_bookmark`
+- `documents/urls.py:57` — `document/<uuid:share_id>/rate/` → `documents.views.rate_document`; name `rate_document`
+- `documents/urls.py:58` — `document/<uuid:share_id>/download/` → `documents.views.serve_download`; name `serve_download`
+- `documents/urls.py:59` — `document/<uuid:share_id>/share/` → `documents.views.share_document`; name `share_document`
+- `documents/urls.py:60` — `document/<uuid:share_id>/stats/` → `documents.views.document_stats`; name `document_stats`
+- `documents/urls.py:61` — `user-groups/` → `documents.views.user_groups_for_sharing`; name `user_groups_for_sharing`
+- `documents/urls.py:64` — `academic/` → `include('documents.academic.urls')`; name `unnamed`; include `documents.academic.urls`
+- `documents/urls.py:67` — `api/` → `include(router.urls)`; name `unnamed`; include `router.urls`
+- `groups/urls.py:9` — `dashboard/` → `groups.views.groups_dashboard`; name `groups_dashboard`
+- `groups/urls.py:10` — `<int:group_id>/` → `groups.views.groups_detail_view`; name `groups_detail`
+- `groups/urls.py:11` — `<int:group_id>/announcements/` → `groups.views.group_announcements_view`; name `group_announcements`
+- `groups/urls.py:12` — `<int:group_id>/settings/` → `groups.views.group_settings_view`; name `group_settings`
+- `groups/urls.py:13` — `<int:group_id>/settings/details/` → `groups.views.group_settings_details_view`; name `group_settings_details`
+- `groups/urls.py:14` — `<int:group_id>/settings/members/` → `groups.views.group_settings_members_view`; name `group_settings_members`
+- `groups/urls.py:15` — `<int:group_id>/settings/privacy/` → `groups.views.group_settings_privacy_view`; name `group_settings_privacy`
+- `groups/urls.py:16` — `<int:group_id>/settings/announcements/` → `groups.views.group_settings_announcements_view`; name `group_settings_announcements`
+- `groups/urls.py:17` — `<int:group_id>/settings/documents/` → `groups.views.group_settings_documents_view`; name `group_settings_documents`
+- `groups/urls.py:18` — `<int:group_id>/settings/about/` → `groups.views.group_settings_about_view`; name `group_settings_about`
+- `groups/urls.py:19` — `<int:group_id>/chat/` → `groups.views.group_chat_view`; name `group_chat`
+- `groups/urls.py:20` — `create/` → `groups.views.create_group_view`; name `create_group`
+- `groups/urls.py:21` — `toggle/<int:group_id>/` → `groups.views.toggle_group_membership`; name `toggle_membership`
+- `groups/urls.py:22` — `<int:group_id>/edit/` → `groups.views.edit_group`; name `edit_group`
+- `groups/urls.py:23` — `<int:group_id>/invite/<int:user_id>/` → `groups.views.invite_to_group`; name `invite_to_group`
+- `groups/urls.py:24` — `invite/respond/<uuid:notif_id>/<str:action>/` → `groups.views.respond_to_invite`; name `respond_to_invite`
+- `groups/urls.py:25` — `<int:group_id>/approve/<int:user_id>/` → `groups.views.approve_from_notification`; name `approve_from_notification`
+- `groups/urls.py:26` — `<int:group_id>/reject/<int:user_id>/` → `groups.views.reject_from_notification`; name `reject_from_notification`
+- `groups/urls.py:27` — `api/unread-counts/` → `groups.views.group_unread_counts_api`; name `group_unread_counts_api`
+- `groups/urls.py:28` — `api/activity-status/` → `groups.views.group_activity_status_api`; name `group_activity_status_api`
+- `groups/urls.py:29` — `search-users/` → `groups.views.search_users_view`; name `search_users`
+- `groups/urls.py:30` — `clear-recent-searches/` → `groups.views.clear_recent_group_searches`; name `clear_recent_searches`
+- `groups/urls.py:31` — `<int:group_id>/photo/<str:photo_type>/` → `groups.views.view_group_photo_fullscreen`; name `view_group_photo_fullscreen`
+- `groups/urls.py:32` — `<int:group_id>/members/search/` → `groups.views.group_members_search`; name `group_members_search`
+- `groups/urls.py:34` — `api/groups/<int:pk>/join/` → `groups.views.GroupViewSet.as_view({'post': 'join'})`; name `group_join_api`
+- `groups/urls.py:35` — `api/groups/<int:pk>/approve/<int:user_id>/` → `groups.views.GroupViewSet.as_view({'post': 'approve'})`; name `group_approve_api`
+- `groups/urls.py:36` — `api/groups/<int:pk>/reject/<int:user_id>/` → `groups.views.GroupViewSet.as_view({'post': 'reject'})`; name `group_reject_api`
+- `groups/urls.py:37` — `api/groups/<int:pk>/members/` → `groups.views.GroupViewSet.as_view({'get': 'members'})`; name `group_members_api`
+- `groups/urls.py:38` — `api/groups/<int:pk>/assign-role/` → `groups.views.GroupViewSet.as_view({'post': 'assign_role'})`; name `group_assign_role`
+- `groups/urls.py:39` — `api/groups/<int:pk>/leave/` → `groups.views.GroupViewSet.as_view({'post': 'leave'})`; name `group_leave`
+- `groups/urls.py:40` — `api/groups/<int:pk>/assign-and-leave/` → `groups.views.GroupViewSet.as_view({'post': 'assign_and_leave'})`; name `group_assign_and_leave`
+- `groups/urls.py:41` — `api/groups/<int:pk>/photos/<str:photo_type>/like/` → `groups.views.GroupViewSet.as_view({'post': 'photo_like'})`; name `group_photo_like`
+- `groups/urls.py:43` — `api/groups/<int:group_id>/announcements/` → `groups.views.AnnouncementViewSet.as_view({'get': 'list', 'post': 'create'})`; name `group_announcements_api`
+- `groups/urls.py:44` — `api/groups/<int:group_id>/announcements/<int:pk>/` → `groups.views.AnnouncementViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update', 'delete': 'destroy'})`; name `group_announcement_detail_api`
+- `groups/urls.py:45` — `api/groups/<int:group_id>/announcements/<int:pk>/pin/` → `groups.views.AnnouncementViewSet.as_view({'post': 'pin'})`; name `group_announcement_pin_api`
+- `groups/urls.py:46` — `api/groups/<int:group_id>/announcements/<int:pk>/unpin/` → `groups.views.AnnouncementViewSet.as_view({'post': 'unpin'})`; name `group_announcement_unpin_api`
+- `groups/urls.py:47` — `api/groups/<int:group_id>/announcements/<int:pk>/mark-read/` → `groups.views.AnnouncementViewSet.as_view({'post': 'mark_read'})`; name `group_announcement_mark_read_api`
+- `groups/urls.py:48` — `api/announcements/<int:announcement_id>/mark-read/` → `groups.views.mark_announcement_read_api`; name `mark_announcement_read_api`
+- `groups/urls.py:50` — `api/groups/<int:group_id>/mutual-friends/` → `groups.views.get_mutual_friends_api`; name `get_mutual_friends_api`
+- `groups/urls.py:51` — `api/groups/<int:group_id>/send-invites/` → `groups.views.send_group_invites_api`; name `send_group_invites_api`
+- `groups/urls.py:53` — `api/groups/<int:group_id>/messages/` → `groups.views.retired_group_chat_api`; name `group_messages_api`
+- `groups/urls.py:54` — `api/groups/<int:group_id>/messages/<int:pk>/` → `groups.views.retired_group_chat_api`; name `group_message_detail_api`
+- `groups/urls.py:55` — `api/groups/<int:group_id>/messages/<int:pk>/react/` → `groups.views.retired_group_chat_api`; name `group_message_react_api`
+- `groups/urls.py:56` — `api/groups/<int:group_id>/messages/<int:pk>/mark-read/` → `groups.views.retired_group_chat_api`; name `group_message_mark_read_api`
+- `groups/urls.py:57` — `api/groups/attachments/upload/` → `groups.views.retired_group_chat_api`; name `group_attachment_upload`
+- `groups/urls.py:58` — `api/groups/attachments/batch-upload/` → `groups.views.retired_group_chat_api`; name `group_batch_attachment_upload`
+- `messaging/routing.py:14` — `ws/chat/(?P<conversation_id>\d+)/$` → `messaging.consumers.ChatConsumer.as_asgi()`; name `unnamed`
+- `messaging/urls.py:30` — `v1/` → `include(router.urls)`; name `unnamed`; include `router.urls`
+- `messaging/urls.py:31` — `` → `messaging.views.conversation_list`; name `conversation_list`
+- `messaging/urls.py:32` — `conversation/<int:conversation_id>/` → `messaging.views.conversation_detail`; name `conversation_detail`
+- `messaging/urls.py:33` — `conversation/<int:conversation_id>/media/` → `messaging.views.conversation_media`; name `conversation_media`
+- `messaging/urls.py:34` — `search-followed-users/` → `messaging.views.search_followed_users`; name `search_followed_users`
+- `messaging/urls.py:35` — `create/` → `messaging.views.create_conversation`; name `create_conversation`
+- `messaging/urls.py:36` — `api/attachments/upload/` → `messaging.views.attachment_upload`; name `attachment_upload`
+- `messaging/urls.py:37` — `api/attachments/batch-upload/` → `messaging.views.batch_attachment_upload`; name `batch_attachment_upload`
+- `messaging/urls.py:38` — `api/links/fetch-metadata/` → `messaging.views.fetch_link_metadata`; name `fetch_link_metadata`
+- `messaging/urls.py:39` — `api/share-post/` → `messaging.views.share_post_to_conversation`; name `share_post_to_conversation`
+- `messaging/urls.py:40` — `api/media-proxy/` → `messaging.views.proxy_chat_media`; name `proxy_chat_media`
+- `messaging/urls.py:41` — `unread-count/` → `messaging.views.unread_message_count`; name `unread_message_count`
+- `messaging.frozen/routing.py:14` — `ws/chat/(?P<conversation_id>\d+)/$` → `messaging.frozen.consumers.ChatConsumer.as_asgi()`; name `unnamed`
+- `messaging.frozen/urls.py:27` — `v1/` → `include(router.urls)`; name `unnamed`; include `router.urls`
+- `messaging.frozen/urls.py:28` — `` → `messaging.frozen.views.conversation_list`; name `conversation_list`
+- `messaging.frozen/urls.py:29` — `conversation/<int:conversation_id>/` → `messaging.frozen.views.conversation_detail`; name `conversation_detail`
+- `messaging.frozen/urls.py:30` — `search-followed-users/` → `messaging.frozen.views.search_followed_users`; name `search_followed_users`
+- `messaging.frozen/urls.py:31` — `create/` → `messaging.frozen.views.create_conversation`; name `create_conversation`
+- `messaging.frozen/urls.py:32` — `api/attachments/upload/` → `messaging.frozen.views.attachment_upload`; name `attachment_upload`
+- `messaging.frozen/urls.py:33` — `api/attachments/batch-upload/` → `messaging.frozen.views.batch_attachment_upload`; name `batch_attachment_upload`
+- `messaging.frozen/urls.py:34` — `api/links/fetch-metadata/` → `messaging.frozen.views.fetch_link_metadata`; name `fetch_link_metadata`
+- `messaging.frozen/urls.py:35` — `unread-count/` → `messaging.frozen.views.unread_message_count`; name `unread_message_count`
+- `notifications/urls.py:17` — `api/` → `include(router.urls)`; name `unnamed`; include `router.urls`
+- `notifications/urls.py:20` — `api/push/vapid-public-key/` → `notifications.views.VapidPublicKeyView.as_view()`; name `vapid_public_key`
+- `notifications/urls.py:21` — `api/push/subscribe/` → `notifications.views.SubscribeView.as_view()`; name `push_subscribe`
+- `notifications/urls.py:22` — `api/push/unsubscribe/` → `notifications.views.UnsubscribeView.as_view()`; name `push_unsubscribe`
+- `notifications/urls.py:25` — `` → `notifications.views.notifications_list`; name `notifications`
+- `notifications/urls.py:26` — `unread-count/` → `notifications.views.unread_notification_count`; name `unread_notification_count`
+- `notifications/urls.py:27` — `mark-as-read/` → `notifications.views.mark_all_as_read`; name `mark_all_as_read`
+- `notifications/urls.py:28` — `resource-preview/<uuid:notif_id>/` → `notifications.views.resource_preview`; name `resource_preview`
+- `notifications/urls.py:29` — `read/<uuid:notif_id>/` → `notifications.views.mark_notification_as_read`; name `mark_notification_as_read`
+- `notifications/urls.py:30` — `delete/<uuid:notif_id>/` → `notifications.views.delete_notification`; name `delete_notification`
+- `notifications/urls.py:31` — `delete-all/` → `notifications.views.delete_all_notifications`; name `delete_all_notifications`
+- `notifications/urls.py:32` — `delete-read/` → `notifications.views.delete_read_notifications`; name `delete_read_notifications`
+- `notifications/urls.py:33` — `bulk-action/` → `notifications.views.bulk_action`; name `bulk_action`
+- `notifications/urls.py:34` — `expand/<uuid:notif_id>/` → `notifications.views.expand_notification`; name `expand_notification`
+- `notifications/urls.py:35` — `follow-back/<uuid:notif_id>/` → `notifications.views.follow_back_from_notification`; name `follow_back`
+- `notifications/urls.py:36` — `pinch/<uuid:notif_id>/` → `notifications.views.pinch_from_notification`; name `pinch`
+- `notifications/urls.py:37` — `<uuid:notif_id>/` → `notifications.views.open_notification`; name `open_notification`
+- `notifications/urls.py:38` — `<uuid:notif_id>` → `notifications.views.open_notification`; name `unnamed`
+- `notifications/urls.py:41` — `set-dnd/` → `notifications.views.set_do_not_disturb`; name `set_do_not_disturb`
+- `notifications/urls.py:42` — `clear-dnd/` → `notifications.views.clear_do_not_disturb`; name `clear_do_not_disturb`
+- `notifications/urls.py:45` — `api/rendering/profiles/` → `notifications.rendering.api_views.notification_profiles_list`; name `notification_profiles_list`
+- `notifications/urls.py:46` — `api/rendering/profiles/<str:notification_type>/` → `notifications.rendering.api_views.notification_profile_detail`; name `notification_profile_detail`
+- `notifications/urls.py:47` — `api/rendering/render/` → `notifications.rendering.api_views.render_notification_payload`; name `render_notification_payload`
+- `notifications/urls.py:48` — `api/rendering/status/` → `notifications.rendering.api_views.rendering_pipeline_status`; name `rendering_pipeline_status`
+- `posts/api_urls.py:11` — `task-status/<str:task_id>/` → `posts.views.task_status_view`; name `task_status`
+- `posts/urls.py:5` — `` → `posts.views.home_view`; name `home`
+- `posts/urls.py:6` — `post/new/` → `posts.views.create_post_view`; name `create_post`
+- `posts/urls.py:7` — `post/<uuid:share_id>/` → `posts.views.post_detail_view`; name `post_details`
+- `posts/urls.py:8` — `post/<uuid:share_id>/download/` → `posts.views.download_post_media`; name `download_post_media`
+- `posts/urls.py:9` — `storage/` → `posts.views.storage_manager_view`; name `storage_manager`
+- `posts/urls.py:10` — `offline-media/` → `posts.views.offline_media_viewer_view`; name `offline_media_viewer`
+- `posts/urls.py:11` — `like/<uuid:share_id>/` → `posts.views.toggle_like`; name `toggle_like`
+- `posts/urls.py:12` — `post/<uuid:share_id>/comment/` → `posts.views.add_comment`; name `add_comment`
+- `posts/urls.py:13` — `comment/<int:comment_id>/like/` → `posts.views.toggle_comment_like`; name `toggle_comment_like`
+- `posts/urls.py:14` — `post/<uuid:share_id>/likers/` → `posts.views.post_likers_list`; name `post_likers_list`
+- `posts/urls.py:15` — `unit/<int:unit_id>/` → `posts.views.unit_posts_view`; name `unit_detail`
+- `posts/urls.py:16` — `search/` → `posts.views.search_view`; name `search`
+- `posts/urls.py:17` — `post/<uuid:share_id>/image/<int:image_index>/` → `posts.views.view_image_fullscreen`; name `view_image_fullscreen`
+- `posts/urls.py:18` — `post/<uuid:share_id>/share/` → `posts.views.share_post_view`; name `share_post`
+- `posts/urls.py:19` — `share/app-to-users/` → `posts.views.share_app_to_users_view`; name `share_app_to_users`
+- `posts/urls.py:20` — `shares/` → `posts.views.shared_posts_view`; name `shared_posts`
+- `posts/urls.py:21` — `share/search-users/` → `posts.views.search_following_users`; name `search_following_users`
+- `posts/urls.py:22` — `share/search-groups/` → `posts.views.search_user_groups`; name `search_user_groups`
+- `posts/urls.py:23` — `share/targets/` → `posts.views.get_share_targets`; name `get_share_targets`
+- `posts/urls.py:25` — `api/posts/` → `posts.views.PostViewSet.as_view({'get': 'list', 'post': 'create'})`; name `post_list`
+- `posts/urls.py:26` — `api/posts/<uuid:share_id>/` → `posts.views.PostViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update', 'delete': 'destroy'})`; name `post_detail_api`
+- `posts/urls.py:27` — `api/posts/<uuid:share_id>/repost/` → `posts.views.PostViewSet.as_view({'post': 'repost', 'delete': 'delete_repost'})`; name `post_repost`
+- `posts/urls.py:28` — `api/posts/<uuid:share_id>/share/` → `posts.views.PostViewSet.as_view({'post': 'share'})`; name `post_share_api`
+- `posts/urls.py:29` — `api/posts/<uuid:share_id>/hide/` → `posts.views.PostViewSet.as_view({'post': 'hide'})`; name `post_hide`
+- `posts/urls.py:30` — `api/posts/<uuid:share_id>/unhide/` → `posts.views.PostViewSet.as_view({'post': 'unhide'})`; name `post_unhide`
+- `posts/urls.py:31` — `api/posts/<uuid:share_id>/reposts/` → `posts.views.PostViewSet.as_view({'get': 'reposts'})`; name `post_reposts`
+- `posts/urls.py:32` — `api/posts/<uuid:share_id>/images/<int:image_id>/like/` → `posts.views.PostViewSet.as_view({'post': 'image_like'})`; name `post_image_like`
+- `posts/urls.py:33` — `api/posts/<uuid:share_id>/images/<int:image_id>/comments/` → `posts.views.PostViewSet.as_view({'get': 'image_comments', 'post': 'image_comments'})`; name `post_image_comments`
+- `posts/urls.py:34` — `api/comments/` → `posts.views.CommentViewSet.as_view({'get': 'list', 'post': 'create'})`; name `comment_list`
+- `posts/urls.py:35` — `api/comments/<int:pk>/` → `posts.views.CommentViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update', 'delete': 'destroy'})`; name `comment_detail`
+- `posts/urls.py:36` — `api/comments/<int:pk>/like/` → `posts.views.CommentViewSet.as_view({'post': 'like'})`; name `comment_like`
+- `posts/urls.py:37` — `api/comments/<int:pk>/reply/` → `posts.views.CommentViewSet.as_view({'post': 'reply'})`; name `comment_reply`
+- `posts/urls.py:38` — `api/comments/<int:pk>/replies/` → `posts.views.CommentViewSet.as_view({'get': 'replies'})`; name `comment_replies`
+- `posts/urls.py:39` — `api/media/klipy/` → `posts.views.klipy_media_proxy`; name `klipy_media_proxy`
+- `posts/urls.py:40` — `api/stickers/mine/` → `posts.views.user_stickers_view`; name `user_stickers`
+- `posts/urls.py:41` — `api/stickers/mine/<int:sticker_id>/` → `posts.views.delete_user_sticker_view`; name `delete_user_sticker`
+- `posts/urls.py:42` — `api/reports/` → `posts.views.ReportViewSet.as_view({'get': 'list', 'post': 'create'})`; name `report_list`
+- `posts/urls.py:43` — `api/reports/<int:pk>/` → `posts.views.ReportViewSet.as_view({'get': 'retrieve', 'delete': 'destroy'})`; name `report_detail`
+- `posts/urls.py:44` — `api/author-preferences/` → `posts.views.AuthorPreferenceViewSet.as_view({'get': 'list', 'post': 'create'})`; name `author_preference_list`
+- `posts/urls.py:45` — `api/author-preferences/<int:pk>/` → `posts.views.AuthorPreferenceViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update', 'delete': 'destroy'})`; name `author_preference_detail`
+- `posts/urls.py:46` — `api/shared-posts/` → `posts.views.SharedPostViewSet.as_view({'get': 'list'})`; name `shared_post_list`
+- `posts/urls.py:47` — `api/shared-posts/<int:pk>/` → `posts.views.SharedPostViewSet.as_view({'get': 'retrieve'})`; name `shared_post_detail`
+- `pwanimate/api/urls.py:63` — `study-context/<uuid:conversation_id>/` → `pwanimate.api.study_context.StudyContextView.as_view()`; name `study-context`
+- `pwanimate/api/urls.py:64` — `study-sessions/<uuid:session_id>/teaching/` → `pwanimate.api.teaching.TeachingStateView.as_view()`; name `teaching-state`
+- `pwanimate/api/urls.py:65` — `academic/records/<uuid:record_id>/concepts/` → `pwanimate.api.concept_mastery.UnitConceptListView.as_view()`; name `unit_concepts`
+- `pwanimate/api/urls.py:66` — `academic/records/<uuid:record_id>/mastery/` → `pwanimate.api.concept_mastery.UnitMasterySummaryView.as_view()`; name `unit_mastery`
+- `pwanimate/api/urls.py:67` — `academic/concepts/<uuid:concept_id>/` → `pwanimate.api.concept_mastery.ConceptDetailView.as_view()`; name `concept_detail`
+- `pwanimate/api/urls.py:68` — `academic/concepts/<uuid:concept_id>/evidence/` → `pwanimate.api.concept_mastery.ConceptEvidenceView.as_view()`; name `concept_evidence`
+- `pwanimate/api/urls.py:69` — `academic/concepts/<uuid:concept_id>/recalculate/` → `pwanimate.api.concept_mastery.ConceptRecalculateView.as_view()`; name `concept_recalculate`
+- `pwanimate/api/urls.py:70` — `academic/concepts/<uuid:concept_id>/assessments/` → `pwanimate.api.concept_mastery.ConceptAssessmentView.as_view()`; name `concept_assessments`
+- `pwanimate/api/urls.py:71` — `academic/` → `pwanimate.api.unit_learning.AcademicUnitsView.as_view()`; name `academic_units`
+- `pwanimate/api/urls.py:72` — `academic/detect/` → `pwanimate.api.unit_learning.AcademicDetectionView.as_view()`; name `academic_detect`
+- `pwanimate/api/urls.py:73` — `academic/records/<uuid:record_id>/` → `pwanimate.api.unit_learning.UnitLearningRecordView.as_view()`; name `unit_learning_record`
+- `pwanimate/api/urls.py:74` — `agent-runs/<uuid:run_id>/` → `pwanimate.api.agent_runs.AgentRunView.as_view()`; name `agent_run`
+- `pwanimate/api/urls.py:75` — `agent-runs/<uuid:run_id>/stream/` → `pwanimate.api.agent_runs.AgentRunStreamView.as_view()`; name `agent_run_stream`
+- `pwanimate/api/urls.py:76` — `agent-runs/<uuid:run_id>/events/` → `pwanimate.api.agent_runs.AgentRunEventsView.as_view()`; name `agent_run_events`
+- `pwanimate/api/urls.py:77` — `agent-runs/<uuid:run_id>/cancel/` → `pwanimate.api.agent_runs.AgentRunCancelView.as_view()`; name `agent_run_cancel`
+- `pwanimate/api/urls.py:78` — `agent-runs/<uuid:run_id>/retry/` → `pwanimate.api.agent_runs.AgentRunRetryView.as_view()`; name `agent_run_retry`
+- `pwanimate/api/urls.py:79` — `follow-ups/<uuid:follow_up_id>/execute/` → `pwanimate.api.followups.FollowUpExecuteView.as_view()`; name `follow_up_execute`
+- `pwanimate/api/urls.py:80` — `memory/` → `pwanimate.api.study_assistant.MemoryView.as_view()`; name `memory`
+- `pwanimate/api/urls.py:81` — `memory/welcome/` → `pwanimate.api.study_assistant.WelcomeView.as_view()`; name `memory_welcome`
+- `pwanimate/api/urls.py:82` — `memory/<uuid:memory_id>/` → `pwanimate.api.study_assistant.MemoryDetailView.as_view()`; name `memory_detail`
+- `pwanimate/api/urls.py:83` — `reminders/` → `pwanimate.api.study_assistant.ReminderView.as_view()`; name `reminders`
+- `pwanimate/api/urls.py:84` — `reminders/<uuid:reminder_id>/` → `pwanimate.api.study_assistant.ReminderView.as_view()`; name `reminder_detail`
+- `pwanimate/api/urls.py:85` — `reminders/<uuid:reminder_id>/device/` → `pwanimate.api.study_assistant.ReminderDeviceView.as_view()`; name `reminder_device`
+- `pwanimate/api/urls.py:86` — `study-plans/` → `pwanimate.api.study_assistant.StudyPlansView.as_view()`; name `study_plans`
+- `pwanimate/api/urls.py:87` — `chat/` → `pwanimate.api.views.PwanimateChatView.as_view()`; name `chat`
+- `pwanimate/api/urls.py:88` — `billing/quota/` → `pwanimate.billing.api.PwanimateBillingQuotaView.as_view()`; name `billing_quota`
+- `pwanimate/api/urls.py:89` — `billing/usage/` → `pwanimate.billing.api.PwanimateBillingUsageView.as_view()`; name `billing_usage`
+- `pwanimate/api/urls.py:90` — `billing/tiers/` → `pwanimate.billing.api.PwanimateBillingTiersView.as_view()`; name `billing_tiers`
+- `pwanimate/api/urls.py:91` — `billing/subscription/` → `pwanimate.billing.api.PwanimateBillingSubscriptionView.as_view()`; name `billing_subscription`
+- `pwanimate/api/urls.py:92` — `billing/mpesa/stk/` → `pwanimate.billing.api.PwanimateBillingStkView.as_view()`; name `billing_mpesa_stk`
+- `pwanimate/api/urls.py:93` — `billing/mpesa/callback/` → `pwanimate.billing.api.PwanimateBillingDarajaCallbackView.as_view()`; name `billing_mpesa_callback`
+- `pwanimate/api/urls.py:94` — `billing/mpesa/demo-complete/` → `pwanimate.billing.api.PwanimateBillingDemoCompleteView.as_view()`; name `billing_mpesa_demo`
+- `pwanimate/api/urls.py:95` — `messages/<int:message_id>/resources/` → `pwanimate.api.views.PwanimateGeneratedResourceView.as_view()`; name `generated_resource`
+- `pwanimate/api/urls.py:96` — `messages/<int:message_id>/feedback/` → `pwanimate.api.views.PwanimateMessageFeedbackView.as_view()`; name `message_feedback`
+- `pwanimate/api/urls.py:97` — `feedback/summary/` → `pwanimate.api.views.PwanimateFeedbackSummaryView.as_view()`; name `feedback_summary`
+- `pwanimate/api/urls.py:98` — `actions/` → `pwanimate.api.views.PwanimateActionView.as_view()`; name `action_list`
+- `pwanimate/api/urls.py:99` — `actions/<uuid:action_id>/` → `pwanimate.api.views.PwanimateActionView.as_view()`; name `action_decision`
+- `pwanimate/api/urls.py:100` — `conversations/` → `pwanimate.api.views.PwanimateConversationListView.as_view()`; name `conversation_list`
+- `pwanimate/api/urls.py:101` — `conversations/<uuid:conversation_id>/` → `pwanimate.api.views.PwanimateConversationDetailView.as_view()`; name `conversation_detail`
+- `pwanimate/api/urls.py:102` — `study-sessions/` → `pwanimate.api.views.PwanimateStudySessionListView.as_view()`; name `study_session_list`
+- `pwanimate/api/urls.py:103` — `study-sessions/<uuid:session_id>/` → `pwanimate.api.views.PwanimateStudySessionDetailView.as_view()`; name `study_session_detail`
+- `pwanimate/api/urls.py:104` — `study-sessions/<uuid:session_id>/status/` → `pwanimate.api.views.PwanimateStudySessionStatusView.as_view()`; name `study_session_status`
+- `pwanimate/api/urls.py:105` — `study-sessions/<uuid:session_id>/checkpoint/` → `pwanimate.api.views.PwanimateStudyCheckpointView.as_view()`; name `study_session_checkpoint`
+- `pwanimate/api/urls.py:106` — `study-sessions/<uuid:session_id>/summary/` → `pwanimate.api.views.PwanimateStudySummaryView.as_view()`; name `study_session_summary`
+- `pwanimate/api/urls.py:107` — `study-sessions/<uuid:session_id>/summary/save-to-collection/` → `pwanimate.api.views.PwanimateStudySummarySaveCollectionView.as_view()`; name `study_session_save_collection`
+- `pwanimate/api/urls.py:112` — `study-sessions/<uuid:session_id>/assessments/` → `pwanimate.api.study_assistant.AssessmentView.as_view()`; name `study_session_assessments`
+- `pwanimate/api/urls.py:113` — `study-sessions/<uuid:session_id>/report/` → `pwanimate.api.study_assistant.StudyReportView.as_view()`; name `study_session_report`
+- `pwanimate/api/urls.py:114` — `collections/` → `pwanimate.api.views.PwanimateCollectionListCreateView.as_view()`; name `collection_list_create`
+- `pwanimate/api/urls.py:115` — `quota-status/` → `pwanimate.api.views.PwanimateQuotaStatusView.as_view()`; name `quota_status`
+- `pwanimate/api/urls.py:116` — `voice/transcribe/` → `pwanimate.api.views.PwanimateVoiceTranscriptionView.as_view()`; name `voice_transcribe`
+- `pwanimate/api/urls.py:117` — `voice/synthesize/` → `pwanimate.api.views.PwanimateSpeechSynthesisView.as_view()`; name `voice_synthesize`
+- `pwanimate/api/urls.py:118` — `context/documents/` → `pwanimate.api.views.PwanimateContextDocumentSearchView.as_view()`; name `context_document_search`
+- `pwanimate/api/urls.py:119` — `offline/library/` → `pwanimate.api.views.PwanimateOfflineLibraryView.as_view()`; name `offline_library`
+- `pwanimate/api/urls.py:120` — `offline/documents/<uuid:share_id>/` → `pwanimate.api.views.PwanimateOfflineDocumentView.as_view()`; name `offline_document`
+- `pwanimate/api/urls.py:121` — `offline/documents/<uuid:share_id>/file/` → `pwanimate.api.views.PwanimateOfflineDocumentFileView.as_view()`; name `offline_document_file`
+- `pwanimate/api/urls.py:122` — `offline/documents/<uuid:share_id>/save/` → `pwanimate.api.views.PwanimateOfflineDocumentSaveView.as_view()`; name `offline_document_save`
+- `pwanimate/api/urls.py:123` — `attachments/upload/` → `pwanimate.api.views.PwanimateAttachmentUploadView.as_view()`; name `attachment_upload`
+- `pwanimate/api/urls.py:124` — `attachments/<uuid:attachment_id>/status/` → `pwanimate.api.views.PwanimateAttachmentStatusView.as_view()`; name `attachment_status`
+- `pwanimate/api/urls.py:125` — `attachments/<uuid:attachment_id>/vision-policy/` → `pwanimate.api.views.PwanimateAttachmentVisionPolicyView.as_view()`; name `attachment_vision_policy`
+- `pwanimate/api/urls.py:126` — `attachments/<uuid:attachment_id>/view/` → `pwanimate.api.views.PwanimateAttachmentMediaView.as_view()`; name `attachment_view`
+- `pwanimate/api/urls.py:127` — `attachments/<uuid:attachment_id>/download/` → `pwanimate.api.views.PwanimateAttachmentDownloadView.as_view()`; name `attachment_download`
+- `pwanimate/urls.py:25` — `study-desk/` → `django.views.generic.RedirectView.as_view(pattern_name='pwanimate:settings_memory', permanent=False)`; name `study_desk`
+- `pwanimate/urls.py:26` — `settings/study/` → `pwanimate.views.PwanimateSettingsStudyView.as_view()`; name `settings_study`
+- `pwanimate/urls.py:27` — `settings/memory/` → `pwanimate.views.PwanimateSettingsMemoryView.as_view()`; name `settings_memory`
+- `pwanimate/urls.py:28` — `settings/plans/` → `pwanimate.views.PwanimateSettingsPlansView.as_view()`; name `settings_plans`
+- `pwanimate/urls.py:29` — `` → `pwanimate.views.PwanimateUIView.as_view()`; name `index`
+- `pwanimate/urls.py:30` — `history/` → `pwanimate.views.PwanimateConversationHistoryView.as_view()`; name `conversation_history`
+- `pwanimate/urls.py:31` — `settings/` → `pwanimate.views.PwanimateSettingsView.as_view()`; name `settings`
+- `pwanimate/urls.py:32` — `settings/personalization/` → `pwanimate.views.PwanimateSettingsPersonalizationView.as_view()`; name `settings_personalization`
+- `pwanimate/urls.py:33` — `settings/usage/` → `pwanimate.views.PwanimateSettingsUsageView.as_view()`; name `settings_usage`
+- `pwanimate/urls.py:34` — `settings/about/` → `pwanimate.views.PwanimateSettingsAboutView.as_view()`; name `settings_about`
+- `pwanimate/urls.py:35` — `sessions/` → `pwanimate.views.PwanimateSessionsView.as_view()`; name `sessions`
+- `pwanimate/urls.py:36` — `<uuid:conversation_id>/` → `pwanimate.views.PwanimateUIView.as_view()`; name `conversation_detail`
+- `pwanimate/urls.py:37` — `<uuid:conversation_id>/delete/` → `pwanimate.views.PwanimateConversationDeleteView.as_view()`; name `delete_conversation`
+- `pwaninet/routing.py:15` — `ws/notifications/$` → `realtime.consumers.NotificationConsumer.as_asgi()`; name `unnamed`
+- `pwaninet/routing.py:17` — `ws/feed/$` → `realtime.consumers.FeedConsumer.as_asgi()`; name `unnamed`
+- `pwaninet/routing.py:19` — `ws/online/$` → `realtime.consumers.OnlineStatusConsumer.as_asgi()`; name `unnamed`
+- `pwaninet/routing.py:21` — `ws/post/(?P<post_id>[a-zA-Z0-9_-]+)/comments/$` → `realtime.consumers.CommentConsumer.as_asgi()`; name `unnamed`
+- `pwaninet/urls.py:323` — `api/calling/` → `include('calling.urls')`; name `unnamed`; include `calling.urls`
+- `pwaninet/urls.py:324` — `offline/native-state/` → `pwaninet.native_offline.state`; name `native_offline_state`
+- `pwaninet/urls.py:325` — `offline/native-reel/<uuid:share_id>/` → `pwaninet.native_offline.reel`; name `native_offline_reel`
+- `pwaninet/urls.py:327` — `favicon.ico` → `serve_favicon`; name `favicon`
+- `pwaninet/urls.py:328` — `admin/` → `django.contrib.admin.site.urls`; name `unnamed`
+- `pwaninet/urls.py:330` — `accounts/login/` → `users.views.PwaniLoginView.as_view()`; name `login`
+- `pwaninet/urls.py:331` — `login/` → `users.views.PwaniLoginView.as_view()`; name `login_direct`
+- `pwaninet/urls.py:333` — `about/` → `django.views.generic.TemplateView.as_view(template_name='legal/about.html')`; name `public_about`
+- `pwaninet/urls.py:334` — `privacy/` → `django.views.generic.TemplateView.as_view(template_name='legal/privacy.html')`; name `public_privacy`
+- `pwaninet/urls.py:335` — `licenses/` → `django.views.generic.TemplateView.as_view(template_name='legal/licenses.html')`; name `public_licenses`
+- `pwaninet/urls.py:336` — `pwanimate-about/` → `django.views.generic.TemplateView.as_view(template_name='legal/pwanimate.html')`; name `public_pwanimate_about`
+- `pwaninet/urls.py:338` — `login/2fa/` → `users.views.login_2fa_challenge_view`; name `login_2fa_challenge`
+- `pwaninet/urls.py:340` — `accounts/` → `include('django.contrib.auth.urls')`; name `unnamed`; include `django.contrib.auth.urls`
+- `pwaninet/urls.py:342` — `offline/` → `django.views.generic.TemplateView.as_view(template_name='offline.html')`; name `offline`
+- `pwaninet/urls.py:343` — `offline.html` → `django.views.generic.TemplateView.as_view(template_name='offline.html')`; name `offline_html`
+- `pwaninet/urls.py:344` — `test/offline/` → `django.views.generic.TemplateView.as_view(template_name='offline.html')`; name `offline_test`
+- `pwaninet/urls.py:346` — `manifest.webmanifest` → `serve_manifest`; name `manifest`
+- `pwaninet/urls.py:347` — `sitemap.xml` → `serve_sitemap`; name `sitemap`
+- `pwaninet/urls.py:348` — `robots.txt` → `serve_robots`; name `robots`
+- `pwaninet/urls.py:349` — `service-worker.js` → `serve_service_worker`; name `service_worker`
+- `pwaninet/urls.py:350` — `offline/post-access/` → `pwaninet.offline.offline_post_access`; name `offline_post_access`
+- `pwaninet/urls.py:351` — `offline/message-access/` → `pwaninet.offline.offline_message_access`; name `offline_message_access`
+- `pwaninet/urls.py:352` — `offline/notification-access/` → `pwaninet.offline.offline_notification_access`; name `offline_notification_access`
+- `pwaninet/urls.py:354` — `downloads/` → `downloads_page_view`; name `downloads`
+- `pwaninet/urls.py:355` — `download/` → `downloads_page_view`; name `download_alias`
+- `pwaninet/urls.py:356` — `uploads/` → `include(('uploads.page_urls', 'uploads_page'), namespace='uploads_page')`; name `unnamed`; include `uploads.page_urls`
+- `pwaninet/urls.py:358` — `i/<str:token>/` → `users.views.encrypted_invite_landing`; name `encrypted_invite_landing`
+- `pwaninet/urls.py:359` — `app/<str:token>/` → `users.views.app_invite_landing`; name `app_invite_landing`
+- `pwaninet/urls.py:360` — `invite/<str:token>/` → `users.views.platform_invite_landing`; name `platform_invite_landing`
+- `pwaninet/urls.py:361` — `api/share/invite-data/` → `users.views.get_invite_share_data`; name `api_invite_share_data`
+- `pwaninet/urls.py:362` — `download/app/latest/` → `download_android_apk`; name `download_android_apk`
+- `pwaninet/urls.py:363` — `download/android/` → `download_android_apk`; name `download_android_apk_alt`
+- `pwaninet/urls.py:364` — `apk/` → `download_android_apk`; name `download_apk_short`
+- `pwaninet/urls.py:365` — `apk/qr/` → `qr_code_svg`; name `qr_code_svg`
+- `pwaninet/urls.py:367` — `test/native-pwa/` → `django.views.generic.TemplateView.as_view(template_name='native_pwa_test.html')`; name `native_pwa_test`
+- `pwaninet/urls.py:368` — `clear-cache/` → `django.views.generic.TemplateView.as_view(template_name='clear_cache.html')`; name `clear_cache`
+- `pwaninet/urls.py:369` — `api/health/` → `django.views.generic.TemplateView.as_view(template_name='health_check.html')`; name `health_check`
+- `pwaninet/urls.py:370` — `api/uploads/` → `include(('uploads.urls', 'uploads'), namespace='uploads')`; name `unnamed`; include `uploads.urls`
+- `pwaninet/urls.py:377` — `test/pwa/` → `django.views.generic.TemplateView.as_view(template_name='pwa_test.html')`; name `pwa_test`
+- `pwaninet/urls.py:378` — `test/pwa-install/` → `django.views.generic.TemplateView.as_view(template_name='pwa_install_test.html')`; name `pwa_install_test`
+- `pwaninet/urls.py:379` — `test/static-js/` → `django.views.generic.TemplateView.as_view(template_name='test_static_js.html')`; name `test_static_js`
+- `pwaninet/urls.py:381` — `api/schema/` → `drf_spectacular.views.SpectacularAPIView.as_view()`; name `schema`
+- `pwaninet/urls.py:382` — `api/docs/` → `drf_spectacular.views.SpectacularSwaggerView.as_view(url_name='schema')`; name `swagger-ui`
+- `pwaninet/urls.py:383` — `api/redoc/` → `drf_spectacular.views.SpectacularRedocView.as_view(url_name='schema')`; name `redoc`
+- `pwaninet/urls.py:385` — `o/authorize/` → `workspace.views.VastoWorkspaceAuthorizationView.as_view()`; name `vasto_workspace_authorize`
+- `pwaninet/urls.py:386` — `o/` → `include('oauth2_provider.urls')`; name `unnamed`; include `oauth2_provider.urls`
+- `pwaninet/urls.py:388` — `.well-known/oauth-authorization-server/` → `include(metadata_urlpatterns)`; name `unnamed`; include `metadata_urlpatterns`
+- `pwaninet/urls.py:390` — `api/push/vapid-public-key/` → `notifications.views.VapidPublicKeyView.as_view()`; name `vapid_public_key`
+- `pwaninet/urls.py:391` — `api/push/subscribe/` → `notifications.views.SubscribeView.as_view()`; name `push_subscribe`
+- `pwaninet/urls.py:392` — `api/push/unsubscribe/` → `notifications.views.UnsubscribeView.as_view()`; name `push_unsubscribe`
+- `pwaninet/urls.py:394` — `api/users/<str:username>/photos/<str:photo_type>/like/` → `users.views.toggle_profile_photo_like`; name `toggle_profile_photo_like`
+- `pwaninet/urls.py:396` — `search/` → `include(('search.urls', 'search'), namespace='search')`; name `unnamed`; include `search.urls`
+- `pwaninet/urls.py:397` — `` → `include(('posts.urls', 'posts'), namespace='posts')`; name `unnamed`; include `posts.urls`
+- `pwaninet/urls.py:398` — `users/` → `include(('users.urls', 'users'), namespace='users')`; name `unnamed`; include `users.urls`
+- `pwaninet/urls.py:399` — `groups/` → `include(('groups.urls', 'groups'), namespace='groups')`; name `unnamed`; include `groups.urls`
+- `pwaninet/urls.py:400` — `workspace/` → `include('workspace.urls')`; name `unnamed`; include `workspace.urls`
+- `pwaninet/urls.py:401` — `notifications/` → `include(('notifications.urls', 'notifications'), namespace='notifications')`; name `unnamed`; include `notifications.urls`
+- `pwaninet/urls.py:402` — `courses/` → `include('courses.urls')`; name `unnamed`; include `courses.urls`
+- `pwaninet/urls.py:403` — `documents/` → `include(('documents.urls', 'documents'), namespace='documents')`; name `unnamed`; include `documents.urls`
+- `pwaninet/urls.py:404` — `` → `include('releases.urls')`; name `unnamed`; include `releases.urls`
+- `pwaninet/urls.py:406` — `messaging/` → `include(('messaging.urls', 'messaging'), namespace='messaging')`; name `unnamed`; include `messaging.urls`
+- `pwaninet/urls.py:408` — `dashboard/` → `include('admin_dashboard.urls')`; name `unnamed`; include `admin_dashboard.urls`
+- `pwaninet/urls.py:410` — `pwanimate/` → `include(('pwanimate.urls', 'pwanimate'), namespace='pwanimate')`; name `unnamed`; include `pwanimate.urls`
+- `pwaninet/urls.py:411` — `api/pwanimate/` → `include(('pwanimate.api.urls', 'pwanimate_api'), namespace='pwanimate_api')`; name `unnamed`; include `pwanimate.api.urls`
+- `releases/urls.py:24` — `api/` → `include(router.urls)`; name `unnamed`; include `router.urls`
+- `releases/urls.py:25` — `api/version/` → `releases.views.VersionAPIView.as_view()`; name `version`
+- `releases/urls.py:26` — `api/releases/create/` → `releases.views.CreateReleaseView.as_view()`; name `create_release`
+- `releases/urls.py:27` — `api/releases/webhook/github/` → `releases.webhook.github_release_webhook`; name `github_release_webhook`
+- `releases/urls.py:31` — `system/releases/` → `releases.web_views.dashboard`; name `release_dashboard`
+- `releases/urls.py:32` — `system/releases/list/` → `releases.web_views.release_list`; name `release_list`
+- `releases/urls.py:33` — `system/releases/create/` → `releases.web_views.create_release`; name `release_create`
+- `releases/urls.py:34` — `system/releases/<int:release_id>/edit/` → `releases.web_views.edit_release`; name `release_edit`
+- `releases/urls.py:35` — `system/releases/<int:release_id>/` → `releases.web_views.detail_release`; name `release_detail`
+- `releases/urls.py:36` — `system/releases/<int:release_id>/publish/` → `releases.web_views.publish_release`; name `release_publish`
+- `releases/urls.py:37` — `system/releases/<int:release_id>/archive/` → `releases.web_views.archive_release`; name `release_archive`
+- `releases/urls.py:38` — `system/releases/<int:release_id>/set-current/` → `releases.web_views.set_current_release`; name `release_set_current`
+- `releases/urls.py:39` — `system/releases/<int:release_id>/add-item/` → `releases.web_views.add_release_item`; name `release_add_item`
+- `releases/urls.py:40` — `system/releases/items/<int:item_id>/delete/` → `releases.web_views.delete_release_item`; name `release_delete_item`
+- `search/urls.py:7` — `` → `search.views.unified_search_view`; name `unified_search`
+- `search/urls.py:8` — `` → `search.views.unified_search_view`; name `search`
+- `search/urls.py:9` — `suggest/` → `search.views.search_suggest_view`; name `search_suggest`
+- `search/urls.py:10` — `clear-recent/` → `search.views.clear_recent_searches_view`; name `clear_recent_searches`
+- `tests/spark_exports/urls.py:9` — `api/pwanimate/` → `include('pwanimate.api.urls')`; name `unnamed`; include `pwanimate.api.urls`
+- `tests/spark_exports/urls.py:10` — `pwanimate/` → `include('pwanimate.urls')`; name `unnamed`; include `pwanimate.urls`
+- `tests/spark_exports/urls.py:11` — `documents/` → `include(([path('document/<uuid:share_id>/download/', serve_download, name='serve_download'), path('document/<uuid:share_id>/', placeholder, name='document_detail')], 'documents'), namespace='documents')`; name `unnamed`; include `[path('document/<uuid:share_id>/download/', serve_download, name='serve_download'), path('document/<uuid:share_id>/', placeholder, name='document_detail')]`
+- `tests/spark_exports/urls.py:12` — `document/<uuid:share_id>/download/` → `documents.views.serve_download`; name `serve_download`
+- `tests/spark_exports/urls.py:13` — `document/<uuid:share_id>/` → `placeholder`; name `document_detail`
+- `tests/spark_memory/urls.py:2` — `api/pwanimate/` → `include('pwanimate.api.urls')`; name `unnamed`; include `pwanimate.api.urls`
+- `tests/spark_memory/urls.py:3` — `pwanimate/` → `include('pwanimate.urls')`; name `unnamed`; include `pwanimate.urls`
+- `uploads/page_urls.py:6` — `` → `uploads.page_views.manager_view`; name `upload-manager`
+- `uploads/urls.py:6` — `` → `uploads.views.UploadCollectionView.as_view()`; name `upload-collection`
+- `uploads/urls.py:7` — `<uuid:id>/` → `uploads.views.UploadDetailView.as_view()`; name `upload-detail`
+- `uploads/urls.py:8` — `<uuid:id>/events/` → `uploads.views.UploadEventsView.as_view()`; name `upload-events`
+- `uploads/urls.py:9` — `<uuid:id>/authorize/` → `uploads.views.UploadAuthorizeView.as_view()`; name `upload-authorize`
+- `uploads/urls.py:10` — `<uuid:id>/complete/` → `uploads.views.UploadCompleteView.as_view()`; name `upload-complete`
+- `uploads/urls.py:11` — `<uuid:id>/retry/` → `uploads.views.UploadRetryView.as_view()`; name `upload-retry`
+- `uploads/urls.py:12` — `<uuid:id>/cancel/` → `uploads.views.UploadCancelView.as_view()`; name `upload-cancel`
+- `uploads/urls.py:13` — `<uuid:id>/delete/` → `uploads.views.UploadDeleteView.as_view()`; name `upload-delete`
+- `users/urls.py:14` — `api/` → `include(router.urls)`; name `unnamed`; include `router.urls`
+- `users/urls.py:17` — `register/` → `users.views.register_view`; name `register`
+- `users/urls.py:20` — `google/complete/` → `users.views.google_complete_view`; name `google_complete`
+- `users/urls.py:21` — `google/link/` → `users.views.google_link_view`; name `google_link`
+- `users/urls.py:23` — `google/redirect/` → `users.views.google_redirect_view`; name `google_redirect`
+- `users/urls.py:26` — `i/<str:token>/` → `users.views.encrypted_invite_landing`; name `encrypted_invite_landing`
+- `users/urls.py:27` — `app/<str:token>/` → `users.views.app_invite_landing`; name `app_invite_landing`
+- `users/urls.py:28` — `invite/<str:token>/` → `users.views.platform_invite_landing`; name `platform_invite_landing`
+- `users/urls.py:29` — `api/share/invite-data/` → `users.views.get_invite_share_data`; name `api_invite_share_data`
+- `users/urls.py:32` — `onboarding/` → `users.views.onboarding_wizard_view`; name `onboarding`
+- `users/urls.py:33` — `onboarding/batch-follow/` → `users.views.batch_follow_view`; name `onboarding_batch_follow`
+- `users/urls.py:34` — `onboarding/complete/` → `users.views.complete_onboarding_view`; name `onboarding_complete`
+- `users/urls.py:35` — `onboarding/dismiss-welcome/` → `users.views.dismiss_welcome_banner_view`; name `onboarding_dismiss_welcome`
+- `users/urls.py:38` — `academic/load-levels/` → `users.views.load_academic_levels`; name `load_academic_levels`
+- `users/urls.py:39` — `academic/load-years/` → `users.views.load_academic_years`; name `load_academic_years`
+- `users/urls.py:40` — `academic/load-semesters/` → `users.views.load_semesters`; name `load_semesters`
+- `users/urls.py:41` — `academic/load-programmes/` → `users.views.load_programmes_by_institution`; name `load_programmes_by_institution`
+- `users/urls.py:42` — `onboarding/institution-setup/` → `users.views.save_institution_setup`; name `onboarding_institution_setup`
+- `users/urls.py:45` — `verify-email/<uidb64>/<token>/` → `users.views.verify_email_view`; name `verify_email`
+- `users/urls.py:48` — `password_reset/` → `users.views.password_recovery_identify_view`; name `password_reset`
+- `users/urls.py:49` — `password_reset/verify/` → `users.views.password_recovery_verify_view`; name `password_recovery_verify`
+- `users/urls.py:50` — `password_reset/set-password/` → `users.views.password_recovery_set_new_view`; name `password_recovery_set_new`
+- `users/urls.py:53` — `logout/` → `django.contrib.auth.views.LogoutView.as_view(template_name='logout.html', next_page='login')`; name `logout`
+- `users/urls.py:56` — `user/<str:username>/connections/<str:list_type>/` → `users.views.profile_connections`; name `profile_connections`
+- `users/urls.py:61` — `user/<str:username>/pwanimate-card/` → `users.views.pwanimate_profile_card`; name `pwanimate_profile_card`
+- `users/urls.py:62` — `user/<str:username>/` → `users.views.profile_view`; name `profile`
+- `users/urls.py:63` — `user/<str:username>/` → `users.views.profile_view`; name `user_profile`
+- `users/urls.py:64` — `user/<str:username>/mark-shared-viewed/` → `users.views.mark_shared_viewed`; name `mark_shared_viewed`
+- `users/urls.py:65` — `profile/edit/` → `users.views.update_profile_view`; name `update_profile`
+- `users/urls.py:66` — `toggle-follow/<str:username>/` → `users.views.toggle_follow`; name `toggle_follow`
+- `users/urls.py:67` — `pinch/<str:username>/` → `users.views.toggle_pinch`; name `toggle_pinch`
+- `users/urls.py:68` — `settings/` → `users.views.settings_view`; name `settings`
+- `users/urls.py:69` — `settings/profile/` → `users.views.settings_profile_view`; name `settings_profile`
+- `users/urls.py:70` — `settings/academic/` → `users.views.settings_academic_view`; name `settings_academic`
+- `users/urls.py:71` — `api/user/academic/` → `users.views.api_user_academic_view`; name `api_user_academic`
+- `users/urls.py:72` — `settings/profile/delete/` → `users.views.settings_delete_account_view`; name `settings_delete_account`
+- `users/urls.py:73` — `settings/appearance/` → `users.views.settings_appearance_view`; name `settings_appearance`
+- `users/urls.py:74` — `settings/notifications/` → `users.views.settings_notifications_view`; name `settings_notifications`
+- `users/urls.py:75` — `settings/privacy/` → `users.views.settings_privacy_view`; name `settings_privacy`
+- `users/urls.py:76` — `settings/privacy/two-factor/` → `users.views.settings_two_factor_view`; name `settings_two_factor`
+- `users/urls.py:77` — `settings/privacy/two-factor/setup/` → `users.views.settings_two_factor_setup_view`; name `settings_two_factor_setup`
+- `users/urls.py:78` — `settings/privacy/two-factor/verify/` → `users.views.settings_two_factor_verify_view`; name `settings_two_factor_verify`
+- `users/urls.py:79` — `settings/privacy/two-factor/disable/` → `users.views.settings_two_factor_disable_view`; name `settings_two_factor_disable`
+- `users/urls.py:80` — `settings/privacy/two-factor/recovery-codes/regenerate/` → `users.views.settings_two_factor_regenerate_codes_view`; name `settings_two_factor_regenerate_codes`
+- `users/urls.py:81` — `settings/privacy/two-factor/recovery-codes/download/` → `users.views.settings_two_factor_download_codes_view`; name `settings_two_factor_download_codes`
+- `users/urls.py:82` — `settings/privacy/password/` → `users.views.settings_password_manager_view`; name `settings_password_manager`
+- `users/urls.py:83` — `settings/privacy/devices/` → `users.views.settings_active_devices_view`; name `settings_active_devices`
+- `users/urls.py:84` — `settings/privacy/blocked/` → `users.views.settings_blocked_users_view`; name `settings_blocked_users`
+- `users/urls.py:85` — `settings/privacy/profile/` → `users.views.settings_profile_privacy_view`; name `settings_profile_privacy`
+- `users/urls.py:86` — `settings/privacy/posts/` → `users.views.settings_post_privacy_view`; name `settings_post_privacy`
+- `users/urls.py:87` — `settings/privacy/hidden/` → `users.views.settings_hidden_authors_view`; name `settings_hidden_authors`
+- `users/urls.py:88` — `settings/storage/` → `users.views.settings_storage_view`; name `settings_storage`
+- `users/urls.py:89` — `settings/storage/downloads/` → `users.views.settings_downloads_view`; name `settings_downloads`
+- `users/urls.py:90` — `settings/about/` → `users.views.settings_about_view`; name `settings_about`
+- `users/urls.py:91` — `mark-onboarding-complete/` → `users.views.mark_onboarding_complete`; name `mark_onboarding_complete`
+- `users/urls.py:92` — `accounts/switch/<int:user_id>/` → `users.views.switch_account_view`; name `switch_account`
+- `users/urls.py:93` — `accounts/device-accounts/` → `users.views.get_device_accounts_view`; name `device_accounts`
+- `users/urls.py:94` — `accounts/remove/<int:user_id>/` → `users.views.remove_account_from_device_view`; name `remove_account_from_device`
+- `users/urls.py:95` — `user/<str:username>/photo/<str:photo_type>/` → `users.views.view_profile_photo_fullscreen`; name `view_profile_photo_fullscreen`
+- `users/urls.py:96` — `people/search/` → `users.views.people_search`; name `people_search`
+- `users/urls.py:99` — `api/security/device-verifications/<int:verification_id>/approve/` → `users.views.api_device_verification_approve`; name `api_device_verification_approve`
+- `users/urls.py:100` — `api/security/device-verifications/<int:verification_id>/deny/` → `users.views.api_device_verification_deny`; name `api_device_verification_deny`
+- `users/urls.py:101` — `security/device-verifications/<int:verification_id>/` → `users.views.device_verification_view`; name `device_verification`
+- `users/urls.py:102` — `api/security/trusted-devices/<int:device_id>/untrust/` → `users.views.api_trusted_device_untrust`; name `api_trusted_device_untrust`
+- `users/urls.py:103` — `api/security/trusted-devices/<int:device_id>/primary/` → `users.views.api_trusted_device_make_primary`; name `api_trusted_device_make_primary`
+- `users/urls.py:104` — `api/security/blocked-devices/<int:blocked_id>/unblock/` → `users.views.api_blocked_device_unblock`; name `api_blocked_device_unblock`
+- `users/urls.py:107` — `api/security/session-alive/` → `users.views.api_session_alive`; name `api_session_alive`
+- `users/urls.py:108` — `api/privacy/sign-out-session/<int:session_id>/` → `users.views.api_sign_out_session`; name `api_sign_out_session`
+- `users/urls.py:109` — `api/privacy/sign-out-all-sessions/` → `users.views.api_sign_out_all_sessions`; name `api_sign_out_all_sessions`
+- `users/urls.py:110` — `api/privacy/unblock/<int:user_id>/` → `users.views.api_unblock_user`; name `api_unblock_user`
+- `users/urls.py:111` — `api/privacy/block/<int:user_id>/` → `users.views.api_block_user`; name `api_block_user`
+- `users/urls.py:112` — `api/privacy/show-hidden/<int:user_id>/` → `users.views.api_show_hidden_author`; name `api_show_hidden_author`
+- `users/urls.py:115` — `api/users/<int:user_id>/online-status/` → `users.views.user_online_status_api`; name `user_online_status_api`
+- `users/urls.py:118` — `api/internal/users/<int:user_id>/profile/` → `users.api_internal_views.internal_user_profile`; name `internal_user_profile`
+- `users/urls.py:119` — `api/internal/users/<int:user_id>/documents/` → `users.api_internal_views.internal_user_documents`; name `internal_user_documents`
+- `users/urls.py:120` — `api/internal/users/<int:user_id>/institution/` → `users.api_internal_views.internal_user_institution`; name `internal_user_institution`
+- `users/urls.py:121` — `api/internal/users/<int:user_id>/courses/` → `users.api_internal_views.internal_user_courses`; name `internal_user_courses`
+- `users/urls.py:122` — `api/internal/users/<int:user_id>/programmes/` → `users.api_internal_views.internal_user_programmes`; name `internal_user_programmes`
+- `users/urls.py:123` — `api/internal/users/<int:user_id>/groups/` → `users.api_internal_views.internal_user_groups`; name `internal_user_groups`
+- `users/urls.py:124` — `api/internal/users/<int:user_id>/notifications/` → `users.api_internal_views.internal_user_notifications`; name `internal_user_notifications`
+- `users/urls.py:125` — `api/internal/users/<int:user_id>/conversations/` → `users.api_internal_views.internal_user_conversations`; name `internal_user_conversations`
+- `users/urls.py:126` — `api/internal/users/<int:user_id>/programme-units/` → `users.api_internal_views.internal_user_programme_units`; name `internal_user_programme_units`
+- `users/urls.py:127` — `api/internal/users/<int:user_id>/timetable/` → `users.api_internal_views.internal_user_timetable`; name `internal_user_timetable`
+- `users/urls.py:128` — `api/internal/users/<int:user_id>/follows/` → `users.api_internal_views.internal_user_follows`; name `internal_user_follows`
+- `workspace/urls.py:8` — `sync/` → `workspace.views.workspace_sync`; name `sync`
+- `workspace/urls.py:9` — `dismiss/` → `workspace.views.workspace_dismiss`; name `dismiss`
+- `workspace/urls.py:10` — `revoke/` → `workspace.views.workspace_revoke`; name `revoke`
+
+## Root-mounted DRF router patterns
+
+These are reconstructed with installed DRF, including suffix routes and roots. They do not prove that each method succeeds for each user.
+
+- `users/api/^users/$` → `UserViewSet` {"get": "list", "post": "create"}; users/urls.py:14.
+- `users/api/^users\.(?P<format>[a-z0-9]+)/?$` → `UserViewSet` {"get": "list", "post": "create"}; users/urls.py:14.
+- `users/api/^users/me/$` → `UserViewSet` {"get": "me"}; users/urls.py:14.
+- `users/api/^users/me\.(?P<format>[a-z0-9]+)/?$` → `UserViewSet` {"get": "me"}; users/urls.py:14.
+- `users/api/^users/update_audio_preference/$` → `UserViewSet` {"patch": "update_audio_preference"}; users/urls.py:14.
+- `users/api/^users/update_audio_preference\.(?P<format>[a-z0-9]+)/?$` → `UserViewSet` {"patch": "update_audio_preference"}; users/urls.py:14.
+- `users/api/^users/update_preferences/$` → `UserViewSet` {"patch": "update_preferences"}; users/urls.py:14.
+- `users/api/^users/update_preferences\.(?P<format>[a-z0-9]+)/?$` → `UserViewSet` {"patch": "update_preferences"}; users/urls.py:14.
+- `users/api/^users/update_theme/$` → `UserViewSet` {"patch": "update_theme"}; users/urls.py:14.
+- `users/api/^users/update_theme\.(?P<format>[a-z0-9]+)/?$` → `UserViewSet` {"patch": "update_theme"}; users/urls.py:14.
+- `users/api/^users/(?P<pk>[^/.]+)/$` → `UserViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; users/urls.py:14.
+- `users/api/^users/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `UserViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; users/urls.py:14.
+- `users/api/^users/(?P<pk>[^/.]+)/follow/$` → `UserViewSet` {"post": "follow"}; users/urls.py:14.
+- `users/api/^users/(?P<pk>[^/.]+)/follow\.(?P<format>[a-z0-9]+)/?$` → `UserViewSet` {"post": "follow"}; users/urls.py:14.
+- `users/api/^users/(?P<pk>[^/.]+)/followers/$` → `UserViewSet` {"get": "followers"}; users/urls.py:14.
+- `users/api/^users/(?P<pk>[^/.]+)/followers\.(?P<format>[a-z0-9]+)/?$` → `UserViewSet` {"get": "followers"}; users/urls.py:14.
+- `users/api/^users/(?P<pk>[^/.]+)/following/$` → `UserViewSet` {"get": "following"}; users/urls.py:14.
+- `users/api/^users/(?P<pk>[^/.]+)/following\.(?P<format>[a-z0-9]+)/?$` → `UserViewSet` {"get": "following"}; users/urls.py:14.
+- `users/api/^users/(?P<pk>[^/.]+)/photos/(?P<photo_type>[^/.]+)/like/$` → `UserViewSet` {"post": "photo_like"}; users/urls.py:14.
+- `users/api/^users/(?P<pk>[^/.]+)/photos/(?P<photo_type>[^/.]+)/like\.(?P<format>[a-z0-9]+)/?$` → `UserViewSet` {"post": "photo_like"}; users/urls.py:14.
+- `users/api/^follows/$` → `FollowViewSet` {"get": "list", "post": "create"}; users/urls.py:14.
+- `users/api/^follows\.(?P<format>[a-z0-9]+)/?$` → `FollowViewSet` {"get": "list", "post": "create"}; users/urls.py:14.
+- `users/api/^follows/(?P<pk>[^/.]+)/$` → `FollowViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; users/urls.py:14.
+- `users/api/^follows/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `FollowViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; users/urls.py:14.
+- `users/api/^pinches/$` → `PinchViewSet` {"get": "list", "post": "create"}; users/urls.py:14.
+- `users/api/^pinches\.(?P<format>[a-z0-9]+)/?$` → `PinchViewSet` {"get": "list", "post": "create"}; users/urls.py:14.
+- `users/api/^pinches/(?P<pk>[^/.]+)/$` → `PinchViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; users/urls.py:14.
+- `users/api/^pinches/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `PinchViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; users/urls.py:14.
+- `users/api/^device-accounts/$` → `DeviceAccountViewSet` {"get": "list", "post": "create"}; users/urls.py:14.
+- `users/api/^device-accounts\.(?P<format>[a-z0-9]+)/?$` → `DeviceAccountViewSet` {"get": "list", "post": "create"}; users/urls.py:14.
+- `users/api/^device-accounts/(?P<pk>[^/.]+)/$` → `DeviceAccountViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; users/urls.py:14.
+- `users/api/^device-accounts/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `DeviceAccountViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; users/urls.py:14.
+- `users/api/` → `APIRootView` {}; users/urls.py:14.
+- `users/api/<drf_format_suffix:format>` → `APIRootView` {}; users/urls.py:14.
+- `notifications/api/^notifications/$` → `NotificationViewSet` {"get": "list", "post": "create"}; notifications/urls.py:17.
+- `notifications/api/^notifications\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"get": "list", "post": "create"}; notifications/urls.py:17.
+- `notifications/api/^notifications/bulk_action/$` → `NotificationViewSet` {"post": "bulk_action"}; notifications/urls.py:17.
+- `notifications/api/^notifications/bulk_action\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"post": "bulk_action"}; notifications/urls.py:17.
+- `notifications/api/^notifications/delete_all/$` → `NotificationViewSet` {"post": "delete_all"}; notifications/urls.py:17.
+- `notifications/api/^notifications/delete_all\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"post": "delete_all"}; notifications/urls.py:17.
+- `notifications/api/^notifications/delete_read/$` → `NotificationViewSet` {"post": "delete_read"}; notifications/urls.py:17.
+- `notifications/api/^notifications/delete_read\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"post": "delete_read"}; notifications/urls.py:17.
+- `notifications/api/^notifications/list_rendered/$` → `NotificationViewSet` {"get": "list_rendered"}; notifications/urls.py:17.
+- `notifications/api/^notifications/list_rendered\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"get": "list_rendered"}; notifications/urls.py:17.
+- `notifications/api/^notifications/mark_all_read/$` → `NotificationViewSet` {"post": "mark_all_read"}; notifications/urls.py:17.
+- `notifications/api/^notifications/mark_all_read\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"post": "mark_all_read"}; notifications/urls.py:17.
+- `notifications/api/^notifications/unread_count/$` → `NotificationViewSet` {"get": "unread_count"}; notifications/urls.py:17.
+- `notifications/api/^notifications/unread_count\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"get": "unread_count"}; notifications/urls.py:17.
+- `notifications/api/^notifications/(?P<pk>[^/.]+)/$` → `NotificationViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; notifications/urls.py:17.
+- `notifications/api/^notifications/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; notifications/urls.py:17.
+- `notifications/api/^notifications/(?P<pk>[^/.]+)/mark_read/$` → `NotificationViewSet` {"post": "mark_read"}; notifications/urls.py:17.
+- `notifications/api/^notifications/(?P<pk>[^/.]+)/mark_read\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"post": "mark_read"}; notifications/urls.py:17.
+- `notifications/api/^notifications/(?P<pk>[^/.]+)/mark_unread/$` → `NotificationViewSet` {"post": "mark_unread"}; notifications/urls.py:17.
+- `notifications/api/^notifications/(?P<pk>[^/.]+)/mark_unread\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"post": "mark_unread"}; notifications/urls.py:17.
+- `notifications/api/^notifications/(?P<pk>[^/.]+)/rendered_payload/$` → `NotificationViewSet` {"get": "rendered_payload"}; notifications/urls.py:17.
+- `notifications/api/^notifications/(?P<pk>[^/.]+)/rendered_payload\.(?P<format>[a-z0-9]+)/?$` → `NotificationViewSet` {"get": "rendered_payload"}; notifications/urls.py:17.
+- `notifications/api/` → `APIRootView` {}; notifications/urls.py:17.
+- `notifications/api/<drf_format_suffix:format>` → `APIRootView` {}; notifications/urls.py:17.
+- `courses/api/^courses/$` → `CourseViewSet` {"get": "list", "post": "create"}; courses/urls.py:14.
+- `courses/api/^courses\.(?P<format>[a-z0-9]+)/?$` → `CourseViewSet` {"get": "list", "post": "create"}; courses/urls.py:14.
+- `courses/api/^courses/(?P<pk>[^/.]+)/$` → `CourseViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; courses/urls.py:14.
+- `courses/api/^courses/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `CourseViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; courses/urls.py:14.
+- `courses/api/^years/$` → `YearViewSet` {"get": "list", "post": "create"}; courses/urls.py:14.
+- `courses/api/^years\.(?P<format>[a-z0-9]+)/?$` → `YearViewSet` {"get": "list", "post": "create"}; courses/urls.py:14.
+- `courses/api/^years/(?P<pk>[^/.]+)/$` → `YearViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; courses/urls.py:14.
+- `courses/api/^years/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `YearViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; courses/urls.py:14.
+- `courses/api/^units/$` → `UnitViewSet` {"get": "list", "post": "create"}; courses/urls.py:14.
+- `courses/api/^units\.(?P<format>[a-z0-9]+)/?$` → `UnitViewSet` {"get": "list", "post": "create"}; courses/urls.py:14.
+- `courses/api/^units/(?P<pk>[^/.]+)/$` → `UnitViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; courses/urls.py:14.
+- `courses/api/^units/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `UnitViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; courses/urls.py:14.
+- `courses/api/` → `APIRootView` {}; courses/urls.py:14.
+- `courses/api/<drf_format_suffix:format>` → `APIRootView` {}; courses/urls.py:14.
+- `documents/api/^academic-years/$` → `AcademicYearViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^academic-years\.(?P<format>[a-z0-9]+)/?$` → `AcademicYearViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^academic-years/(?P<pk>[^/.]+)/$` → `AcademicYearViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^academic-years/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `AcademicYearViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^semesters/$` → `SemesterViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^semesters\.(?P<format>[a-z0-9]+)/?$` → `SemesterViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^semesters/(?P<pk>[^/.]+)/$` → `SemesterViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^semesters/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `SemesterViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^faculties/$` → `FacultyViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^faculties\.(?P<format>[a-z0-9]+)/?$` → `FacultyViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^faculties/(?P<pk>[^/.]+)/$` → `FacultyViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^faculties/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `FacultyViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^schools/$` → `SchoolViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^schools\.(?P<format>[a-z0-9]+)/?$` → `SchoolViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^schools/(?P<pk>[^/.]+)/$` → `SchoolViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^schools/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `SchoolViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^departments/$` → `DepartmentViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^departments\.(?P<format>[a-z0-9]+)/?$` → `DepartmentViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^departments/(?P<pk>[^/.]+)/$` → `DepartmentViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^departments/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `DepartmentViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^programmes/$` → `ProgrammeViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^programmes\.(?P<format>[a-z0-9]+)/?$` → `ProgrammeViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^programmes/(?P<pk>[^/.]+)/$` → `ProgrammeViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^programmes/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `ProgrammeViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^academic-units/$` → `AcademicUnitViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^academic-units\.(?P<format>[a-z0-9]+)/?$` → `AcademicUnitViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^academic-units/(?P<pk>[^/.]+)/$` → `AcademicUnitViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^academic-units/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `AcademicUnitViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^categories/$` → `CategoryViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^categories\.(?P<format>[a-z0-9]+)/?$` → `CategoryViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^categories/(?P<pk>[^/.]+)/$` → `CategoryViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^categories/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `CategoryViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^tags/$` → `TagViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^tags\.(?P<format>[a-z0-9]+)/?$` → `TagViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^tags/(?P<pk>[^/.]+)/$` → `TagViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^tags/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `TagViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^documents/$` → `DocumentViewSet` {"get": "list", "post": "create"}; documents/urls.py:67.
+- `documents/api/^documents\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"get": "list", "post": "create"}; documents/urls.py:67.
+- `documents/api/^documents/by_category/$` → `DocumentViewSet` {"get": "by_category"}; documents/urls.py:67.
+- `documents/api/^documents/by_category\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"get": "by_category"}; documents/urls.py:67.
+- `documents/api/^documents/by_unit/$` → `DocumentViewSet` {"get": "by_unit"}; documents/urls.py:67.
+- `documents/api/^documents/by_unit\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"get": "by_unit"}; documents/urls.py:67.
+- `documents/api/^documents/recent/$` → `DocumentViewSet` {"get": "recent"}; documents/urls.py:67.
+- `documents/api/^documents/recent\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"get": "recent"}; documents/urls.py:67.
+- `documents/api/^documents/trending/$` → `DocumentViewSet` {"get": "trending"}; documents/urls.py:67.
+- `documents/api/^documents/trending\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"get": "trending"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/$` → `DocumentViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/bookmark/$` → `DocumentViewSet` {"post": "bookmark"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/bookmark\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"post": "bookmark"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/download/$` → `DocumentViewSet` {"post": "download"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/download\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"post": "download"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/rate/$` → `DocumentViewSet` {"post": "rate"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/rate\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"post": "rate"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/stats/$` → `DocumentViewSet` {"get": "stats"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/stats\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"get": "stats"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/view/$` → `DocumentViewSet` {"post": "view"}; documents/urls.py:67.
+- `documents/api/^documents/(?P<share_id>[^/.]+)/view\.(?P<format>[a-z0-9]+)/?$` → `DocumentViewSet` {"post": "view"}; documents/urls.py:67.
+- `documents/api/^my-documents/$` → `UserDocumentViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^my-documents\.(?P<format>[a-z0-9]+)/?$` → `UserDocumentViewSet` {"get": "list"}; documents/urls.py:67.
+- `documents/api/^my-documents/(?P<share_id>[^/.]+)/$` → `UserDocumentViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/^my-documents/(?P<share_id>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `UserDocumentViewSet` {"get": "retrieve"}; documents/urls.py:67.
+- `documents/api/` → `APIRootView` {}; documents/urls.py:67.
+- `documents/api/<drf_format_suffix:format>` → `APIRootView` {}; documents/urls.py:67.
+- `api/^releases/$` → `ReleaseViewSet` {"get": "list"}; releases/urls.py:24.
+- `api/^releases\.(?P<format>[a-z0-9]+)/?$` → `ReleaseViewSet` {"get": "list"}; releases/urls.py:24.
+- `api/^releases/history/$` → `ReleaseViewSet` {"get": "history"}; releases/urls.py:24.
+- `api/^releases/history\.(?P<format>[a-z0-9]+)/?$` → `ReleaseViewSet` {"get": "history"}; releases/urls.py:24.
+- `api/^releases/latest/$` → `ReleaseViewSet` {"get": "latest"}; releases/urls.py:24.
+- `api/^releases/latest\.(?P<format>[a-z0-9]+)/?$` → `ReleaseViewSet` {"get": "latest"}; releases/urls.py:24.
+- `api/^releases/version_check/$` → `ReleaseViewSet` {"get": "version_check"}; releases/urls.py:24.
+- `api/^releases/version_check\.(?P<format>[a-z0-9]+)/?$` → `ReleaseViewSet` {"get": "version_check"}; releases/urls.py:24.
+- `api/^releases/(?P<id>[^/.]+)/$` → `ReleaseViewSet` {"get": "retrieve"}; releases/urls.py:24.
+- `api/^releases/(?P<id>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `ReleaseViewSet` {"get": "retrieve"}; releases/urls.py:24.
+- `api/^user-release-views/$` → `UserReleaseViewViewSet` {"get": "list", "post": "create"}; releases/urls.py:24.
+- `api/^user-release-views\.(?P<format>[a-z0-9]+)/?$` → `UserReleaseViewViewSet` {"get": "list", "post": "create"}; releases/urls.py:24.
+- `api/^user-release-views/mark_viewed/$` → `UserReleaseViewViewSet` {"post": "mark_viewed"}; releases/urls.py:24.
+- `api/^user-release-views/mark_viewed\.(?P<format>[a-z0-9]+)/?$` → `UserReleaseViewViewSet` {"post": "mark_viewed"}; releases/urls.py:24.
+- `api/^user-release-views/unviewed/$` → `UserReleaseViewViewSet` {"get": "unviewed"}; releases/urls.py:24.
+- `api/^user-release-views/unviewed\.(?P<format>[a-z0-9]+)/?$` → `UserReleaseViewViewSet` {"get": "unviewed"}; releases/urls.py:24.
+- `api/^user-release-views/(?P<pk>[^/.]+)/$` → `UserReleaseViewViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; releases/urls.py:24.
+- `api/^user-release-views/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `UserReleaseViewViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; releases/urls.py:24.
+- `api/` → `APIRootView` {}; releases/urls.py:24.
+- `api/<drf_format_suffix:format>` → `APIRootView` {}; releases/urls.py:24.
+- `messaging/v1/^conversations/$` → `ConversationViewSet` {"get": "list", "post": "create"}; messaging/urls.py:30.
+- `messaging/v1/^conversations\.(?P<format>[a-z0-9]+)/?$` → `ConversationViewSet` {"get": "list", "post": "create"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/$` → `ConversationViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `ConversationViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/add_member/$` → `ConversationViewSet` {"post": "add_member"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/add_member\.(?P<format>[a-z0-9]+)/?$` → `ConversationViewSet` {"post": "add_member"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/mark_read/$` → `ConversationViewSet` {"post": "mark_read"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/mark_read\.(?P<format>[a-z0-9]+)/?$` → `ConversationViewSet` {"post": "mark_read"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/pin/$` → `ConversationViewSet` {"post": "pin"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/pin\.(?P<format>[a-z0-9]+)/?$` → `ConversationViewSet` {"post": "pin"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/remove_member/$` → `ConversationViewSet` {"post": "remove_member"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/remove_member\.(?P<format>[a-z0-9]+)/?$` → `ConversationViewSet` {"post": "remove_member"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/set_public_key/$` → `ConversationViewSet` {"post": "set_public_key"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/set_public_key\.(?P<format>[a-z0-9]+)/?$` → `ConversationViewSet` {"post": "set_public_key"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/unpin/$` → `ConversationViewSet` {"post": "unpin"}; messaging/urls.py:30.
+- `messaging/v1/^conversations/(?P<pk>[^/.]+)/unpin\.(?P<format>[a-z0-9]+)/?$` → `ConversationViewSet` {"post": "unpin"}; messaging/urls.py:30.
+- `messaging/v1/^messages/$` → `MessageViewSet` {"get": "list", "post": "create"}; messaging/urls.py:30.
+- `messaging/v1/^messages\.(?P<format>[a-z0-9]+)/?$` → `MessageViewSet` {"get": "list", "post": "create"}; messaging/urls.py:30.
+- `messaging/v1/^messages/paginated/$` → `MessageViewSet` {"get": "paginated"}; messaging/urls.py:30.
+- `messaging/v1/^messages/paginated\.(?P<format>[a-z0-9]+)/?$` → `MessageViewSet` {"get": "paginated"}; messaging/urls.py:30.
+- `messaging/v1/^messages/(?P<pk>[^/.]+)/$` → `MessageViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; messaging/urls.py:30.
+- `messaging/v1/^messages/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `MessageViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; messaging/urls.py:30.
+- `messaging/v1/^messages/(?P<pk>[^/.]+)/add_reaction/$` → `MessageViewSet` {"post": "add_reaction"}; messaging/urls.py:30.
+- `messaging/v1/^messages/(?P<pk>[^/.]+)/add_reaction\.(?P<format>[a-z0-9]+)/?$` → `MessageViewSet` {"post": "add_reaction"}; messaging/urls.py:30.
+- `messaging/v1/^messages/(?P<pk>[^/.]+)/mark_read/$` → `MessageViewSet` {"post": "mark_read"}; messaging/urls.py:30.
+- `messaging/v1/^messages/(?P<pk>[^/.]+)/mark_read\.(?P<format>[a-z0-9]+)/?$` → `MessageViewSet` {"post": "mark_read"}; messaging/urls.py:30.
+- `messaging/v1/^reactions/$` → `MessageReactionViewSet` {"get": "list", "post": "create"}; messaging/urls.py:30.
+- `messaging/v1/^reactions\.(?P<format>[a-z0-9]+)/?$` → `MessageReactionViewSet` {"get": "list", "post": "create"}; messaging/urls.py:30.
+- `messaging/v1/^reactions/(?P<pk>[^/.]+)/$` → `MessageReactionViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; messaging/urls.py:30.
+- `messaging/v1/^reactions/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `MessageReactionViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; messaging/urls.py:30.
+- `messaging/v1/^themes/$` → `ConversationThemeViewSet` {"get": "list", "post": "create"}; messaging/urls.py:30.
+- `messaging/v1/^themes\.(?P<format>[a-z0-9]+)/?$` → `ConversationThemeViewSet` {"get": "list", "post": "create"}; messaging/urls.py:30.
+- `messaging/v1/^themes/by_conversation/$` → `ConversationThemeViewSet` {"get": "by_conversation"}; messaging/urls.py:30.
+- `messaging/v1/^themes/by_conversation\.(?P<format>[a-z0-9]+)/?$` → `ConversationThemeViewSet` {"get": "by_conversation"}; messaging/urls.py:30.
+- `messaging/v1/^themes/(?P<pk>[^/.]+)/$` → `ConversationThemeViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; messaging/urls.py:30.
+- `messaging/v1/^themes/(?P<pk>[^/.]+)\.(?P<format>[a-z0-9]+)/?$` → `ConversationThemeViewSet` {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}; messaging/urls.py:30.
+- `messaging/v1/^themes/(?P<pk>[^/.]+)/apply/$` → `ConversationThemeViewSet` {"post": "apply"}; messaging/urls.py:30.
+- `messaging/v1/^themes/(?P<pk>[^/.]+)/apply\.(?P<format>[a-z0-9]+)/?$` → `ConversationThemeViewSet` {"post": "apply"}; messaging/urls.py:30.
+- `messaging/v1/` → `APIRootView` {}; messaging/urls.py:30.
+- `messaging/v1/<drf_format_suffix:format>` → `APIRootView` {}; messaging/urls.py:30.
+
+## Realtime endpoint inventory
+
+Five application WebSocket patterns are mounted: `/ws/notifications/`, `/ws/feed/`, `/ws/online/`, `/ws/post/<post_id>/comments/` (`pwaninet/routing.py:17`), and `/ws/chat/<conversation_id>/` (`messaging/routing.py:14`). `pwaninet/asgi.py` adds session/token identity; consumers enforce domain permissions. Spark SSE is negotiated at `POST /api/pwanimate/chat/` (`pwanimate/api/views.py:227`) and `GET /api/pwanimate/agent-runs/<run_id>/stream/` (`pwanimate/api/agent_runs.py:86`). Journal `/events/` is JSON polling, not SSE. Upload `/api/uploads/<id>/events/` is a ListAPIView JSON response (`uploads/views.py:162`), not SSE despite its name. Messaging media proxy StreamingHttpResponse is byte streaming, not an SSE event contract (`messaging/views.py:2015`). These distinctions prevent false realtime API availability claims.
+
+## All HTML files and template inheritance
+
+Literal parents and includes are exhaustive for the scan. Dynamic includes and view-selected template names remain in source and require runtime coverage.
+
+- `admin_dashboard/templates/admin_dashboard/admin_manager.html:1` — template-directory candidate; parent: admin_dashboard/base_workspace.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/ai_models.html:1` — template-directory candidate; parent: admin_dashboard/base_workspace.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/ai_providers.html:1` — template-directory candidate; parent: admin_dashboard/base_workspace.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/ai_usage.html:1` — template-directory candidate; parent: admin_dashboard/base_workspace.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/base_workspace.html:1` — template-directory candidate; parent: base.html; includes: admin_dashboard/partials/admin_topbar.html, admin_dashboard/partials/admin_left_rail.html, admin_dashboard/partials/admin_context_rail.html; 0 HTMX attribute lines; 1 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/dashboard.html:1` — template-directory candidate; parent: admin_dashboard/base_workspace.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/documents.html:1` — template-directory candidate; parent: admin_dashboard/base_workspace.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/inbox.html:1` — template-directory candidate; parent: admin_dashboard/base_workspace.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/admin_context_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/admin_left_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 22 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/admin_manager_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/admin_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: admin_dashboard/partials/admin_left_rail.html, admin_dashboard/partials/admin_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/admin_topbar.html:1` — template-directory candidate; parent: none literal; includes: none literal; 1 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/ai_models_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 6 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/ai_providers_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/ai_usage_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 6 HTMX attribute lines; 1 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/dashboard_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 8 HTMX attribute lines; 1 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/documents_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 13 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/feedback_composer.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/inbox_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 8 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/ticket_detail_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 1 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/user_feedback_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/partials/user_logins_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 1 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/ticket_detail.html:1` — template-directory candidate; parent: admin_dashboard/base_workspace.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/user_feedback.html:1` — template-directory candidate; parent: base.html; includes: admin_dashboard/partials/user_feedback_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `admin_dashboard/templates/admin_dashboard/user_logins.html:1` — template-directory candidate; parent: admin_dashboard/base_workspace.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `android/app/src/main/assets/public/index.html:1` — standalone/support/native artifact; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `android/app/src/main/assets/public/offline.html:1` — standalone/support/native artifact; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `core/templates/create_group.html` (empty file) — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `courses/templates/courses/partials/unit_detail_content.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/username_pattern_svg.html, posts/partials/signature_svg.html, posts/partials/like_button.html; 12 HTMX attribute lines; 0 inline script openings.
+- `courses/templates/courses/partials/unit_detail_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: courses/partials/unit_detail_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `courses/templates/courses/partials/year_options.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `courses/templates/courses/unit_detail.html:1` — template-directory candidate; parent: base.html; includes: courses/partials/unit_detail_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_dashboard.html:1` — template-directory candidate; parent: base.html; includes: documents/academic_workspace/topbar.html, documents/academic_workspace/left_rail.html, documents/academic_workspace/context_rail.html, documents/academic_workspace/sections/, documents/academic_workspace/ctx_reopen.html, documents/academic_workspace/bottom_nav.html, documents/academic_workspace/tt_overlay.html, documents/partials/timetable_composer_overlay.html; 0 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/academic_workspace/_ctx_oob.html:1` — template-directory candidate; parent: none literal; includes: documents/academic_workspace/ctx_body.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/bottom_nav.html:1` — template-directory candidate; parent: none literal; includes: none literal; 5 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/context_rail.html:1` — template-directory candidate; parent: none literal; includes: documents/academic_workspace/ctx_body.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/ctx_body.html:1` — template-directory candidate; parent: none literal; includes: none literal; 6 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/ctx_reopen.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/left_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 12 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/sections/assignments.html:1` — template-directory candidate; parent: none literal; includes: documents/academic_workspace/_ctx_oob.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/sections/calendar.html:1` — template-directory candidate; parent: none literal; includes: documents/academic_workspace/_ctx_oob.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/sections/exams.html:1` — template-directory candidate; parent: none literal; includes: documents/academic_workspace/_ctx_oob.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/sections/overall.html:1` — template-directory candidate; parent: none literal; includes: documents/academic_workspace/_ctx_oob.html; 1 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/sections/timetable.html:1` — template-directory candidate; parent: none literal; includes: documents/academic_workspace/_ctx_oob.html; 2 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/academic_workspace/topbar.html:1` — template-directory candidate; parent: none literal; includes: none literal; 1 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/academic_workspace/tt_overlay.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/base.html:1` — template-directory candidate; parent: base.html; includes: documents/partials/document_floating_actions.html, documents/partials/documents_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/document_detail.html:1` — template-directory candidate; parent: documents/base.html; includes: documents/partials/document_detail_content.html, documents/partials/document_detail_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/home.html:1` — template-directory candidate; parent: documents/base.html; includes: documents/partials/home_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/library_bookmarks.html:1` — template-directory candidate; parent: documents/base.html; includes: documents/partials/library_bookmarks_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/library_downloads.html:1` — template-directory candidate; parent: documents/base.html; includes: documents/partials/library_downloads_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/library_history.html:1` — template-directory candidate; parent: documents/base.html; includes: documents/partials/library_history_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/library_resources.html:1` — template-directory candidate; parent: documents/base.html; includes: documents/partials/library_resources_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/library_uploads.html:1` — template-directory candidate; parent: documents/base.html; includes: documents/partials/library_uploads_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/my_library.html:1` — template-directory candidate; parent: documents/base.html; includes: documents/partials/my_library_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/academic_dashboard_content.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/library_tabs.html, documents/partials/timetable_panel.html, documents/partials/timetable_composer_overlay.html; 27 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/partials/bookmark_button.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/category_pills.html:1` — template-directory candidate; parent: none literal; includes: none literal; 18 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/delete_document_modal.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/partials/document_card.html:1` — template-directory candidate; parent: none literal; includes: none literal; 10 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/document_detail_content.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/bookmark_button.html, documents/partials/rating_buttons.html, documents/partials/document_card.html; 16 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/partials/document_detail_context_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 13 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/document_floating_actions.html:1` — template-directory candidate; parent: none literal; includes: none literal; 6 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/partials/document_preview_compact.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/document_preview_full.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/documents_context_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 26 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/documents_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/document_floating_actions.html, documents/partials/document_detail_context_rail.html, documents/partials/documents_context_rail.html, partials/desktop_left_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/edit_document_modal.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/partials/empty_state.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/home_content.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/search_bar.html, documents/partials/category_pills.html, documents/partials/document_card.html, documents/partials/section_header.html, documents/partials/document_card.html, documents/partials/empty_state.html, documents/partials/section_header.html, documents/partials/document_card.html, documents/partials/empty_state.html, documents/partials/section_header.html, documents/partials/document_card.html, documents/partials/empty_state.html; 6 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/library_bookmarks_content.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/library_tabs.html, documents/partials/document_card.html, documents/partials/empty_state.html; 3 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/library_downloads_content.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/library_tabs.html; 6 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/library_history_content.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/library_tabs.html, documents/partials/document_card.html, documents/partials/empty_state.html; 3 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/library_resources_content.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/library_tabs.html, documents/partials/document_card.html; 5 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/library_tabs.html:1` — template-directory candidate; parent: none literal; includes: none literal; 19 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/partials/library_uploads_content.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/library_tabs.html, documents/partials/document_card.html, documents/partials/empty_state.html; 5 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/loading_skeleton.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/my_library_content.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/library_tabs.html, documents/partials/document_card.html, documents/partials/empty_state.html; 7 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/new_version_modal.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/partials/rating_buttons.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/search_bar.html:1` — template-directory candidate; parent: none literal; includes: none literal; 14 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/partials/search_content.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/search_bar.html, documents/partials/document_card.html, documents/partials/empty_state.html; 9 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/section_header.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/timetable_composer_overlay.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/partials/timetable_panel.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/partials/upload_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 1 inline script openings.
+- `documents/templates/documents/search.html:1` — template-directory candidate; parent: documents/base.html; includes: documents/partials/search_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `documents/templates/documents/upload.html:1` — template-directory candidate; parent: documents/base.html; includes: documents/partials/upload_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/create_group.html:1` — template-directory candidate; parent: base.html; includes: groups/partials/create_group_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/group_announcements.html:1` — template-directory candidate; parent: base.html; includes: groups/partials/group_announcements_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/group_chat.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `groups/templates/groups/group_photo_fullscreen.html:1` — template-directory candidate; parent: base.html; includes: groups/partials/group_photo_fullscreen_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/group_settings.html:1` — template-directory candidate; parent: base.html; includes: groups/partials/group_settings_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/groups_dashboard.html:1` — template-directory candidate; parent: base.html; includes: groups/partials/groups_dashboard_content.html, groups/partials/groups_dashboard_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/groups_detail.html:1` — template-directory candidate; parent: base.html; includes: groups/partials/groups_detail_content.html, groups/partials/groups_detail_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/announcement_actions.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/announcement_attachments.html:1` — template-directory candidate; parent: none literal; includes: documents/partials/document_preview_compact.html; 3 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/announcement_card.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/announcement_header.html, groups/partials/announcement_content.html, groups/partials/announcement_actions.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/announcement_content.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/announcement_attachments.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/announcement_empty_state.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/announcement_header.html:1` — template-directory candidate; parent: none literal; includes: none literal; 11 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/announcement_list.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/announcement_card.html, groups/partials/announcement_card.html, groups/partials/announcement_empty_state.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/create_group_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 5 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/create_group_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/create_group_content.html, partials/default_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/group_announcements_content.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/announcement_list.html; 8 HTMX attribute lines; 1 inline script openings.
+- `groups/templates/groups/partials/group_announcements_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/group_announcements_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/group_members_list.html:1` — template-directory candidate; parent: none literal; includes: none literal; 18 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/group_photo_fullscreen_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 6 HTMX attribute lines; 1 inline script openings.
+- `groups/templates/groups/partials/group_photo_fullscreen_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/group_photo_fullscreen_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/group_post_cards_list.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/post_card.html; 1 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/group_settings_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 21 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/group_settings_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/group_settings_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/groups_dashboard_content.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/search_bar.html; 12 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/groups_dashboard_context_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 6 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/groups_dashboard_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/groups_dashboard_content.html, groups/partials/groups_dashboard_context_rail.html, partials/desktop_left_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/groups_detail_content.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/post_card.html; 26 HTMX attribute lines; 2 inline script openings.
+- `groups/templates/groups/partials/groups_detail_context_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 31 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/groups_detail_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: groups/partials/groups_detail_content.html, groups/partials/groups_detail_context_rail.html, partials/desktop_left_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/join_button_onboarding.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/partials/search_bar.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/settings/group_settings_about.html:1` — template-directory candidate; parent: base.html; includes: groups/settings/partials/group_settings_about_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/settings/group_settings_announcements.html:1` — template-directory candidate; parent: base.html; includes: groups/settings/partials/group_settings_announcements_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/settings/group_settings_details.html:1` — template-directory candidate; parent: base.html; includes: groups/settings/partials/group_settings_details_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/settings/group_settings_documents.html:1` — template-directory candidate; parent: base.html; includes: groups/settings/partials/group_settings_documents_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/settings/group_settings_members.html:1` — template-directory candidate; parent: base.html; includes: groups/settings/partials/group_settings_members_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/settings/group_settings_privacy.html:1` — template-directory candidate; parent: base.html; includes: groups/settings/partials/group_settings_privacy_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/settings/partials/group_settings_about_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/settings/partials/group_settings_announcements_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/settings/partials/group_settings_details_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 5 HTMX attribute lines; 2 inline script openings.
+- `groups/templates/groups/settings/partials/group_settings_documents_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 0 inline script openings.
+- `groups/templates/groups/settings/partials/group_settings_members_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 15 HTMX attribute lines; 1 inline script openings.
+- `groups/templates/groups/settings/partials/group_settings_privacy_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 1 inline script openings.
+- `groups/templates/groups/settings/partials/group_settings_subpage_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `lucide_test.html:1` — standalone/support/native artifact; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `messaging/templates/messaging/conversation_detail_refactored.html:1` — template-directory candidate; parent: base.html; includes: messaging/partials/conversation_chat_content.html, messaging/partials/conversation_right_rail.html; 13 HTMX attribute lines; 6 inline script openings.
+- `messaging/templates/messaging/conversation_list.html:1` — template-directory candidate; parent: base.html; includes: messaging/partials/suggestion_cards.html; 2 HTMX attribute lines; 3 inline script openings.
+- `messaging/templates/messaging/partials/conversation_chat_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 1 HTMX attribute lines; 2 inline script openings.
+- `messaging/templates/messaging/partials/conversation_chat_partial.html:1` — template-directory candidate; parent: none literal; includes: messaging/partials/conversation_chat_content.html, messaging/partials/conversation_right_rail.html; 0 HTMX attribute lines; 1 inline script openings.
+- `messaging/templates/messaging/partials/conversation_media_items.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 0 inline script openings.
+- `messaging/templates/messaging/partials/conversation_right_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `messaging/templates/messaging/partials/suggestion_cards.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `messaging/templates/messaging/partials/user_search_results.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `messaging.frozen/templates/messaging/conversation_detail_refactored.html:1` — legacy / not installed; parent: base.html; includes: none literal; 0 HTMX attribute lines; 3 inline script openings.
+- `messaging.frozen/templates/messaging/conversation_list.html:1` — legacy / not installed; parent: base.html; includes: messaging/partials/suggestion_cards.html; 2 HTMX attribute lines; 2 inline script openings.
+- `messaging.frozen/templates/messaging/partials/suggestion_cards.html:1` — legacy / not installed; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `notifications/templates/notifications/components/notification_card_profile_driven.html:1` — template-directory candidate; parent: none literal; includes: none literal; 20 HTMX attribute lines; 1 inline script openings.
+- `notifications/templates/notifications/components/timeline_divider.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `notifications/templates/notifications/notifications.html:1` — template-directory candidate; parent: base.html; includes: notifications/partials/notifications_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `notifications/templates/notifications/partials/expanded_actors.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 0 inline script openings.
+- `notifications/templates/notifications/partials/notification_badge.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `notifications/templates/notifications/partials/notification_list_grouped.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `notifications/templates/notifications/partials/notification_list_hybrid.html:1` — template-directory candidate; parent: none literal; includes: none literal; 18 HTMX attribute lines; 1 inline script openings.
+- `notifications/templates/notifications/partials/notification_list_items.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `notifications/templates/notifications/partials/notification_list_sender_grouped.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `notifications/templates/notifications/partials/notification_list_time_grouped.html:1` — template-directory candidate; parent: none literal; includes: notifications/partials/notification_list_items.html, notifications/partials/notification_list_items.html, notifications/partials/notification_list_items.html, notifications/partials/notification_list_items.html, notifications/partials/notification_list_items.html, notifications/partials/notification_list_items.html, notifications/partials/notification_list_items.html, notifications/partials/notification_list_items.html; 0 HTMX attribute lines; 0 inline script openings.
+- `notifications/templates/notifications/partials/notifications_content.html:1` — template-directory candidate; parent: none literal; includes: notifications/partials/notification_list_hybrid.html, notifications/partials/notification_list_sender_grouped.html, notifications/partials/notification_list_grouped.html, notifications/partials/notification_list_time_grouped.html; 2 HTMX attribute lines; 2 inline script openings.
+- `notifications/templates/notifications/partials/notifications_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: notifications/partials/notifications_content.html, partials/default_context_rail.html, partials/desktop_left_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/create_post.html:1` — template-directory candidate; parent: base.html; includes: posts/partials/create_post_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/home.html:1` — template-directory candidate; parent: base.html; includes: workspace/_workspace_notification.html, posts/partials/home_content.html, users/onboarding/tour_prompt.html, users/onboarding/tour.html, users/onboarding/profile_completion_prompt.html, posts/partials/home_context_rail.html; 5 HTMX attribute lines; 3 inline script openings.
+- `posts/templates/posts/image_fullscreen.html:1` — template-directory candidate; parent: base.html; includes: posts/partials/image_fullscreen_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/offline_media_viewer.html:1` — template-directory candidate; parent: base.html; includes: posts/partials/offline_media_viewer_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/_feed_loading.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/card_comment_response.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/comment_item.html:1` — template-directory candidate; parent: none literal; includes: none literal; 8 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/comment_modal.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/comment_single_item.html:1` — template-directory candidate; parent: none literal; includes: none literal; 6 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/comments_chunk.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/comment_single_item.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/comments_section.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/comment_single_item.html; 2 HTMX attribute lines; 1 inline script openings.
+- `posts/templates/posts/partials/create_post_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 1 inline script openings.
+- `posts/templates/posts/partials/create_post_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/create_post_content.html, partials/default_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/home_content.html:1` — template-directory candidate; parent: none literal; includes: users/onboarding/welcome_banner.html, posts/partials/post_list.html; 9 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/home_context_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 15 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/home_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: workspace/_workspace_notification.html, posts/partials/home_content.html, users/onboarding/tour_prompt.html, users/onboarding/tour.html, users/onboarding/profile_completion_prompt.html, posts/partials/home_context_rail.html, partials/desktop_left_rail.html; 5 HTMX attribute lines; 2 inline script openings.
+- `posts/templates/posts/partials/image_fullscreen_content.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/comment_modal.html; 18 HTMX attribute lines; 2 inline script openings.
+- `posts/templates/posts/partials/image_fullscreen_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/image_fullscreen_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/like_button.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/likers_modal_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 15 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/link_preview_card.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/media_video_player.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/offline_media_viewer_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `posts/templates/posts/partials/post_card.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/reel_card.html, posts/partials/repost_header_banner.html, posts/partials/username_pattern_svg.html, posts/partials/signature_svg.html, posts/partials/post_content.html, posts/partials/link_preview_card.html, posts/partials/media_video_player.html, documents/partials/document_preview_full.html, posts/partials/like_button.html; 43 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/post_cards_list.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/post_card.html; 1 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/post_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/post_detail_content.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/comment_modal.html, posts/partials/post_card.html, posts/partials/comments_section.html; 6 HTMX attribute lines; 1 inline script openings.
+- `posts/templates/posts/partials/post_detail_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/post_detail_content.html, partials/default_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/post_list.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/post_card.html, posts/partials/reels_carousel.html; 6 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/post_thumbnail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/reel_card.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/repost_header_banner.html, posts/partials/repost_scatter_cluster.html, posts/partials/like_button.html; 21 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/reels_carousel.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/repost_header_banner.html:1` — template-directory candidate; parent: none literal; includes: none literal; 9 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/repost_scatter_cluster.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/search_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/search_results_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/search_results_content.html:1` — template-directory candidate; parent: none literal; includes: users/partials/follow_button_search.html, users/partials/follow_button_search.html; 12 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/search_results_inner.html:1` — template-directory candidate; parent: none literal; includes: users/partials/follow_button_search.html, users/partials/follow_button_search.html; 7 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/share_group_results.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/share_user_results.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/shared_post_card.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/post_card.html; 9 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/shared_posts_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 18 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/shared_posts_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: posts/partials/shared_posts_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/signature_svg.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/partials/username_pattern_svg.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/post_detail.html:1` — template-directory candidate; parent: base.html; includes: posts/partials/post_detail_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/search_results.html:1` — template-directory candidate; parent: base.html; includes: posts/partials/search_results_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/shared_posts.html:1` — template-directory candidate; parent: base.html; includes: posts/partials/shared_posts_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `posts/templates/posts/storage/storage_manager.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `pwanimate/templates/pwanimate/index.html:1` — template-directory candidate; parent: base.html; includes: pwanimate/partials/pwanimate_top_nav.html, pwanimate/partials/pwanimate_left_rail.html, pwanimate/partials/pwanimate_context_rail.html, pwanimate/partials/chat_content.html; 0 HTMX attribute lines; 1 inline script openings.
+- `pwanimate/templates/pwanimate/partials/chat_content.html:1` — template-directory candidate; parent: none literal; includes: pwanimate/partials/conversation_list.html, pwanimate/partials/people_section.html, pwanimate/settings/partials/settings_modal.html, pwanimate/sessions/partials/sessions_modal.html, pwanimate/settings/partials/subscription_overlay.html; 15 HTMX attribute lines; 1 inline script openings.
+- `pwanimate/templates/pwanimate/partials/chat_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: pwanimate/partials/chat_content.html, pwanimate/partials/pwanimate_top_nav.html, pwanimate/partials/pwanimate_left_rail.html, pwanimate/partials/pwanimate_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/partials/conversation_list.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/partials/people_section.html:1` — template-directory candidate; parent: none literal; includes: pwanimate/partials/person_card.html; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/partials/person_card.html:1` — template-directory candidate; parent: none literal; includes: none literal; 9 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/partials/pwanimate_context_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/partials/pwanimate_left_rail.html:1` — template-directory candidate; parent: none literal; includes: pwanimate/partials/conversation_list.html; 16 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/partials/pwanimate_top_nav.html:1` — template-directory candidate; parent: none literal; includes: none literal; 1 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/sessions/index.html:1` — template-directory candidate; parent: base.html; includes: pwanimate/partials/pwanimate_top_nav.html, pwanimate/partials/pwanimate_left_rail.html, pwanimate/partials/pwanimate_context_rail.html, pwanimate/sessions/mobile_page.html; 0 HTMX attribute lines; 1 inline script openings.
+- `pwanimate/templates/pwanimate/sessions/mobile_page.html:1` — template-directory candidate; parent: none literal; includes: pwanimate/sessions/partials/sessions_content.html, pwanimate/partials/pwanimate_top_nav.html; 3 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/sessions/partials/sessions_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/sessions/partials/sessions_modal.html:1` — template-directory candidate; parent: none literal; includes: pwanimate/sessions/partials/sessions_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/settings/index.html:1` — template-directory candidate; parent: base.html; includes: pwanimate/partials/pwanimate_top_nav.html, pwanimate/partials/pwanimate_left_rail.html, pwanimate/partials/pwanimate_context_rail.html, pwanimate/settings/partials/settings_mobile_page.html; 0 HTMX attribute lines; 1 inline script openings.
+- `pwanimate/templates/pwanimate/settings/partials/about_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/settings/partials/academic_memory_consent.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/settings/partials/personalization_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 1 inline script openings.
+- `pwanimate/templates/pwanimate/settings/partials/settings_mobile_page.html:1` — template-directory candidate; parent: none literal; includes: pwanimate/settings/partials/personalization_content.html, pwanimate/settings/partials/study_content.html, pwanimate/settings/partials/study_content.html, pwanimate/settings/partials/usage_content.html, pwanimate/settings/partials/about_content.html, pwanimate/partials/pwanimate_top_nav.html; 3 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/settings/partials/settings_modal.html:1` — template-directory candidate; parent: none literal; includes: pwanimate/settings/partials/personalization_content.html, pwanimate/settings/partials/study_content.html, pwanimate/settings/partials/study_content.html, pwanimate/settings/partials/usage_content.html, pwanimate/settings/partials/about_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/settings/partials/study_content.html:1` — template-directory candidate; parent: none literal; includes: pwanimate/settings/partials/academic_memory_consent.html, pwanimate/settings/partials/unit_learning.html, pwanimate/settings/partials/academic_memory_consent.html, pwanimate/settings/partials/unit_learning.html; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/settings/partials/subscription_overlay.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/settings/partials/unit_learning.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `pwanimate/templates/pwanimate/settings/partials/usage_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `reel-mobile-fullbleed-preview.html:1` — standalone/support/native artifact; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `reel-player-redesign-preview.html:1` — standalone/support/native artifact; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `reel-rail-redesign-preview.html:1` — standalone/support/native artifact; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `releases/templates/releases/add_item.html:1` — template-directory candidate; parent: base.html; includes: releases/partials/add_item_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/archive.html:1` — template-directory candidate; parent: base.html; includes: releases/partials/archive_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/create.html:1` — template-directory candidate; parent: base.html; includes: releases/partials/create_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/dashboard.html:1` — template-directory candidate; parent: base.html; includes: releases/partials/dashboard_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/detail.html:1` — template-directory candidate; parent: base.html; includes: releases/partials/detail_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/edit.html:1` — template-directory candidate; parent: base.html; includes: releases/partials/edit_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/list.html:1` — template-directory candidate; parent: base.html; includes: releases/partials/list_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/partials/add_item_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 7 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/partials/archive_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 7 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/partials/create_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 7 HTMX attribute lines; 1 inline script openings.
+- `releases/templates/releases/partials/dashboard_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 21 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/partials/detail_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 6 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/partials/edit_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 16 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/partials/list_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 9 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/partials/publish_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 7 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/partials/releases_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `releases/templates/releases/publish.html:1` — template-directory candidate; parent: base.html; includes: releases/partials/publish_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `search/templates/search/partials/search_dropdown_results.html:1` — template-directory candidate; parent: none literal; includes: none literal; 15 HTMX attribute lines; 0 inline script openings.
+- `search/templates/search/partials/search_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: search/partials/tab_content.html, partials/default_context_rail.html; 23 HTMX attribute lines; 1 inline script openings.
+- `search/templates/search/partials/tab_content.html:1` — template-directory candidate; parent: none literal; includes: users/partials/follow_button_search.html, users/partials/follow_button_search.html, documents/partials/document_card.html, posts/partials/post_card.html, users/partials/follow_button_search.html, users/partials/follow_button_search.html, documents/partials/document_card.html, posts/partials/post_card.html; 51 HTMX attribute lines; 0 inline script openings.
+- `search/templates/search/search_results.html:1` — template-directory candidate; parent: base.html; includes: search/partials/search_navigation_partial.html; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/404.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/500.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/admin/admin_dashboard/pagemaintenance/change_list.html:1` — template-directory candidate; parent: admin/change_list.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/admin/base_site.html:1` — template-directory candidate; parent: admin/base.html; includes: admin/color_theme_toggle.html; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/axes/lockout.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/base.html:1` — template-directory candidate; parent: none literal; includes: partials/status_modal.html, partials/top_nav.html, partials/desktop_left_rail.html, partials/default_context_rail.html, users/partials/account_switcher_modal.html, partials/push_notification_bottom_sheet.html, calling/shell.html; 31 HTMX attribute lines; 20 inline script openings.
+- `templates/calling/shell.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/clear_cache.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/debug_messaging.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/debug_messaging_fixed.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/downloads/download_page.html:1` — template-directory candidate; parent: base.html; includes: downloads/partials/download_page_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/downloads/partials/download_page_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/health_check.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/legal/about.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/legal/licenses.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/legal/privacy.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/legal/pwanimate.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/logout.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/maintenance.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 2 inline script openings.
+- `templates/messaging_offline_test.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/native_pwa_test.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/offline.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 2 inline script openings.
+- `templates/partials/_form_field.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/partials/default_context_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 9 HTMX attribute lines; 0 inline script openings.
+- `templates/partials/desktop_left_rail.html:1` — template-directory candidate; parent: none literal; includes: none literal; 35 HTMX attribute lines; 0 inline script openings.
+- `templates/partials/push_notification_bottom_sheet.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/partials/status_modal.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/partials/top_nav.html:1` — template-directory candidate; parent: none literal; includes: none literal; 23 HTMX attribute lines; 0 inline script openings.
+- `templates/posts/partials/posting_progress_modal.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/pwa_install_test.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/pwa_test.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/registration/login.html:1` — template-directory candidate; parent: base.html; includes: users/partials/google_signin.html; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/registration/login_2fa.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/registration/password_recovery_identify.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/registration/password_recovery_set_new.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/registration/password_recovery_verify.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/registration/password_reset_complete.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/registration/password_reset_confirm.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/registration/password_reset_done.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/registration/password_reset_email.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/registration/password_reset_form.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `templates/test_messaging_architecture.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `templates/test_static_js.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `tests/lucide/browser.html:1` — standalone/support/native artifact; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `tests/manual/test_websocket.html:1` — standalone/support/native artifact; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `uploads/templates/uploads/manager.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/device_verification.html:1` — template-directory candidate; parent: base.html; includes: users/partials/device_verification_sheet.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/emails/verification_email.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/notification_preferences.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/onboarding/partials/step_classmates.html:1` — template-directory candidate; parent: none literal; includes: none literal; 6 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/onboarding/partials/step_groups.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/onboarding/partials/step_institution.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/onboarding/profile_completion_prompt.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/onboarding/tour.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/onboarding/tour_prompt.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/onboarding/welcome_banner.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/onboarding/wizard.html:1` — template-directory candidate; parent: base.html; includes: users/onboarding/partials/step_institution.html, users/onboarding/partials/step_classmates.html, users/onboarding/partials/step_groups.html; 0 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/partials/academic_level_options.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/academic_year_options.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/account_list_item.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/account_switcher_modal.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/partials/connection_user_row.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/connections_list.html:1` — template-directory candidate; parent: none literal; includes: users/partials/connection_user_row.html; 2 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/device_verification_sheet.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/partials/follow_button_onboarding.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/follow_button_profile.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/partials/follow_button_recruit.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/follow_button_search.html:1` — template-directory candidate; parent: none literal; includes: none literal; 4 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/google_signin.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/partials/people_list.html:1` — template-directory candidate; parent: none literal; includes: users/partials/people_user_row.html; 2 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/people_modal.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/partials/people_user_row.html:1` — template-directory candidate; parent: none literal; includes: none literal; 10 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/pinch_button.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/private_profile_content.html:1` — template-directory candidate; parent: none literal; includes: users/partials/profile_actions_menu.html, users/partials/follow_button_profile.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/private_profile_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: users/partials/private_profile_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/profile_actions_menu.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/profile_content.html:1` — template-directory candidate; parent: none literal; includes: users/partials/profile_actions_menu.html, users/partials/follow_button_profile.html, users/partials/pinch_button.html, posts/partials/post_card.html, posts/partials/post_card.html, posts/partials/shared_post_card.html; 30 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/partials/profile_context_rail.html:1` — template-directory candidate; parent: none literal; includes: users/partials/profile_actions_menu.html, users/partials/follow_button_profile.html, users/partials/pinch_button.html; 39 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/profile_floating_actions.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/profile_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: users/partials/profile_content.html, users/partials/profile_floating_actions.html, users/partials/people_modal.html, users/partials/profile_context_rail.html, partials/desktop_left_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/profile_photo_fullscreen_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 6 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/partials/profile_photo_fullscreen_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: users/partials/profile_photo_fullscreen_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/programme_options.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/pwanimate_profile_card.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/semester_options.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/partials/update_profile_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 5 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/partials/update_profile_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: users/partials/update_profile_content.html, users/partials/profile_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/private_profile.html:1` — template-directory candidate; parent: base.html; includes: users/partials/private_profile_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/profile.html:1` — template-directory candidate; parent: base.html; includes: users/partials/profile_content.html, users/partials/profile_floating_actions.html, users/partials/people_modal.html, users/partials/profile_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/profile_photo_fullscreen.html:1` — template-directory candidate; parent: base.html; includes: users/partials/profile_photo_fullscreen_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/register.html:1` — template-directory candidate; parent: base.html; includes: users/partials/google_signin.html; 0 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/about.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/about_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/academic.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/academic_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/active_devices.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/active_devices_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/appearance.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/appearance_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/base_settings.html:1` — template-directory candidate; parent: base.html; includes: users/settings/partials/base_settings_styles.html, users/partials/profile_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/blocked_users.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/blocked_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/components/settings_category_item.html:1` — template-directory candidate; parent: none literal; includes: none literal; 1 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/downloads.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/downloads_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/hidden_authors.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/hidden_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/index.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/index_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/notifications.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/notification_preferences_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/partials/about_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 10 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/partials/academic_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 10 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/partials/active_devices_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 8 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/partials/appearance_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 1 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/partials/base_settings_styles.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/partials/blocked_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/partials/downloads_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/partials/hidden_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/partials/index_content.html:1` — template-directory candidate; parent: none literal; includes: users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, admin_dashboard/partials/feedback_composer.html, users/settings/components/settings_category_item.html; 4 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/partials/notification_preferences.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 2 inline script openings.
+- `users/templates/users/settings/partials/notification_preferences_content.html:1` — template-directory candidate; parent: none literal; includes: users/settings/partials/notification_preferences.html; 2 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/partials/password_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/partials/post_privacy_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/partials/privacy_content.html:1` — template-directory candidate; parent: none literal; includes: users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html, users/settings/components/settings_category_item.html; 1 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/partials/profile_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 8 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/partials/profile_privacy_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 2 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/partials/settings_navigation_partial.html:1` — template-directory candidate; parent: none literal; includes: users/settings/partials/base_settings_styles.html, users/partials/profile_context_rail.html, partials/desktop_left_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/partials/storage_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 3 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/partials/two_factor_content.html:1` — template-directory candidate; parent: none literal; includes: none literal; 7 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/partials/updates.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `users/templates/users/settings/password_manager.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/password_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/post_privacy.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/post_privacy_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/privacy.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/privacy_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/profile.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/profile_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/profile_privacy.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/profile_privacy_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/storage.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/storage_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/settings/two_factor.html:1` — template-directory candidate; parent: users/settings/base_settings.html; includes: users/settings/partials/two_factor_content.html; 0 HTMX attribute lines; 0 inline script openings.
+- `users/templates/users/update_profile.html:1` — template-directory candidate; parent: base.html; includes: users/partials/update_profile_content.html, users/partials/profile_context_rail.html; 0 HTMX attribute lines; 0 inline script openings.
+- `workspace/templates/workspace/_workspace_notification.html:1` — template-directory candidate; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `workspace/templates/workspace/sync.html:1` — template-directory candidate; parent: base.html; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+- `www/index.html:1` — standalone/support/native artifact; parent: none literal; includes: none literal; 0 HTMX attribute lines; 0 inline script openings.
+- `www/offline.html:1` — standalone/support/native artifact; parent: none literal; includes: none literal; 0 HTMX attribute lines; 1 inline script openings.
+
+## Verifiable duplication and precedence
+
+`search/urls.py:7` and `search/urls.py:8` register the same empty path to the same view with different names. The root `/search/` include also precedes `posts/urls.py` search, so route order matters. `templates/` precedes app template directories (`pwaninet/settings/base.py:109`); matching logical template names can shadow app files. `messaging.frozen` is legacy, not active simply because files exist. `staticfiles` is collected output and excluded from source totals; Android offline-assets and `www` copies remain separately counted. Hash-identical JS groups are recorded below; identity proves duplication of bytes, not dispensability. No unreferenced file is declared dead without runtime evidence.
+
+- `android/app/src/main/assets/public/cordova.js`, `android/app/src/main/assets/public/cordova_plugins.js`
+- `android/app/src/main/assets/public/launch.js`, `www/launch.js`
+- `android/app/src/main/assets/public/offline-assets/js/bootstrap.bundle.min.js`, `static/js/bootstrap.bundle.min.js`, `www/offline-assets/js/bootstrap.bundle.min.js`
+- `android/app/src/main/assets/public/offline-assets/js/offline-view.js`, `www/offline-assets/js/offline-view.js`
+- `documents/static/vendor/marked/marked.min.js`, `static/vendor/marked/marked.min.js`
+- `static/vendor/prism/components/prism-bash.min.js`, `static/vendor/prism/prism-bash.min.js`
+- `static/vendor/prism/components/prism-json.min.js`, `static/vendor/prism/prism-json.min.js`
+- `static/vendor/prism/components/prism-python.min.js`, `static/vendor/prism/prism-python.min.js`
+- `static/vendor/prism/components/prism-sql.min.js`, `static/vendor/prism/prism-sql.min.js`
+
+## Template tags, context processors and external resource references
+
+- `admin_dashboard/templates/admin_dashboard/partials/ai_usage_content.html:183` — script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+- `admin_dashboard/templates/admin_dashboard/partials/dashboard_content.html:158` — script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+- `documents/templatetags/academic_workspace_extras.py:13` — @register.filter
+- `documents/templatetags/academic_workspace_extras.py:37` — @register.filter
+- `groups/templates/groups/partials/group_announcements_content.html:4` — <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/lightbox2/2.11.4/css/lightbox.min.css">
+- `groups/templates/groups/partials/group_announcements_content.html:5` — <script src="https://cdnjs.cloudflare.com/ajax/libs/lightbox2/2.11.4/js/lightbox.min.js"></script>
+- `groups/templatetags/group_extras.py:6` — @register.filter
+- `groups/templatetags/group_extras.py:26` — @register.filter
+- `groups/templatetags/group_extras.py:46` — @register.simple_tag
+- `messaging/consumers.py:699` — from .context_processors import invalidate_unread_message_count_cache
+- `messaging/services/chat_notification_service.py:33` — from messaging.context_processors import (
+- `messaging/templatetags/messaging_extras.py:8` — @register.filter
+- `messaging/templatetags/messaging_extras.py:18` — @register.filter
+- `messaging/templatetags/messaging_extras.py:29` — @register.filter
+- `messaging/views.py:1960` — from .context_processors import get_cached_unread_message_count
+- `messaging.frozen/templatetags/messaging_extras.py:8` — @register.filter
+- `messaging.frozen/templatetags/messaging_extras.py:18` — @register.filter
+- `messaging.frozen/templatetags/messaging_extras.py:29` — @register.filter
+- `notifications/context_processors.py:1` — # notifications/context_processors.py
+- `notifications/templatetags/notifications_rendering.py:10` — @register.filter
+- `notifications/templatetags/notifications_rendering.py:52` — @register.filter
+- `posts/templatetags/download_tags.py:9` — @register.simple_tag(takes_context=True)
+- `posts/templatetags/post_filters.py:7` — @register.filter
+- `posts/templatetags/post_filters.py:32` — @register.simple_tag(takes_context=True)
+- `posts/templatetags/post_filters.py:66` — @register.simple_tag(takes_context=True)
+- `posts/templatetags/post_filters.py:94` — @register.filter
+- `posts/templatetags/post_filters.py:101` — @register.simple_tag
+- `posts/templatetags/post_filters.py:108` — @register.filter
+- `posts/templatetags/post_filters.py:118` — @register.filter
+- `posts/templatetags/post_filters.py:127` — @register.filter
+- `pwanimate/templates/pwanimate/index.html:11` — <link rel="preconnect" href="https://fonts.googleapis.com">
+- `pwanimate/templates/pwanimate/index.html:13` — <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+- `pwanimate/tests/test_ollama_ocr.py:56` — stored=SimpleNamespace(id='private-image',attachment_type='image',mime_type='image/png',file=SimpleUploadedFile('private.png',self.image),url='https://cdn.invalid/private?token=SECRET')
+- `pwaninet/native_offline.py:56` — origins = {'https://pwaninet.app', 'https://cdn.jsdelivr.net', 'https://cdnjs.cloudflare.com',
+- `pwaninet/native_offline.py:57` — 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'}
+- `pwaninet/settings/base.py:113` — 'context_processors': [
+- `pwaninet/settings/base.py:114` — 'django.template.context_processors.request',
+- `pwaninet/settings/base.py:115` — 'django.contrib.auth.context_processors.auth',
+- `pwaninet/settings/base.py:116` — 'django.contrib.messages.context_processors.messages',
+- `pwaninet/settings/base.py:117` — 'notifications.context_processors.notification_count',
+- `pwaninet/settings/base.py:118` — 'uploads.context_processors.upload_flags',
+- `pwaninet/settings/base.py:119` — 'pwaninet.context_processors.release_metadata',
+- `pwaninet/settings/base.py:120` — 'pwaninet.context_processors.session_identity',
+- `pwaninet/settings/base.py:121` — 'groups.context_processors.groups_nav_context',
+- `pwaninet/settings/base.py:122` — 'messaging.context_processors.messaging_nav_context',
+- `pwaninet/settings/base.py:123` — 'workspace.context_processors.workspace_notification',
+- `pwaninet/settings/base.py:124` — 'calling.context_processors.calling_configuration',
+- `pwaninet/settings/base.py:558` — 'https://cdn.pwaninet.app',
+- `pwaninet/settings/base.py:581` — 'https://cdn.pwaninet.app',
+- `pwaninet/settings/production.py:62` — 'https://cdn.pwaninet.app',
+- `realtime/consumers.py:235` — from messaging.context_processors import get_cached_unread_message_count
+- `static/vendor/emoji-picker/database.js:33` — const DEFAULT_DATA_SOURCE = 'https://cdn.jsdelivr.net/npm/emoji-picker-element-data@^1/en/emojibase/data.json';
+- `static/vendor/emoji-picker/picker.js:3` — // via https://unpkg.com/browse/emojibase-data@6.0.0/meta/groups.json
+- `static/vendor/emoji-picker/picker.js:1649` — const DEFAULT_DATA_SOURCE = 'https://cdn.jsdelivr.net/npm/emoji-picker-element-data@^1/en/emojibase/data.json';
+- `templates/base.html:1280` — <link rel="preconnect" href="https://fonts.googleapis.com">
+- `templates/base.html:3681` — <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js" defer></script>
+- `tests/sals_wp0/settings.py:33` — 'APP_DIRS': True, 'DIRS': [BASE_DIR / 'templates'], 'OPTIONS': {'context_processors': [
+- `tests/sals_wp0/settings.py:34` — 'django.template.context_processors.request', 'django.contrib.auth.context_processors.auth',
+- `tests/sals_wp0/settings.py:35` — 'django.contrib.messages.context_processors.messages']}}]
+- `tests/sals_wp4/ui_settings.py:8` — TEMPLATES[0]['OPTIONS']['context_processors'].append('pwaninet.context_processors.release_metadata')
+- `tests/spark_memory/settings.py:23` — TEMPLATES = [{'BACKEND': 'django.template.backends.django.DjangoTemplates', 'APP_DIRS': True, 'OPTIONS': {'context_processors': ['django.template.context_processors.request', 'django.contrib.auth.context_processors.auth', 'django.contrib.messages.context_processors.messages']}}]
+- `users/templatetags/user_extras.py:8` — @register.filter
+- `users/templatetags/user_extras.py:23` — @register.filter
+- `users/templatetags/user_extras.py:41` — @register.filter
+- `users/templatetags/user_extras.py:57` — @register.filter
+- `users/templatetags/user_extras.py:66` — @register.filter
+- `users/templatetags/user_extras.py:76` — @register.filter
+- `users/templatetags/user_extras.py:84` — @register.filter
+- `users/templatetags/user_extras.py:92` — @register.filter
+
+## Complete CSS/assets population
+
+All scanned files and byte sizes, including image/font/native asset paths, are in `evidence/inventory.json` → `files`. All CSS declarations selected for design review are in the design baseline. External URLs in comments are references, not proof of a loaded dependency; inspect the corresponding script/link site before adopting a dependency.
+

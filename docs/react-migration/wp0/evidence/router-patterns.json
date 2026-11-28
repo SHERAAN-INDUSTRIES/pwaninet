@@ -1,0 +1,2050 @@
+[
+  {
+    "mount": "users/api/",
+    "pattern": "^users/$",
+    "view": "UserViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "users-list",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "users-list",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/me/$",
+    "view": "UserViewSet",
+    "actions": {
+      "get": "me"
+    },
+    "name": "users-me",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/me\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserViewSet",
+    "actions": {
+      "get": "me"
+    },
+    "name": "users-me",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/update_audio_preference/$",
+    "view": "UserViewSet",
+    "actions": {
+      "patch": "update_audio_preference"
+    },
+    "name": "users-update-audio-preference",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/update_audio_preference\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserViewSet",
+    "actions": {
+      "patch": "update_audio_preference"
+    },
+    "name": "users-update-audio-preference",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/update_preferences/$",
+    "view": "UserViewSet",
+    "actions": {
+      "patch": "update_preferences"
+    },
+    "name": "users-update-preferences",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/update_preferences\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserViewSet",
+    "actions": {
+      "patch": "update_preferences"
+    },
+    "name": "users-update-preferences",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/update_theme/$",
+    "view": "UserViewSet",
+    "actions": {
+      "patch": "update_theme"
+    },
+    "name": "users-update-theme",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/update_theme\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserViewSet",
+    "actions": {
+      "patch": "update_theme"
+    },
+    "name": "users-update-theme",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/(?P<pk>[^/.]+)/$",
+    "view": "UserViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "users-detail",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "users-detail",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/(?P<pk>[^/.]+)/follow/$",
+    "view": "UserViewSet",
+    "actions": {
+      "post": "follow"
+    },
+    "name": "users-follow",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/(?P<pk>[^/.]+)/follow\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserViewSet",
+    "actions": {
+      "post": "follow"
+    },
+    "name": "users-follow",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/(?P<pk>[^/.]+)/followers/$",
+    "view": "UserViewSet",
+    "actions": {
+      "get": "followers"
+    },
+    "name": "users-followers",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/(?P<pk>[^/.]+)/followers\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserViewSet",
+    "actions": {
+      "get": "followers"
+    },
+    "name": "users-followers",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/(?P<pk>[^/.]+)/following/$",
+    "view": "UserViewSet",
+    "actions": {
+      "get": "following"
+    },
+    "name": "users-following",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/(?P<pk>[^/.]+)/following\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserViewSet",
+    "actions": {
+      "get": "following"
+    },
+    "name": "users-following",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/(?P<pk>[^/.]+)/photos/(?P<photo_type>[^/.]+)/like/$",
+    "view": "UserViewSet",
+    "actions": {
+      "post": "photo_like"
+    },
+    "name": "users-photo-like",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^users/(?P<pk>[^/.]+)/photos/(?P<photo_type>[^/.]+)/like\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserViewSet",
+    "actions": {
+      "post": "photo_like"
+    },
+    "name": "users-photo-like",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^follows/$",
+    "view": "FollowViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "follows-list",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^follows\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "FollowViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "follows-list",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^follows/(?P<pk>[^/.]+)/$",
+    "view": "FollowViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "follows-detail",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^follows/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "FollowViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "follows-detail",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^pinches/$",
+    "view": "PinchViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "pinches-list",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^pinches\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "PinchViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "pinches-list",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^pinches/(?P<pk>[^/.]+)/$",
+    "view": "PinchViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "pinches-detail",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^pinches/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "PinchViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "pinches-detail",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^device-accounts/$",
+    "view": "DeviceAccountViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "device-accounts-list",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^device-accounts\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DeviceAccountViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "device-accounts-list",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^device-accounts/(?P<pk>[^/.]+)/$",
+    "view": "DeviceAccountViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "device-accounts-detail",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "^device-accounts/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DeviceAccountViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "device-accounts-detail",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "users/api/",
+    "pattern": "<drf_format_suffix:format>",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "users/urls.py:14"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "notifications-list",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "notifications-list",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/bulk_action/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "bulk_action"
+    },
+    "name": "notifications-bulk-action",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/bulk_action\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "bulk_action"
+    },
+    "name": "notifications-bulk-action",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/delete_all/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "delete_all"
+    },
+    "name": "notifications-delete-all",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/delete_all\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "delete_all"
+    },
+    "name": "notifications-delete-all",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/delete_read/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "delete_read"
+    },
+    "name": "notifications-delete-read",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/delete_read\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "delete_read"
+    },
+    "name": "notifications-delete-read",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/list_rendered/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "get": "list_rendered"
+    },
+    "name": "notifications-list-rendered",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/list_rendered\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "get": "list_rendered"
+    },
+    "name": "notifications-list-rendered",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/mark_all_read/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "mark_all_read"
+    },
+    "name": "notifications-mark-all-read",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/mark_all_read\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "mark_all_read"
+    },
+    "name": "notifications-mark-all-read",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/unread_count/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "get": "unread_count"
+    },
+    "name": "notifications-unread-count",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/unread_count\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "get": "unread_count"
+    },
+    "name": "notifications-unread-count",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/(?P<pk>[^/.]+)/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "notifications-detail",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "notifications-detail",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/(?P<pk>[^/.]+)/mark_read/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "mark_read"
+    },
+    "name": "notifications-mark-read",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/(?P<pk>[^/.]+)/mark_read\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "mark_read"
+    },
+    "name": "notifications-mark-read",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/(?P<pk>[^/.]+)/mark_unread/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "mark_unread"
+    },
+    "name": "notifications-mark-unread",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/(?P<pk>[^/.]+)/mark_unread\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "post": "mark_unread"
+    },
+    "name": "notifications-mark-unread",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/(?P<pk>[^/.]+)/rendered_payload/$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "get": "rendered_payload"
+    },
+    "name": "notifications-rendered-payload",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "^notifications/(?P<pk>[^/.]+)/rendered_payload\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "NotificationViewSet",
+    "actions": {
+      "get": "rendered_payload"
+    },
+    "name": "notifications-rendered-payload",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "notifications/api/",
+    "pattern": "<drf_format_suffix:format>",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "notifications/urls.py:17"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^courses/$",
+    "view": "CourseViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "courses-list",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^courses\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "CourseViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "courses-list",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^courses/(?P<pk>[^/.]+)/$",
+    "view": "CourseViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "courses-detail",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^courses/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "CourseViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "courses-detail",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^years/$",
+    "view": "YearViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "years-list",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^years\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "YearViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "years-list",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^years/(?P<pk>[^/.]+)/$",
+    "view": "YearViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "years-detail",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^years/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "YearViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "years-detail",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^units/$",
+    "view": "UnitViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "units-list",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^units\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UnitViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "units-list",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^units/(?P<pk>[^/.]+)/$",
+    "view": "UnitViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "units-detail",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "^units/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UnitViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "units-detail",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "courses/api/",
+    "pattern": "<drf_format_suffix:format>",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "courses/urls.py:14"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^academic-years/$",
+    "view": "AcademicYearViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "academic-years-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^academic-years\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "AcademicYearViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "academic-years-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^academic-years/(?P<pk>[^/.]+)/$",
+    "view": "AcademicYearViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "academic-years-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^academic-years/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "AcademicYearViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "academic-years-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^semesters/$",
+    "view": "SemesterViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "semesters-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^semesters\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "SemesterViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "semesters-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^semesters/(?P<pk>[^/.]+)/$",
+    "view": "SemesterViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "semesters-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^semesters/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "SemesterViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "semesters-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^faculties/$",
+    "view": "FacultyViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "faculties-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^faculties\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "FacultyViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "faculties-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^faculties/(?P<pk>[^/.]+)/$",
+    "view": "FacultyViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "faculties-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^faculties/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "FacultyViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "faculties-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^schools/$",
+    "view": "SchoolViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "schools-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^schools\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "SchoolViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "schools-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^schools/(?P<pk>[^/.]+)/$",
+    "view": "SchoolViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "schools-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^schools/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "SchoolViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "schools-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^departments/$",
+    "view": "DepartmentViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "departments-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^departments\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DepartmentViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "departments-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^departments/(?P<pk>[^/.]+)/$",
+    "view": "DepartmentViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "departments-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^departments/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DepartmentViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "departments-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^programmes/$",
+    "view": "ProgrammeViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "programmes-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^programmes\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ProgrammeViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "programmes-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^programmes/(?P<pk>[^/.]+)/$",
+    "view": "ProgrammeViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "programmes-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^programmes/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ProgrammeViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "programmes-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^academic-units/$",
+    "view": "AcademicUnitViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "academic-units-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^academic-units\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "AcademicUnitViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "academic-units-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^academic-units/(?P<pk>[^/.]+)/$",
+    "view": "AcademicUnitViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "academic-units-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^academic-units/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "AcademicUnitViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "academic-units-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^categories/$",
+    "view": "CategoryViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "categories-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^categories\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "CategoryViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "categories-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^categories/(?P<pk>[^/.]+)/$",
+    "view": "CategoryViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "categories-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^categories/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "CategoryViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "categories-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^tags/$",
+    "view": "TagViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "tags-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^tags\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "TagViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "tags-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^tags/(?P<pk>[^/.]+)/$",
+    "view": "TagViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "tags-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^tags/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "TagViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "tags-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "documents-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "documents-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/by_category/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "by_category"
+    },
+    "name": "documents-by-category",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/by_category\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "by_category"
+    },
+    "name": "documents-by-category",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/by_unit/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "by_unit"
+    },
+    "name": "documents-by-unit",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/by_unit\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "by_unit"
+    },
+    "name": "documents-by-unit",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/recent/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "recent"
+    },
+    "name": "documents-recent",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/recent\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "recent"
+    },
+    "name": "documents-recent",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/trending/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "trending"
+    },
+    "name": "documents-trending",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/trending\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "trending"
+    },
+    "name": "documents-trending",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "documents-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "documents-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/bookmark/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "post": "bookmark"
+    },
+    "name": "documents-bookmark",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/bookmark\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "post": "bookmark"
+    },
+    "name": "documents-bookmark",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/download/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "post": "download"
+    },
+    "name": "documents-download",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/download\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "post": "download"
+    },
+    "name": "documents-download",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/rate/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "post": "rate"
+    },
+    "name": "documents-rate",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/rate\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "post": "rate"
+    },
+    "name": "documents-rate",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/stats/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "stats"
+    },
+    "name": "documents-stats",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/stats\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "get": "stats"
+    },
+    "name": "documents-stats",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/view/$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "post": "view"
+    },
+    "name": "documents-view",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^documents/(?P<share_id>[^/.]+)/view\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "DocumentViewSet",
+    "actions": {
+      "post": "view"
+    },
+    "name": "documents-view",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^my-documents/$",
+    "view": "UserDocumentViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "my-documents-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^my-documents\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserDocumentViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "my-documents-list",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^my-documents/(?P<share_id>[^/.]+)/$",
+    "view": "UserDocumentViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "my-documents-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "^my-documents/(?P<share_id>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserDocumentViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "my-documents-detail",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "documents/api/",
+    "pattern": "<drf_format_suffix:format>",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "documents/urls.py:67"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^releases/$",
+    "view": "ReleaseViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "releases-list",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^releases\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ReleaseViewSet",
+    "actions": {
+      "get": "list"
+    },
+    "name": "releases-list",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^releases/history/$",
+    "view": "ReleaseViewSet",
+    "actions": {
+      "get": "history"
+    },
+    "name": "releases-history",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^releases/history\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ReleaseViewSet",
+    "actions": {
+      "get": "history"
+    },
+    "name": "releases-history",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^releases/latest/$",
+    "view": "ReleaseViewSet",
+    "actions": {
+      "get": "latest"
+    },
+    "name": "releases-latest",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^releases/latest\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ReleaseViewSet",
+    "actions": {
+      "get": "latest"
+    },
+    "name": "releases-latest",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^releases/version_check/$",
+    "view": "ReleaseViewSet",
+    "actions": {
+      "get": "version_check"
+    },
+    "name": "releases-version-check",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^releases/version_check\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ReleaseViewSet",
+    "actions": {
+      "get": "version_check"
+    },
+    "name": "releases-version-check",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^releases/(?P<id>[^/.]+)/$",
+    "view": "ReleaseViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "releases-detail",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^releases/(?P<id>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ReleaseViewSet",
+    "actions": {
+      "get": "retrieve"
+    },
+    "name": "releases-detail",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^user-release-views/$",
+    "view": "UserReleaseViewViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "user-release-views-list",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^user-release-views\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserReleaseViewViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "user-release-views-list",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^user-release-views/mark_viewed/$",
+    "view": "UserReleaseViewViewSet",
+    "actions": {
+      "post": "mark_viewed"
+    },
+    "name": "user-release-views-mark-viewed",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^user-release-views/mark_viewed\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserReleaseViewViewSet",
+    "actions": {
+      "post": "mark_viewed"
+    },
+    "name": "user-release-views-mark-viewed",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^user-release-views/unviewed/$",
+    "view": "UserReleaseViewViewSet",
+    "actions": {
+      "get": "unviewed"
+    },
+    "name": "user-release-views-unviewed",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^user-release-views/unviewed\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserReleaseViewViewSet",
+    "actions": {
+      "get": "unviewed"
+    },
+    "name": "user-release-views-unviewed",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^user-release-views/(?P<pk>[^/.]+)/$",
+    "view": "UserReleaseViewViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "user-release-views-detail",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "^user-release-views/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "UserReleaseViewViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "user-release-views-detail",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "api/",
+    "pattern": "<drf_format_suffix:format>",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "releases/urls.py:24"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "conversations-list",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "conversations-list",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "conversations-detail",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "conversations-detail",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/add_member/$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "add_member"
+    },
+    "name": "conversations-add-member",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/add_member\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "add_member"
+    },
+    "name": "conversations-add-member",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/mark_read/$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "mark_read"
+    },
+    "name": "conversations-mark-read",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/mark_read\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "mark_read"
+    },
+    "name": "conversations-mark-read",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/pin/$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "pin"
+    },
+    "name": "conversations-pin",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/pin\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "pin"
+    },
+    "name": "conversations-pin",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/remove_member/$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "remove_member"
+    },
+    "name": "conversations-remove-member",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/remove_member\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "remove_member"
+    },
+    "name": "conversations-remove-member",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/set_public_key/$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "set_public_key"
+    },
+    "name": "conversations-set-public-key",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/set_public_key\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "set_public_key"
+    },
+    "name": "conversations-set-public-key",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/unpin/$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "unpin"
+    },
+    "name": "conversations-unpin",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^conversations/(?P<pk>[^/.]+)/unpin\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationViewSet",
+    "actions": {
+      "post": "unpin"
+    },
+    "name": "conversations-unpin",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^messages/$",
+    "view": "MessageViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "messages-list",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^messages\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "MessageViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "messages-list",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^messages/paginated/$",
+    "view": "MessageViewSet",
+    "actions": {
+      "get": "paginated"
+    },
+    "name": "messages-paginated",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^messages/paginated\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "MessageViewSet",
+    "actions": {
+      "get": "paginated"
+    },
+    "name": "messages-paginated",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^messages/(?P<pk>[^/.]+)/$",
+    "view": "MessageViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "messages-detail",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^messages/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "MessageViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "messages-detail",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^messages/(?P<pk>[^/.]+)/add_reaction/$",
+    "view": "MessageViewSet",
+    "actions": {
+      "post": "add_reaction"
+    },
+    "name": "messages-add-reaction",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^messages/(?P<pk>[^/.]+)/add_reaction\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "MessageViewSet",
+    "actions": {
+      "post": "add_reaction"
+    },
+    "name": "messages-add-reaction",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^messages/(?P<pk>[^/.]+)/mark_read/$",
+    "view": "MessageViewSet",
+    "actions": {
+      "post": "mark_read"
+    },
+    "name": "messages-mark-read",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^messages/(?P<pk>[^/.]+)/mark_read\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "MessageViewSet",
+    "actions": {
+      "post": "mark_read"
+    },
+    "name": "messages-mark-read",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^reactions/$",
+    "view": "MessageReactionViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "reactions-list",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^reactions\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "MessageReactionViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "reactions-list",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^reactions/(?P<pk>[^/.]+)/$",
+    "view": "MessageReactionViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "reactions-detail",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^reactions/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "MessageReactionViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "reactions-detail",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^themes/$",
+    "view": "ConversationThemeViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "themes-list",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^themes\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationThemeViewSet",
+    "actions": {
+      "get": "list",
+      "post": "create"
+    },
+    "name": "themes-list",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^themes/by_conversation/$",
+    "view": "ConversationThemeViewSet",
+    "actions": {
+      "get": "by_conversation"
+    },
+    "name": "themes-by-conversation",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^themes/by_conversation\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationThemeViewSet",
+    "actions": {
+      "get": "by_conversation"
+    },
+    "name": "themes-by-conversation",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^themes/(?P<pk>[^/.]+)/$",
+    "view": "ConversationThemeViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "themes-detail",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^themes/(?P<pk>[^/.]+)\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationThemeViewSet",
+    "actions": {
+      "get": "retrieve",
+      "put": "update",
+      "patch": "partial_update",
+      "delete": "destroy"
+    },
+    "name": "themes-detail",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^themes/(?P<pk>[^/.]+)/apply/$",
+    "view": "ConversationThemeViewSet",
+    "actions": {
+      "post": "apply"
+    },
+    "name": "themes-apply",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "^themes/(?P<pk>[^/.]+)/apply\\.(?P<format>[a-z0-9]+)/?$",
+    "view": "ConversationThemeViewSet",
+    "actions": {
+      "post": "apply"
+    },
+    "name": "themes-apply",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "messaging/urls.py:30"
+  },
+  {
+    "mount": "messaging/v1/",
+    "pattern": "<drf_format_suffix:format>",
+    "view": "APIRootView",
+    "actions": {},
+    "name": "api-root",
+    "source": "messaging/urls.py:30"
+  }
+]

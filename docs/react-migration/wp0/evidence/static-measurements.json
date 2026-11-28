@@ -1,0 +1,63 @@
+{
+  "method": "Raw source bytes and Python gzip default compression; no HTTP transfer/latency measurement.",
+  "assets": [
+    {
+      "file": "templates/base.html",
+      "bytes": 357387,
+      "gzip_bytes": 65125,
+      "lines": 7020,
+      "sha256": "15f856bc03d1d5c2014291003c802f087da2d9ad080eee5c95df5820cf9d8159"
+    },
+    {
+      "file": "static/js/pwanimate/pwanimate-chat.js",
+      "bytes": 482738,
+      "gzip_bytes": 90549,
+      "lines": 9229,
+      "sha256": "38b73d4f679f9d428cc3258788b4c42a514792366bf55888104db3856a978697"
+    },
+    {
+      "file": "static/js/video-manager.js",
+      "bytes": 318733,
+      "gzip_bytes": 59882,
+      "lines": 6713,
+      "sha256": "217dd130f2e5e0623b48003b1a138454b815541d526f733e638c911a356e3dae"
+    },
+    {
+      "file": "static/js/chat/ui/renderer.js",
+      "bytes": 220976,
+      "gzip_bytes": 38670,
+      "lines": 4556,
+      "sha256": "9d5284ca47fa1b96081318910d079050f307b562d6847f7f03c06428d49bb9d2"
+    },
+    {
+      "file": "static/css/custom.css",
+      "bytes": 70114,
+      "gzip_bytes": 12856,
+      "lines": 2256,
+      "sha256": "cb5b999fca27a13ede4e22c1b326c4325dfa72be710c2fc378475b0ea1e351da"
+    },
+    {
+      "file": "static/css/pwanimate/pwanimate.css",
+      "bytes": 194872,
+      "gzip_bytes": 31013,
+      "lines": 6483,
+      "sha256": "63ed3a6020c84ed6a4933c8d55a68151d4cb6b9deb32256964775f918fde6798"
+    },
+    {
+      "file": "static/vendor/livekit/livekit-client.esm.mjs",
+      "bytes": 1437498,
+      "gzip_bytes": 318532,
+      "lines": 38481,
+      "sha256": "053820ce316a0d9881e54d4745eeb45b96575c05d3591a214f318168336e1367"
+    },
+    {
+      "file": "documents/static/vendor/pdfjs/pdf.worker.min.js",
+      "bytes": 1087212,
+      "gzip_bytes": 290005,
+      "lines": 22,
+      "sha256": "feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b"
+    }
+  ],
+  "javascript_bytes": 9624414,
+  "css_bytes": 1244335
+}

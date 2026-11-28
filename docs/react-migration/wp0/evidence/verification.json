@@ -1,0 +1,19 @@
+{
+  "citation_paths_and_line_bounds": [],
+  "report_count": 12,
+  "javascript_hash_changes": [],
+  "measured_file_hash_changes": [],
+  "new_status_changes_outside_audit": [],
+  "removed_status_entries_outside_audit": [],
+  "source_route_buckets": {
+    "project HTTP URLconf": 440,
+    "websocket": 6,
+    "uninstalled frozen URLconf": 9,
+    "test/support URLconf": 7
+  },
+  "empty_source_files": [
+    "android/app/src/main/assets/public/cordova.js",
+    "android/app/src/main/assets/public/cordova_plugins.js",
+    "core/templates/create_group.html"
+  ]
+}
