@@ -62,6 +62,12 @@ Goal: installable Linux, Windows, and macOS app with high fidelity to the existi
 - Verify visual fidelity with screenshots of the same representative page at matched viewport size, zoom, font availability, and theme.
 - Report exact commands run, observed results, untested paths, risks, and manual acceptance steps. Never claim tests passed unless executed.
 
+### Database migration note
+When making changes to model field `max_length` values, verify that corresponding database migrations have been applied. The `value too long for type character varying(100)` error in this codebase was caused by migration `0022_increase_documentfile_file_max_length` not being applied to the database, leaving the `file` column as `varchar(100)` instead of `varchar(1024)` as the model specifies. Always run `manage.py migrate <app> <migration>` after adding or modifying migrations.
+
+### Separate issue: /health 404
+The logs show `GET /health HTTP/1.1" 404 Not Found`. The health check endpoint is registered as `/api/health/` (name `health_check`), not `/health`. Requests to `/health` without the `/api/` prefix will naturally return 404. This is unrelated to the database migration fix.
+
 ## Agent working style
 - Explain relevant decisions concisely, then implement and verify. Prefer incremental, reviewable changes.
 - For bug fixes: reproduce, identify root cause, patch, add regression coverage, retest.

@@ -67,6 +67,7 @@ def main():
     parser.add_argument('--app', required=True)
     parser.add_argument('--settings', required=True)
     parser.add_argument('--no-start-redis', action='store_true')
+    parser.add_argument('--no-beat', action='store_true', help='Start only the Celery worker, not Beat.')
     args = parser.parse_args()
     root = args.root.resolve()
     os.chdir(root)
@@ -111,22 +112,25 @@ def main():
             time.sleep(.5)
         else:
             raise RuntimeError(f'Celery worker did not respond; inspect {state / "worker.log"}.')
-    pid = state / 'beat.pid'
-    if live_pid(pid):
-        print('Managed Celery Beat is already running; retaining it.')
+    if args.no_beat:
+        print('Celery worker is ready; Beat startup skipped (--no-beat).')
     else:
-        pid.unlink(missing_ok=True)
-        subprocess.run(base + ['beat', '--detach', '--loglevel=info', '--pidfile', str(pid),
-                              '--logfile', str(state / 'beat.log'),
-                              '--schedule', str(state / 'beat-schedule')], check=True)
-        for _ in range(20):
-            if live_pid(pid):
-                time.sleep(1)
-                if live_pid(pid):
-                    break
-            time.sleep(.25)
+        pid = state / 'beat.pid'
+        if live_pid(pid):
+            print('Managed Celery Beat is already running; retaining it.')
         else:
-            raise RuntimeError(f'Celery Beat did not stay running; inspect {state / "beat.log"}.')
+            pid.unlink(missing_ok=True)
+            subprocess.run(base + ['beat', '--detach', '--loglevel=info', '--pidfile', str(pid),
+                                  '--logfile', str(state / 'beat.log'),
+                                  '--schedule', str(state / 'beat-schedule')], check=True)
+            for _ in range(20):
+                if live_pid(pid):
+                    time.sleep(1)
+                    if live_pid(pid):
+                        break
+                time.sleep(.25)
+            else:
+                raise RuntimeError(f'Celery Beat did not stay running; inspect {state / "beat.log"}.')
     print(f'Celery is ready. Logs and PID files: {state}')
 
 
