@@ -70,11 +70,39 @@
         }));
     }
 
-    function get(shareId) {
+    function recordOwnedByCurrent(record) {
+        // Fail closed: no authenticated owner or any owner mismatch means the
+        // record is not visible. Ambiguous legacy records (missing owner_id)
+        // are quarantined by pruneForeignRecords, never adopted.
+        const owner = currentOwner();
+        return Boolean(owner) && Boolean(record) && record.owner_id === owner;
+    }
+
+    function rawGet(shareId) {
         return openDb().then(db => new Promise((resolve, reject) => {
             const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(shareId);
             req.onsuccess = () => resolve(req.result || null);
             req.onerror = () => reject(req.error);
+        }));
+    }
+
+    function get(shareId) {
+        return rawGet(shareId).then(record => (recordOwnedByCurrent(record) ? record : null));
+    }
+
+    /** Delete records that are unstamped or owned by a different account. */
+    function pruneForeignRecords(records, owner) {
+        if (!owner) return Promise.resolve(0);
+        const foreign = records
+            .filter(r => !r.owner_id || r.owner_id !== owner)
+            .map(r => r.share_id);
+        if (!foreign.length) return Promise.resolve(0);
+        return openDb().then(db => new Promise((resolve, reject) => {
+            const t = db.transaction(STORE, 'readwrite');
+            const store = t.objectStore(STORE);
+            foreign.forEach(id => store.delete(id));
+            t.oncomplete = () => resolve(foreign.length);
+            t.onerror = () => reject(t.error);
         }));
     }
 
@@ -91,12 +119,15 @@
         const owner = currentOwner();
         return openDb().then(db => new Promise((resolve, reject) => {
             const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
-            req.onsuccess = () => resolve((req.result || [])
-                // Account isolation: records stamped with a different owner are
-                // never visible to this session. Legacy unstamped records remain
-                // visible (they predate owner scoping) until logout cleanup.
-                .filter(r => !r.owner_id || !owner || r.owner_id === owner)
-                .sort((a, b) => (b.saved_at || 0) - (a.saved_at || 0)));
+            req.onsuccess = () => {
+                const records = (req.result || [])
+                    .filter(r => owner && r.owner_id === owner)
+                    .sort((a, b) => (b.saved_at || 0) - (a.saved_at || 0));
+                // Quarantine ambiguous/foreign records so they can never be
+                // adopted by a later session on this device.
+                pruneForeignRecords(req.result || [], owner).catch(() => {});
+                resolve(records);
+            };
             req.onerror = () => reject(req.error);
         }));
     }
@@ -109,29 +140,33 @@
 
     /** Revoke and drop every cached object URL (logout / account switch). */
     function revokeAllBlobUrls() {
-        blobUrlCache.forEach(url => {
-            try { URL.revokeObjectURL(url); } catch (_) {}
+        blobUrlCache.forEach(entry => {
+            try { URL.revokeObjectURL(entry.url); } catch (_) {}
         });
         blobUrlCache.clear();
     }
 
     /**
      * Return a reusable blob: URL for a saved document's local file bytes.
-     * Creates the URL once per record and caches it; callers must not revoke.
+     * Creates the URL once per record and caches it keyed by owner; callers
+     * must not revoke. Cached URLs are re-validated against the current
+     * account so an interrupted logout cannot leak bytes across a switch.
      */
     async function getBlobUrl(shareId) {
-        const cached = blobUrlCache.get(shareId);
-        if (cached) return cached;
+        const owner = currentOwner();
+        // Ownership is re-validated on every call: a cached URL is only reused
+        // when the stored record still belongs to this account.
         const record = await get(shareId);
         if (!record || !record.file_blob) {
             throw new Error('No local file is stored for this document.');
         }
-        const owner = currentOwner();
-        if (record.owner_id && owner && record.owner_id !== owner) {
-            throw new Error('This offline copy belongs to a different account.');
+        const cached = blobUrlCache.get(shareId);
+        if (cached && cached.owner === owner) return cached.url;
+        if (cached) {
+            try { URL.revokeObjectURL(cached.url); } catch (_) {}
         }
         const url = URL.createObjectURL(record.file_blob);
-        blobUrlCache.set(shareId, url);
+        blobUrlCache.set(shareId, { url, owner });
         return url;
     }
 
@@ -143,10 +178,6 @@
         const record = await get(shareId);
         if (!record || !record.file_blob) {
             throw new Error('No local file is stored for this document.');
-        }
-        const owner = currentOwner();
-        if (record.owner_id && owner && record.owner_id !== owner) {
-            throw new Error('This offline copy belongs to a different account.');
         }
         return record.file_blob;
     }
@@ -179,6 +210,9 @@
 
     /** Download bundle JSON + file bytes and persist locally. */
     async function saveDocument(shareId) {
+        if (!currentOwner()) {
+            throw new Error('Sign in to save documents offline.');
+        }
         const bundle = await fetchJson(`${API}/documents/${shareId}/`, 'Could not load the document bundle.');
         let fileBlob = null;
         if (bundle.file && bundle.file.url) {
@@ -243,7 +277,10 @@
                 headers: { 'Accept': 'application/json', 'X-CSRFToken': getCsrfToken() },
             });
         } catch (_) { /* best-effort */ }
-        return del(shareId);
+        // Only delete a local record this account actually owns; a foreign or
+        // ambiguous record must never be removed (or adopted) by this session.
+        const record = await get(shareId);
+        return record ? del(shareId) : true;
     }
 
     /** Case-insensitive substring search across a saved document's chunks. */
@@ -446,9 +483,20 @@
        account switch on a shared device. Mirrors the signals used by
        offline-capture.js / native-offline.js. */
     function bindLifecycleCleanup() {
+        const isLogoutTarget = (value) =>
+            /\/(?:logout|switch-account|accounts\/(?:switch|remove))(?:\/|$|\?|#)/.test(String(value || ''));
         document.addEventListener('submit', (event) => {
             const action = event.target && event.target.action ? String(event.target.action) : '';
-            if (/\/(?:logout|switch-account|accounts\/(?:switch|remove))\//.test(action)) {
+            if (isLogoutTarget(action)) {
+                clearAll().catch(() => {});
+            }
+        }, true);
+        // GET-based logout/account-switch links bypass the submit listener.
+        document.addEventListener('click', (event) => {
+            const anchor = event.target && event.target.closest
+                ? event.target.closest('a[href]')
+                : null;
+            if (anchor && isLogoutTarget(anchor.getAttribute('href'))) {
                 clearAll().catch(() => {});
             }
         }, true);

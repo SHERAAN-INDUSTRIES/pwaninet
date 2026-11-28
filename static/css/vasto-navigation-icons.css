@@ -13,6 +13,14 @@
 }
 .vasto-icon--sm { --vasto-icon-size: 16px; }
 .vasto-icon--lg { --vasto-icon-size: 24px; }
+/* Migrated markup may still carry Bootstrap fs-* utility classes; map them
+   onto --vasto-icon-size so SVGs keep the size the glyph font provided. */
+.vasto-icon.fs-1 { --vasto-icon-size: 2.5rem; }
+.vasto-icon.fs-2 { --vasto-icon-size: 2rem; }
+.vasto-icon.fs-3 { --vasto-icon-size: 1.75rem; }
+.vasto-icon.fs-4 { --vasto-icon-size: 1.5rem; }
+.vasto-icon.fs-5 { --vasto-icon-size: 1.25rem; }
+.vasto-icon.fs-6 { --vasto-icon-size: 1rem; }
 /* Keep the existing rail's icon slot and mobile tab geometry. */
 .vasto-icon.left-rail-icon,
 .mobile-bottom-nav .nav-chip .vasto-icon { --vasto-icon-size: 24px; }

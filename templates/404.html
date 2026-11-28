@@ -175,7 +175,7 @@
 <body>
     <div class="error-card">
         <div class="error-badge">
-            <i class="bi bi-compass"></i>
+            <i aria-hidden="true" data-lucide="compass" class="vasto-icon"></i>
         </div>
         <div class="error-code">{% trans "Error 404" %}</div>
         <h1 class="error-title">{% trans "Page not found" %}</h1>
@@ -184,11 +184,11 @@
         </p>
         <div class="action-buttons">
             <a href="/" class="btn-main">
-                <i class="bi bi-house-door-fill"></i>
+                <i aria-hidden="true" data-lucide="house" class="vasto-icon vasto-icon--filled"></i>
                 {% trans "Return to Home" %}
             </a>
             <button onclick="window.history.back()" class="btn-outline" type="button">
-                <i class="bi bi-arrow-left"></i>
+                <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i>
                 {% trans "Go Back" %}
             </button>
         </div>

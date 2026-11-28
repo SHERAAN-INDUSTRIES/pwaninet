@@ -3,7 +3,7 @@
     <div class="posting-progress-content">
         <div class="posting-progress-header">
             <div class="posting-progress-icon">
-                <i class="bi bi-arrow-repeat" id="postingIcon"></i>
+                <i id="postingIcon" aria-hidden="true" data-lucide="refresh-cw" class="vasto-icon"></i>
             </div>
             <div class="posting-progress-text">
                 <span id="postingStatus">Posting...</span>
@@ -174,7 +174,7 @@ class PostingProgressManager {
         this.progressBar.style.width = '0%';
         this.progressBar.classList.remove('success', 'error');
         this.icon.classList.remove('success', 'error');
-        this.icon.innerHTML = '<i class="bi bi-arrow-repeat"></i>';
+        this.icon.innerHTML = '<i aria-hidden="true" data-lucide="refresh-cw" class="vasto-icon"></i>';
         this.statusText.textContent = 'Posting...';
         this.percentageText.textContent = '0%';
     }
@@ -190,7 +190,7 @@ class PostingProgressManager {
         this.progressBar.style.width = '100%';
         this.progressBar.classList.add('success');
         this.icon.classList.add('success');
-        this.icon.innerHTML = '<i class="bi bi-check-lg"></i>';
+        this.icon.innerHTML = '<i aria-hidden="true" data-lucide="check" class="vasto-icon"></i>';
         this.statusText.textContent = 'Posted!';
         this.percentageText.textContent = '100%';
         
@@ -201,7 +201,7 @@ class PostingProgressManager {
     setError(message) {
         this.progressBar.classList.add('error');
         this.icon.classList.add('error');
-        this.icon.innerHTML = '<i class="bi bi-x-lg"></i>';
+        this.icon.innerHTML = '<i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>';
         this.statusText.textContent = message || 'Failed to post';
         this.percentageText.textContent = 'Error';
         

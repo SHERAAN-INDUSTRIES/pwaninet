@@ -173,7 +173,7 @@
                         </div>
                         
                         <div class="alert alert-warning">
-                            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                            <i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon vasto-icon--filled me-2"></i>
                             This is a mandatory update. You must update to continue using vasto.
                         </div>
                         

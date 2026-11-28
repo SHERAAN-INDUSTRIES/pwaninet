@@ -6,6 +6,22 @@
 class IndexedDBManager {
     constructor() {
         this.dbName = 'vastoStorage';
+        // Records are private to the account that wrote them; reads fail
+        // closed when no authenticated owner is known.
+        this._owner = () => String(
+            (typeof document !== 'undefined' && document.body && document.body.dataset
+                && document.body.dataset.userId) || ''
+        );
+        this._owned = (record) => {
+            const owner = this._owner();
+            return Boolean(owner) && Boolean(record) && record.owner_id === owner;
+        };
+        this._filterOwned = (records) => {
+            const owner = this._owner();
+            if (!owner) return [];
+            return (records || []).filter(r => r && r.owner_id === owner);
+        };
+        this._stamp = (record) => ({ ...(record || {}), owner_id: this._owner() });
         this.dbVersion = 1;
         this.db = null;
         this.stores = {
@@ -72,7 +88,7 @@ class IndexedDBManager {
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([this.stores.downloads], 'readwrite');
             const store = transaction.objectStore(this.stores.downloads);
-            const request = store.put(metadata);
+            const request = store.put(this._stamp(metadata));
 
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
@@ -90,7 +106,7 @@ class IndexedDBManager {
             const store = transaction.objectStore(this.stores.downloads);
             const request = store.get(id);
 
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () => resolve(this._owned(request.result) ? request.result : null);
             request.onerror = () => reject(request.error);
         });
     }
@@ -106,7 +122,7 @@ class IndexedDBManager {
             const store = transaction.objectStore(this.stores.downloads);
             const request = store.getAll();
 
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () => resolve(this._filterOwned(request.result));
             request.onerror = () => reject(request.error);
         });
     }
@@ -123,7 +139,7 @@ class IndexedDBManager {
             const index = store.index('category');
             const request = index.getAll(category);
 
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () => resolve(this._filterOwned(request.result));
             request.onerror = () => reject(request.error);
         });
     }
@@ -140,7 +156,7 @@ class IndexedDBManager {
             const index = store.index('sourceURL');
             const request = index.get(sourceURL);
 
-            request.onsuccess = () => resolve(!!request.result);
+            request.onsuccess = () => resolve(this._owned(request.result));
             request.onerror = () => reject(request.error);
         });
     }
@@ -186,7 +202,7 @@ class IndexedDBManager {
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([this.stores.cache], 'readwrite');
             const store = transaction.objectStore(this.stores.cache);
-            const request = store.put(entry);
+            const request = store.put(this._stamp(entry));
 
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
@@ -205,7 +221,7 @@ class IndexedDBManager {
             const index = store.index('type');
             const request = index.getAll(type);
 
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () => resolve(this._filterOwned(request.result));
             request.onerror = () => reject(request.error);
         });
     }
@@ -223,11 +239,16 @@ class IndexedDBManager {
             const request = index.openCursor(IDBKeyRange.only(type));
 
             const deletes = [];
-            
+            const owner = this._owner();
+
             request.onsuccess = (event) => {
                 const cursor = event.target.result;
                 if (cursor) {
-                    deletes.push(cursor.delete());
+                    // Only remove records owned by the current account; foreign
+                    // or unstamped records are never this session's to delete.
+                    if (owner && cursor.value && cursor.value.owner_id === owner) {
+                        deletes.push(cursor.delete());
+                    }
                     cursor.continue();
                 } else {
                     Promise.all(deletes).then(() => resolve()).catch(reject);
@@ -263,7 +284,7 @@ class IndexedDBManager {
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([this.stores.temporary], 'readwrite');
             const store = transaction.objectStore(this.stores.temporary);
-            const request = store.put(entry);
+            const request = store.put(this._stamp(entry));
 
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
@@ -282,7 +303,7 @@ class IndexedDBManager {
             const index = store.index('type');
             const request = index.getAll(type);
 
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () => resolve(this._filterOwned(request.result));
             request.onerror = () => reject(request.error);
         });
     }
@@ -300,11 +321,14 @@ class IndexedDBManager {
             const request = index.openCursor(IDBKeyRange.only(type));
 
             const deletes = [];
-            
+            const owner = this._owner();
+
             request.onsuccess = (event) => {
                 const cursor = event.target.result;
                 if (cursor) {
-                    deletes.push(cursor.delete());
+                    if (owner && cursor.value && cursor.value.owner_id === owner) {
+                        deletes.push(cursor.delete());
+                    }
                     cursor.continue();
                 } else {
                     Promise.all(deletes).then(() => resolve()).catch(reject);

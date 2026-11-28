@@ -812,11 +812,12 @@ function initPullToRefresh() {
         ptrIndicator = document.createElement('div');
         ptrIndicator.id = 'vasto-ptr-indicator';
         ptrIndicator.style.cssText = 'position:fixed;top:calc(var(--navbar-height, 56px) + var(--vasto-safe-area-top, 0px) + 8px);left:50%;transform:translate(-50%, -150%);width:36px;height:36px;border-radius:50%;background:var(--card-bg, #ffffff);box-shadow:0 3px 12px rgba(0,0,0,0.18);display:flex;align-items:center;justify-content:center;z-index:9998;pointer-events:none;transition:transform 0.15s cubic-bezier(0.2,0,0.2,1), opacity 0.2s ease;opacity:0;';
-        ptrIndicator.innerHTML = '<i class="bi bi-arrow-clockwise" style="font-size:18px;color:var(--primary, #2563eb);display:inline-block;transition:transform 0.2s;"></i>';
+        ptrIndicator.innerHTML = '<i aria-hidden="true" data-lucide="rotate-cw" class="vasto-icon" style="font-size:18px;color:var(--primary, #2563eb);display:inline-block;transition:transform 0.2s;"></i>';
         document.body.appendChild(ptrIndicator);
+        if (window.VastoIcons) VastoIcons.render(ptrIndicator);
     }
 
-    const icon = ptrIndicator.querySelector('i');
+    const icon = ptrIndicator.querySelector('[data-lucide]');
 
     /**
      * Returns true if the touch target is inside a child element that can itself
@@ -1377,7 +1378,7 @@ function showNativeUpdateBanner(data) {
             </div>
             <div class="vasto-native-update-actions">
                 <button type="button" class="btn btn-primary btn-sm" id="vasto-native-update-download-btn">
-                    <i class="bi bi-download me-1"></i>Update
+                    <i aria-hidden="true" data-lucide="download" class="vasto-icon me-1"></i>Update
                 </button>
                 <button type="button" class="vasto-native-later-btn" id="vasto-native-update-later-btn">
                     Later
@@ -1425,7 +1426,7 @@ function showMandatoryUpdateModal(data) {
                 A critical update (v${targetVer}) is required to continue using vasto. Please download and install the latest APK.
             </p>
             <button type="button" class="btn btn-primary w-100 py-2" id="vasto-mandatory-download-btn" style="font-weight: 600;">
-                <i class="bi bi-download me-2"></i>Download & Install Update
+                <i aria-hidden="true" data-lucide="download" class="vasto-icon me-2"></i>Download & Install Update
             </button>
         </div>
     `;
@@ -1780,13 +1781,13 @@ function showNativePushBanner(notification) {
     } else if (resourceType === 'DOCUMENT' || (data.notification_type && data.notification_type.includes('DOC'))) {
         previewHtml = `
             <div class="notif-preview-col flex-shrink-0" style="width: 48px; height: 48px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background-color: var(--bg-secondary, #f1f5f9); border: 1px solid var(--border, rgba(0,0,0,0.1));">
-                <i class="bi bi-file-earmark-text" style="font-size: 1.35rem; color: var(--text-secondary, #64748b);"></i>
+                <i aria-hidden="true" data-lucide="file-text" class="vasto-icon" style="font-size: 1.35rem; color: var(--text-secondary, #64748b);"></i>
             </div>
         `;
     } else if (resourceType === 'POST' || (data.notification_type && (data.notification_type.includes('POST') || data.notification_type === 'LIKE' || data.notification_type === 'COMMENT'))) {
         previewHtml = `
             <div class="notif-preview-col flex-shrink-0" style="width: 48px; height: 48px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background-color: var(--bg-secondary, #f1f5f9); border: 1px solid var(--border, rgba(0,0,0,0.1));">
-                <i class="bi bi-chat-text" style="font-size: 1.35rem; color: var(--text-secondary, #64748b);"></i>
+                <i aria-hidden="true" data-lucide="message-square" class="vasto-icon" style="font-size: 1.35rem; color: var(--text-secondary, #64748b);"></i>
             </div>
         `;
     }

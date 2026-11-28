@@ -269,6 +269,7 @@ body.vdw-left-collapsed .vdw-rail { display: none; }
   transition: background .15s, color .15s; white-space: nowrap;
 }
 .vdw-nav-link i { font-size: 1.05rem; width: 22px; text-align: center; flex-shrink: 0; }
+.vdw-nav-link .vasto-icon { --vasto-icon-size: 1.05rem; width: 22px; text-align: center; flex-shrink: 0; }
 .vdw-nav-link:hover { background: var(--vdw-hover-bg); color: var(--text-dark, #0f172a); }
 .vdw-nav-link.active { background: rgba(37, 99, 235, 0.09); color: var(--primary, #2563eb); font-weight: 700; }
 [data-theme="dark"] .vdw-nav-link.active { background: rgba(99, 102, 241, 0.16); }
@@ -347,6 +348,7 @@ body:not(.vdw-left-collapsed) .vdw-rail-strip { display: none; }
 
 /* placeholder sections */
 .vdw-empty { text-align: center; padding: 38px 20px; }
+.vdw-empty-icon .vasto-icon { --vasto-icon-size: 1.4rem; }
 .vdw-empty-icon {
   width: 58px; height: 58px; border-radius: 50%; margin: 0 auto 12px;
   display: flex; align-items: center; justify-content: center; font-size: 1.4rem;
@@ -934,7 +936,7 @@ body.vdw-ctx-collapsed .vdw-ctx-reopen { display: block; }
   transition: all .15s;
 }
 .vdw-reopen-btn:hover { background-color: var(--vdw-hover-bg); color: var(--text-dark, #0f172a); }
-.vdw-reopen-btn:hover i { color: var(--primary, #2563eb); }
+.vdw-reopen-btn:hover i, .vdw-reopen-btn:hover .vasto-icon { color: var(--primary, #2563eb); }
 
 /* loading bar for htmx swaps */
 .vdw-loading { position: fixed; left: 0; top: 0; height: 2px; width: 0; z-index: 2000; background: var(--primary, #2563eb); animation: vdw-lbar .45s ease forwards; pointer-events: none; }

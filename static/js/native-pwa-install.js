@@ -99,7 +99,7 @@ class NativePWAInstallManager {
             const pwaBtn = document.getElementById('pwa-install-trigger-btn');
             const pwaBtnText = document.getElementById('pwa-btn-text');
             if (pwaBtn && pwaBtnText) {
-                pwaBtnText.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Installed ✓';
+                pwaBtnText.innerHTML = '<i aria-hidden="true" data-lucide="circle-check" class="vasto-icon me-1"></i>Installed ✓';
                 pwaBtn.classList.remove('btn-primary');
                 pwaBtn.classList.add('btn-success');
             }
@@ -238,7 +238,7 @@ class NativePWAInstallManager {
                 </div>
                 <div class="vasto-apk-banner-actions">
                     <a id="vasto-unified-download-btn" href="/downloads/" class="btn btn-primary btn-sm">
-                        <i class="bi bi-download me-1"></i>Download
+                        <i aria-hidden="true" data-lucide="download" class="vasto-icon me-1"></i>Download
                     </a>
                     <div class="vasto-apk-banner-secondary-actions">
                         <button id="vasto-unified-snooze-btn" class="vasto-btn-text" type="button" title="Remind me in 7 days">
@@ -658,7 +658,7 @@ class NativePWAInstallManager {
             }
 
             const showSuccess = () => {
-                copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Copied!';
+                copyBtn.innerHTML = '<i aria-hidden="true" data-lucide="check" class="vasto-icon me-1"></i>Copied!';
                 copyBtn.classList.remove('btn-outline-primary');
                 copyBtn.classList.add('btn-success');
                 setTimeout(() => {

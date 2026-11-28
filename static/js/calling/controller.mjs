@@ -115,9 +115,9 @@ if (root && !window.PwaniCalls) {
         el.replaceChildren();
         if (avatar && ['http:', 'https:'].includes(new URL(avatar, location.origin).protocol)) {
           const img = document.createElement('img'); img.src = avatar; img.alt = '';
-          img.onerror = () => { img.remove(); el.innerHTML = '<i class="bi bi-person-fill" aria-hidden="true"></i>'; };
+          img.onerror = () => { img.remove(); el.innerHTML = '<i aria-hidden="true" data-lucide="user-round" class="vasto-icon vasto-icon--filled"></i>'; };
           el.append(img);
-        } else el.innerHTML = '<i class="bi bi-person-fill" aria-hidden="true"></i>';
+        } else el.innerHTML = '<i aria-hidden="true" data-lucide="user-round" class="vasto-icon vasto-icon--filled"></i>';
       });
     }
     show('call-incoming-actions', incoming);
@@ -139,7 +139,12 @@ if (root && !window.PwaniCalls) {
     });
     const mute = root.querySelector('[data-call-action="mute"]');
     mute.setAttribute('aria-pressed', String(!!state.muted));
-    mute.querySelector('i').className = state.muted ? 'bi bi-mic-mute-fill' : 'bi bi-mic';
+    const muteIcon = mute.querySelector('[data-lucide]');
+    if (muteIcon && window.VastoIcons) {
+      VastoIcons.setIcon(muteIcon, state.muted ? 'mic-off' : 'mic');
+    } else if (muteIcon) {
+      muteIcon.setAttribute('data-lucide', state.muted ? 'mic-off' : 'mic');
+    }
     mute.querySelector('[data-mute-label]').textContent = state.muted ? 'Unmute' : 'Mute';
     root.querySelectorAll('[data-call-action="answer"], [data-call-action="decline"]').forEach(el => { el.disabled = !!session.pending; });
     $('call-end').disabled = state.phase === 'ending';

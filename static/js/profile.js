@@ -85,7 +85,12 @@
       const icon = viewMoreBtn.querySelector('.view-more-icon');
       const text = viewMoreBtn.querySelector('.view-more-text');
       if (icon) {
-        icon.className = 'bi me-1 view-more-icon ' + (expanded ? 'bi-chevron-up' : 'bi-chevron-down');
+        if (window.VastoIcons && window.VastoIcons.setIcon) {
+          window.VastoIcons.setIcon(icon, expanded ? 'chevron-up' : 'chevron-down');
+        } else {
+          icon.setAttribute('data-lucide', expanded ? 'chevron-up' : 'chevron-down');
+          icon.className = 'vasto-icon me-1 view-more-icon';
+        }
       }
       if (text) {
         text.textContent = expanded ? viewMoreBtn.dataset.textLess : viewMoreBtn.dataset.textMore;

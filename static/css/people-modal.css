@@ -261,6 +261,10 @@
     opacity: 0.3;
 }
 
+.people-empty .vasto-icon {
+    --vasto-icon-size: 3rem;
+}
+
 /* Loading State */
 .people-modal .spinner-border-sm {
     width: 1rem;

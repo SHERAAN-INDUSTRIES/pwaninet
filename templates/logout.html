@@ -28,7 +28,7 @@
             <div class="post-card border-0 rounded-3 overflow-hidden">
                 <div class="bg-primary p-4 border-bottom border-danger border-3">
                     <div class="mb-2">
-                        <i class="bi bi-shield-slash text-danger display-4"></i>
+                        <i aria-hidden="true" data-lucide="shield-off" class="vasto-icon text-danger display-4"></i>
                     </div>
                     <h3 class="fw-bold text-white mb-0 tracking-widest text-uppercase">You Have Logged Out.</h3>
                 </div>
@@ -43,10 +43,10 @@
 
                     <div class="d-grid gap-3">
                         <a href="{% url 'login' %}" class="btn btn-primary btn-lg rounded-pill fw-bold shadow-sm py-3">
-                            <i class="bi bi-box-arrow-in-right me-2"></i> Re-Authenticate (Login)
+                            <i aria-hidden="true" data-lucide="log-in" class="vasto-icon me-2"></i> Re-Authenticate (Login)
                         </a>
                         <a href="{% url 'posts:home' %}" class="btn btn-outline-secondary rounded-pill fw-bold small text-uppercase py-2">
-                            <i class="bi bi-eye me-2"></i> Observe Public Feed
+                            <i aria-hidden="true" data-lucide="eye" class="vasto-icon me-2"></i> Observe Public Feed
                         </a>
                     </div>
                 </div>
@@ -54,7 +54,7 @@
 
             <div class="mt-4">
                 <p class="text-muted mb-0" style="font-size: 0.75rem; letter-spacing: 1px;">
-                    <i class="bi bi-cpu-fill me-1"></i> vasto CORE v1.0.26
+                    <i aria-hidden="true" data-lucide="cpu" class="vasto-icon vasto-icon--filled me-1"></i> vasto CORE v1.0.26
                 </p>
                 <p class="text-secondary x-small">Secure End-to-End Encryption Confirmed.</p>
             </div>

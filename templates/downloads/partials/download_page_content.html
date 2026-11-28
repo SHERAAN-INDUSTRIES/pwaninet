@@ -23,17 +23,17 @@
         </p>
         <div class="d-flex flex-wrap justify-content-center gap-2">
             <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1">
-                <i class="bi bi-tag-fill me-1"></i>v{{ latest_apk_version|default:app_version|default:"1.0.0" }}
+                <i aria-hidden="true" data-lucide="tag" class="vasto-icon vasto-icon--filled me-1"></i>v{{ latest_apk_version|default:app_version|default:"1.0.0" }}
             </span>
             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
-                <i class="bi bi-shield-check me-1"></i>{% trans "Verified Safe & Open Source" %}
+                <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon me-1"></i>{% trans "Verified Safe & Open Source" %}
             </span>
         </div>
     </header>
 
     <!-- NOTIFICATION ALERT (Appears when download/install is clicked) -->
     <div id="downloads-action-alert" class="alert d-none align-items-center gap-2 rounded-3 shadow-sm mb-4" role="alert">
-        <i id="downloads-action-icon" class="bi bi-info-circle-fill fs-5"></i>
+        <i id="downloads-action-icon" aria-hidden="true" data-lucide="info" class="vasto-icon vasto-icon--filled fs-5"></i>
         <div id="downloads-action-text" class="small fw-semibold"></div>
     </div>
 
@@ -57,7 +57,7 @@
                     <div class="instruction-card h-100 p-3 rounded-3 border">
                         <div class="d-flex align-items-center gap-2 mb-2">
                             <span class="badge bg-warning text-dark fw-bold">
-                                <i class="bi bi-exclamation-triangle-fill me-1"></i>{% trans "Warning 1" %}
+                                <i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon vasto-icon--filled me-1"></i>{% trans "Warning 1" %}
                             </span>
                             <h3 class="h6 fw-bold mb-0 text-dark-emphasis">
                                 {% trans "'File might be harmful'" %}
@@ -83,7 +83,7 @@
                     <div class="instruction-card h-100 p-3 rounded-3 border">
                         <div class="d-flex align-items-center gap-2 mb-2">
                             <span class="badge bg-danger text-white fw-bold">
-                                <i class="bi bi-shield-x me-1"></i>{% trans "Warning 2" %}
+                                <i aria-hidden="true" data-lucide="shield-x" class="vasto-icon me-1"></i>{% trans "Warning 2" %}
                             </span>
                             <h3 class="h6 fw-bold mb-0 text-dark-emphasis">
                                 {% trans "'Blocked by Play Protect'" %}
@@ -111,7 +111,7 @@
                     <div class="instruction-card p-3 rounded-3 border">
                         <div class="d-flex align-items-center gap-2 mb-2">
                             <span class="badge bg-secondary-subtle text-secondary fw-bold">
-                                <i class="bi bi-gear-fill me-1"></i>{% trans "Step 3" %}
+                                <i aria-hidden="true" data-lucide="settings" class="vasto-icon vasto-icon--filled me-1"></i>{% trans "Step 3" %}
                             </span>
                             <h3 class="h6 fw-bold mb-0 text-dark-emphasis">
                                 {% trans "Allow 'Install Unknown Apps' Permission" %}
@@ -153,8 +153,8 @@
                         </div>
                         <ol class="small text-secondary ps-3 mb-0" style="line-height: 1.5;">
                             <li>{% trans "Open this site in Safari." %}</li>
-                            <li>{% trans "Tap the " %}<strong>{% trans "Share button" %}</strong> <i class="bi bi-box-arrow-up text-primary"></i>.</li>
-                            <li>{% trans "Scroll down & tap " %}<strong>"{% trans "Add to Home Screen" %}"</strong> <i class="bi bi-plus-square text-primary"></i>.</li>
+                            <li>{% trans "Tap the " %}<strong>{% trans "Share button" %}</strong> <i aria-hidden="true" data-lucide="share" class="vasto-icon text-primary"></i>.</li>
+                            <li>{% trans "Scroll down & tap " %}<strong>"{% trans "Add to Home Screen" %}"</strong> <i aria-hidden="true" data-lucide="square-plus" class="vasto-icon text-primary"></i>.</li>
                             <li>{% trans "Tap " %}<strong>"{% trans "Add" %}"</strong> {% trans "in top-right corner." %}</li>
                         </ol>
                     </div>
@@ -179,7 +179,7 @@
                 <div class="col-12 col-md-4">
                     <div class="instruction-card h-100 p-3 rounded-3 border">
                         <div class="d-flex align-items-center gap-2 mb-2">
-                            <i class="bi bi-display fs-5 text-secondary"></i>
+                            <i aria-hidden="true" data-lucide="monitor" class="vasto-icon fs-5 text-secondary"></i>
                             <h3 class="h6 fw-bold mb-0">{% trans "Desktop (PC & Mac)" %}</h3>
                         </div>
                         <ol class="small text-secondary ps-3 mb-0" style="line-height: 1.5;">
@@ -197,7 +197,7 @@
     <section class="downloads-actions-section mb-5" id="downloads-actions">
         <div class="text-center mb-4">
             <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 mb-2">
-                <i class="bi bi-check2-all me-1"></i>{% trans "Instructions Read" %}
+                <i aria-hidden="true" data-lucide="check-check" class="vasto-icon me-1"></i>{% trans "Instructions Read" %}
             </span>
             <h2 class="h3 fw-bold text-dark-emphasis mb-1">
                 {% trans "Choose Your Download Option" %}
@@ -235,11 +235,11 @@
                                 data-running-label="{% trans 'Native APK Running' %}"
                                 data-update-ready-message="{% trans 'An app update is ready to install.' %}"
                                 data-running-message="{% trans 'The latest native app version is already installed.' %}">
-                            <i class="bi bi-download fs-5"></i>
+                            <i aria-hidden="true" data-lucide="download" class="vasto-icon fs-5"></i>
                             <span id="apk-btn-text">{% trans "Download Mobile APK" %}</span>
                         </button>
                         <div id="apk-status-feedback" class="mt-2 small text-muted">
-                            <i class="bi bi-arrow-down-circle me-1"></i>{% trans "Direct file download • No redirect" %}
+                            <i aria-hidden="true" data-lucide="circle-arrow-down" class="vasto-icon me-1"></i>{% trans "Direct file download • No redirect" %}
                         </div>
                     </div>
                 </div>
@@ -250,7 +250,7 @@
                 <div class="download-action-card p-4 rounded-4 border h-100 d-flex flex-column text-center">
                     <div class="mb-3">
                         <div class="d-inline-flex p-3 rounded-circle bg-primary-subtle text-primary mb-2">
-                            <i class="bi bi-window-fullscreen fs-2"></i>
+                            <i aria-hidden="true" data-lucide="maximize" class="vasto-icon fs-2"></i>
                         </div>
                         <h3 class="h5 fw-bold text-dark-emphasis mb-1">
                             {% trans "Web App (PWA)" %}
@@ -266,11 +266,11 @@
                         <button type="button" 
                                 id="pwa-install-trigger-btn" 
                                 class="btn btn-primary btn-lg w-100 fw-bold py-3 shadow-sm d-flex align-items-center justify-content-center gap-2">
-                            <i class="bi bi-phone-fill fs-5"></i>
+                            <i aria-hidden="true" data-lucide="phone" class="vasto-icon vasto-icon--filled fs-5"></i>
                             <span id="pwa-btn-text">{% trans "Install Web App (PWA)" %}</span>
                         </button>
                         <div id="pwa-status-feedback" class="mt-2 small text-muted">
-                            <i class="bi bi-lightning-charge me-1"></i>{% trans "Triggers browser install prompt" %}
+                            <i aria-hidden="true" data-lucide="zap" class="vasto-icon me-1"></i>{% trans "Triggers browser install prompt" %}
                         </div>
                     </div>
                 </div>
@@ -283,7 +283,7 @@
         <div class="row align-items-center g-3">
             <div class="col-12 col-md-8">
                 <div class="d-flex align-items-center justify-content-center justify-content-md-start gap-2 mb-1">
-                    <i class="bi bi-qr-code-scan text-primary fs-5"></i>
+                    <i aria-hidden="true" data-lucide="scan-qr-code" class="vasto-icon text-primary fs-5"></i>
                     <h3 class="h6 fw-bold mb-0 text-dark-emphasis">
                         {% trans "Viewing on a computer? Scan with your phone" %}
                     </h3>
@@ -294,7 +294,7 @@
                 <div class="input-group input-group-sm max-w-sm mx-auto mx-md-0" style="max-width: 340px;">
                     <input type="text" id="downloads-share-input" class="form-control" value="{{ app_invite_url|default:global_app_invite_url }}" readonly style="font-size: 0.8rem;">
                     <button class="btn btn-outline-primary" type="button" id="downloads-copy-btn">
-                        <i class="bi bi-clipboard me-1"></i>{% trans "Copy" %}
+                        <i aria-hidden="true" data-lucide="clipboard" class="vasto-icon me-1"></i>{% trans "Copy" %}
                     </button>
                 </div>
             </div>
@@ -468,16 +468,16 @@
                     if (alertText) {
                         alertText.textContent = getNativeAppLabel('data-update-ready-message', 'An app update is ready to install.');
                         alertBox.className = 'alert d-flex align-items-center gap-2 rounded-3 shadow-sm mb-4 alert-warning';
-                        alertIcon.className = 'bi bi-arrow-up-circle-fill fs-5';
+                        if (alertIcon && window.VastoIcons) { VastoIcons.setIcon(alertIcon, 'circle-arrow-up'); alertIcon.classList.add('vasto-icon--filled','fs-5'); } else if (alertIcon) { alertIcon.setAttribute('data-lucide','circle-arrow-up'); alertIcon.className='vasto-icon vasto-icon--filled fs-5'; }
                     }
                 } else {
                     apkBtn.classList.add('btn-outline-success');
                     apkBtn.disabled = true;
-                    apkBtnText.innerHTML = '<i class="bi bi-check2-circle fs-5"></i>' + getNativeAppLabel('data-running-label', 'Native APK Running');
+                    apkBtnText.innerHTML = '<i aria-hidden="true" data-lucide="circle-check" class="vasto-icon fs-5"></i>' + getNativeAppLabel('data-running-label', 'Native APK Running');
                     if (alertText) {
                         alertText.textContent = getNativeAppLabel('data-running-message', 'The latest native app version is already installed.');
                         alertBox.className = 'alert d-flex align-items-center gap-2 rounded-3 shadow-sm mb-4 alert-success';
-                        alertIcon.className = 'bi bi-check-circle-fill fs-5';
+                        if (alertIcon && window.VastoIcons) { VastoIcons.setIcon(alertIcon, 'circle-check'); alertIcon.classList.add('vasto-icon--filled','fs-5'); } else if (alertIcon) { alertIcon.setAttribute('data-lucide','circle-check'); alertIcon.className='vasto-icon vasto-icon--filled fs-5'; }
                     }
                 }
                 if (alertBox) alertBox.classList.remove('d-none');
@@ -495,10 +495,25 @@
             }, 120);
         }
 
+        const ALERT_ICONS = {
+            'bi-info-circle-fill': 'info', 'bi-info-circle': 'info',
+            'bi-check2-circle': 'circle-check', 'bi-exclamation-triangle-fill': 'triangle-alert',
+            'bi-apple': 'smartphone'
+        };
         function showAlert(message, type, iconClass) {
             if (!alertBox || !alertText) return;
             alertBox.className = 'alert d-flex align-items-center gap-2 rounded-3 shadow-sm mb-4 alert-' + (type || 'info');
-            alertIcon.className = 'bi ' + (iconClass || 'bi-info-circle-fill') + ' fs-5';
+            const lucideName = ALERT_ICONS[iconClass] || ALERT_ICONS['bi-info-circle-fill'];
+            const filled = String(iconClass || '').endsWith('-fill');
+            const iconEl = document.getElementById('downloads-action-icon');
+            if (iconEl && window.VastoIcons) {
+                const rendered = VastoIcons.setIcon(iconEl, lucideName) || iconEl;
+                rendered.classList.add('vasto-icon', 'fs-5');
+                rendered.classList.toggle('vasto-icon--filled', filled);
+            } else if (iconEl) {
+                iconEl.setAttribute('data-lucide', lucideName);
+                iconEl.className = 'vasto-icon' + (filled ? ' vasto-icon--filled' : '') + ' fs-5';
+            }
             alertText.innerHTML = message;
             alertBox.classList.remove('d-none');
             alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -506,7 +521,7 @@
 
         // Check if already running in standalone PWA or native container
         if (typeof window.isStandalonePWA === 'function' && window.isStandalonePWA()) {
-            if (pwaBtnText) pwaBtnText.innerHTML = '<i class="bi bi-check2-circle me-1"></i>PWA Installed ✓';
+            if (pwaBtnText) pwaBtnText.innerHTML = '<i aria-hidden="true" data-lucide="circle-check" class="vasto-icon me-1"></i>PWA Installed ✓';
             if (pwaBtn) {
                 pwaBtn.classList.remove('btn-primary');
                 pwaBtn.classList.add('btn-success');
@@ -538,7 +553,7 @@
                     window.nativePWAInstallManager.showNativeInstallPrompt()
                         .then(function(choice) {
                             if (choice && choice.outcome === 'accepted') {
-                                if (pwaBtnText) pwaBtnText.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Installed ✓';
+                                if (pwaBtnText) pwaBtnText.innerHTML = '<i aria-hidden="true" data-lucide="circle-check" class="vasto-icon me-1"></i>Installed ✓';
                                 pwaBtn.classList.remove('btn-primary');
                                 pwaBtn.classList.add('btn-success');
                                 showAlert('vasto has been installed successfully to your device!', 'success', 'bi-check2-circle');
@@ -550,7 +565,7 @@
                 // Check iOS Safari
                 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
                 if (isIOS) {
-                    showAlert('On iOS Safari: Tap <strong>Share</strong> <i class="bi bi-box-arrow-up"></i> at the bottom ➔ tap <strong>"Add to Home Screen"</strong> <i class="bi bi-plus-square"></i> ➔ tap <strong>"Add"</strong>.', 'primary', 'bi-apple');
+                    showAlert('On iOS Safari: Tap <strong>Share</strong> <i aria-hidden="true" data-lucide="share" class="vasto-icon"></i> at the bottom ➔ tap <strong>"Add to Home Screen"</strong> <i aria-hidden="true" data-lucide="square-plus" class="vasto-icon"></i> ➔ tap <strong>"Add"</strong>.', 'primary', 'bi-apple');
                     return;
                 }
 
@@ -588,7 +603,7 @@
 
                 setTimeout(function() {
                     if (apkBtnText) {
-                        apkBtnText.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Download Started!';
+                        apkBtnText.innerHTML = '<i aria-hidden="true" data-lucide="circle-check" class="vasto-icon me-1"></i>Download Started!';
                     }
                     apkBtn.disabled = false;
                     setTimeout(function() {
@@ -606,7 +621,7 @@
 
         // Listen for native appinstalled event
         window.addEventListener('appinstalled', function() {
-            if (pwaBtnText) pwaBtnText.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Installed ✓';
+            if (pwaBtnText) pwaBtnText.innerHTML = '<i aria-hidden="true" data-lucide="circle-check" class="vasto-icon me-1"></i>Installed ✓';
             if (pwaBtn) {
                 pwaBtn.classList.remove('btn-primary');
                 pwaBtn.classList.add('btn-success');
@@ -623,7 +638,7 @@
                 shareInput.setSelectionRange(0, 99999);
                 navigator.clipboard.writeText(shareInput.value).then(function() {
                     const orig = copyBtn.innerHTML;
-                    copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Copied!';
+                    copyBtn.innerHTML = '<i aria-hidden="true" data-lucide="check" class="vasto-icon me-1"></i>Copied!';
                     copyBtn.classList.remove('btn-outline-primary');
                     copyBtn.classList.add('btn-success');
                     setTimeout(function() {
