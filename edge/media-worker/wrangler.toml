@@ -1,0 +1,25 @@
+# VMS-04B — authorized edge media delivery worker.
+# Deploy is OWNER-GATED: `wrangler deploy` only after approval.
+name = "vasto-media-edge"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# Private bucket — NO public access, NO r2.dev, NO custom domain.
+# Workers R2 binding only. The bucket must be created without public
+# access (owner-gated provisioning step).
+[[r2_buckets]]
+binding = "PRIVATE_MEDIA"
+bucket_name = "vasto-private-media"
+
+# Non-secret configuration.
+[vars]
+# Comma-separated allowed browser origins for CORS. Empty = no CORS headers.
+ALLOWED_ORIGINS = "https://app-dev.pwaninet.app"
+# Cache TTLs (seconds) applied to edge-cached responses.
+SEGMENT_CACHE_TTL = "7776000"   # 90 days — segments are content-stable per version
+MANIFEST_CACHE_TTL = "300"      # 5 min — manifests revalidate often
+
+# Secrets (set via `wrangler secret put`, NEVER in this file):
+#   GRANT_KEYS — JSON map of key-id -> base64url-encoded 256-bit HMAC key,
+#                e.g. {"k1":"<base64url>"}. Rotation: add k2, switch issuer,
+#                retire k1 after max grant TTL.
