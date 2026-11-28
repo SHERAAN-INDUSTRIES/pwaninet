@@ -246,7 +246,7 @@ class UnifiedSearchService:
             qs = qs.select_related('course', 'year').order_by('?')[:20]
             list_type = 'suggested'
             empty_message = 'No users available'
-            empty_icon = 'people'
+            empty_icon = 'users'
 
             paginator = Paginator(qs, page_size)
             users_page = paginator.get_page(page)
@@ -367,9 +367,9 @@ class UnifiedSearchService:
                 year_lvl = f" · Year {u.year.level}" if getattr(u, 'year', None) else ""
                 headline = f"{course_name}{year_lvl}"
 
-            avatar_url = '/static/images/default-avatar.png'
-            if getattr(u, 'profile_pic', None) and hasattr(u.profile_pic, 'url') and u.profile_pic.name:
-                avatar_url = u.profile_pic.url
+            # VPERF-01: shared with legacy surfaces — static default, not /assets.
+            from pwaninet.default_assets import resolve_avatar
+            avatar_url = resolve_avatar(u, bundled_default=False)['url']
 
             items.append({
                 "id": u.id,
@@ -798,28 +798,34 @@ class UnifiedSearchService:
             ext = idx.file_types[0].upper() if idx.file_types else 'PDF'
 
             thumb_url = None
+            page_count = None
             latest = doc.latest_version
             if latest:
                 first_f = latest.files.first()
-                if first_f and first_f.preview_path:
-                    thumb_url = f"/media/{first_f.preview_path}"
+                if first_f:
+                    if first_f.preview_path:
+                        thumb_url = f"/media/{first_f.preview_path}"
+                    page_count = getattr(first_f, 'page_count', None)
 
             effective_rank = getattr(idx, 'boosted_rank', None)
             if effective_rank is None:
                 effective_rank = getattr(idx, 'relevance_rank', 0.0)
             items.append({
                 "id": doc.id,
+                "share_id": str(doc.share_id),
                 "type": "document",
                 "title": doc.title,
                 "subtitle": unit_sub,
                 "category_display": idx.category_name or (doc.category.name if getattr(doc, 'category', None) else "Document"),
                 "file_type": ext,
                 "thumbnail_url": thumb_url,
-                "detail_url": f"/documents/document/{doc.id}/",
-                "download_url": f"/documents/document/{doc.id}/download/",
+                "detail_url": f"/documents/document/{doc.share_id}/",
+                "download_url": f"/documents/document/{doc.share_id}/download/",
                 "download_count": idx.download_count,
                 "rating_average": float(idx.rating_average or 0.0),
                 "snippet": doc.description[:140] if doc.description else "",
+                "created_at": doc.created_at.isoformat() if doc.created_at else "",
+                "page_count": page_count,
                 "relevance_rank": float(effective_rank or 0.0),
                 "academic_relevance": float(getattr(idx, 'academic_relevance', 0.0) or 0.0),
                 "obj": doc,
@@ -929,9 +935,8 @@ class UnifiedSearchService:
             # Engagement rank damping formula
             score = float(getattr(cand, 'relevance_rank', 0.0) or 0.0) * (1.0 + math.log(l_cnt + c_cnt + 1) * 0.15)
 
-            avatar_url = '/static/images/default-avatar.png'
-            if getattr(p.author, 'profile_pic', None) and hasattr(p.author.profile_pic, 'url') and p.author.profile_pic.name:
-                avatar_url = p.author.profile_pic.url
+            from pwaninet.default_assets import resolve_avatar
+            avatar_url = resolve_avatar(p.author, bundled_default=False)['url']
 
             content_text = p.content or ""
             title = content_text[:80] + ("..." if len(content_text) > 80 else "")
@@ -1036,6 +1041,8 @@ class UnifiedSearchService:
                 "type": "group",
                 "title": g.name,
                 "subtitle": f"{getattr(g, 'member_count', 0)} members",
+                # VPERF-01: bundled group avatar asset (shared surfaces get
+                # the Django static default via get_photo_url fallback).
                 "avatar_url": photo or '/static/images/default_group.jpg',
                 "detail_url": f"/groups/{g.id}/",
                 "is_official": getattr(g, 'is_official', False),

@@ -8,6 +8,48 @@ from oauth2_provider.models import AccessToken, RefreshToken, Application
 
 from .models import WorkspaceSyncState
 
+# OAuth2 application client_id registered for Vasto Workspaces.
+WORKSPACES_CLIENT_ID = 'ltC7TdAlzIzQAPw0Xcz9nPe0tMkm5EVjY25WVRuY'
+
+
+def workspaces_application():
+    """Return the registered Workspaces OAuth application, or None."""
+    try:
+        return Application.objects.get(client_id=WORKSPACES_CLIENT_ID)
+    except Application.DoesNotExist:
+        return None
+
+
+def user_has_workspace_authorization(user, application):
+    """True when the user holds an unexpired access token or live refresh
+    token for the Workspaces application — the same predicate the sync page
+    and the consent context use."""
+    if application is None:
+        return False
+    now = timezone.now()
+    return (
+        AccessToken.objects.filter(
+            user=user, application=application, expires__gt=now
+        ).exists()
+        or RefreshToken.objects.filter(
+            user=user, application=application, revoked__isnull=True
+        ).exists()
+    )
+
+
+def token_state_for(user, application):
+    """Granular token presence used by the consent page context."""
+    if application is None:
+        return False, False
+    now = timezone.now()
+    has_active = AccessToken.objects.filter(
+        user=user, application=application, expires__gt=now
+    ).exists()
+    has_refresh = RefreshToken.objects.filter(
+        user=user, application=application, revoked__isnull=True
+    ).exists()
+    return has_active, has_refresh
+
 
 class VastoWorkspaceAuthorizationView(AuthorizationView):
     """Use Vasto's Workspace connection page for the OAuth consent step."""
@@ -16,61 +58,62 @@ class VastoWorkspaceAuthorizationView(AuthorizationView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        
+
         # Check if user has already authorized this application
         application = getattr(self, 'oauth2_request', {}).get('application')
         if application and self.request.user.is_authenticated:
-            # Check for active access tokens
-            now = timezone.now()
-            active_tokens = AccessToken.objects.filter(
-                user=self.request.user,
-                application=application,
-                expires__gt=now
-            ).exists()
-            
-            # Check for refresh tokens (longer-lived)
-            active_refresh_tokens = RefreshToken.objects.filter(
-                user=self.request.user,
-                application=application,
-                revoked__isnull=True
-            ).exists()
-            
-            context['is_already_authorized'] = active_tokens or active_refresh_tokens
-            context['has_active_tokens'] = active_tokens
-            context['has_refresh_tokens'] = active_refresh_tokens
+            has_active, has_refresh = token_state_for(
+                self.request.user, application
+            )
+            context['is_already_authorized'] = has_active or has_refresh
+            context['has_active_tokens'] = has_active
+            context['has_refresh_tokens'] = has_refresh
         else:
             context['is_already_authorized'] = False
             context['has_active_tokens'] = False
             context['has_refresh_tokens'] = False
-        
+
         context['workspace_app_url'] = getattr(
             settings, "VASTO_WORKSPACE_APP_URL", "http://127.0.0.1:3000"
         )
-        
+
         return context
+
+    def get(self, request, *args, **kwargs):
+        response = super().get(request, *args, **kwargs)
+        # When a React app origin is configured, hand the already-validated
+        # consent request to the React consent page. Only the rendered
+        # consent form is redirected; protocol responses (login redirects,
+        # auto-approval redirects, error responses) pass through untouched.
+        react_app_url = getattr(settings, 'VASTO_REACT_APP_URL', '') or ''
+        if not react_app_url:
+            return response
+        template_name = getattr(response, 'template_name', None)
+        rendered_consent = (
+            getattr(response, 'status_code', None) == 200
+            and isinstance(template_name, (str, list, tuple))
+            and self.template_name in (
+                [template_name] if isinstance(template_name, str)
+                else list(template_name)
+            )
+        )
+        if not rendered_consent:
+            return response
+        from django.http import HttpResponseRedirect
+        query = request.GET.urlencode()
+        target = f"{react_app_url.rstrip('/')}/workspace/authorize"
+        if query:
+            target = f"{target}?{query}"
+        return HttpResponseRedirect(target)
 
 
 @login_required
 @require_GET
 def workspace_sync(request):
     workspace_base_url = getattr(settings, "VASTO_WORKSPACE_BASE_URL", "").rstrip("/")
-    
-    # Check if user has already authorized Workspaces
-    try:
-        app = Application.objects.get(client_id='ltC7TdAlzIzQAPw0Xcz9nPe0tMkm5EVjY25WVRuY')
-        now = timezone.now()
-        is_authorized = AccessToken.objects.filter(
-            user=request.user,
-            application=app,
-            expires__gt=now
-        ).exists() or RefreshToken.objects.filter(
-            user=request.user,
-            application=app,
-            revoked__isnull=True
-        ).exists()
-    except Application.DoesNotExist:
-        is_authorized = False
-    
+    app = workspaces_application()
+    is_authorized = user_has_workspace_authorization(request.user, app)
+
     context = {
         "workspace_authorization_url": (
             f"{workspace_base_url}/api/auth/vasto/start/" if workspace_base_url else ""
@@ -87,31 +130,27 @@ def workspace_sync(request):
 @require_POST
 def workspace_revoke(request):
     """Revoke user's authorization for Workspaces."""
-    try:
-        app = Application.objects.get(client_id='ltC7TdAlzIzQAPw0Xcz9nPe0tMkm5EVjY25WVRuY')
-        
+    app = workspaces_application()
+    if app is not None:
         # Delete all access tokens for this user and application
         AccessToken.objects.filter(
             user=request.user,
             application=app
         ).delete()
-        
+
         # Revoke all refresh tokens for this user and application
         RefreshToken.objects.filter(
             user=request.user,
             application=app
         ).update(revoked=timezone.now())
-        
+
         # Also revoke any grants
         from oauth2_provider.models import Grant
         Grant.objects.filter(
             user=request.user,
             application=app
         ).delete()
-        
-    except Application.DoesNotExist:
-        pass
-    
+
     return redirect("workspace:sync")
 
 

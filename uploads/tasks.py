@@ -76,9 +76,11 @@ def finalize_upload_media(self, record_id):
     except r2.R2Unavailable as exc:
         raise self.retry(exc=exc, countdown=300)
     try:
+        # VPS-02/B7: staging and final objects both live in the private
+        # bucket; public delivery happens only via Django storage saves.
         client.copy_object(
-            CopySource={"Bucket": r2.get_bucket(), "Key": record.session.r2_key},
-            Bucket=r2.get_bucket(),
+            CopySource={"Bucket": r2.get_staging_bucket(), "Key": record.session.r2_key},
+            Bucket=r2.get_final_bucket(),
             Key=final_key_for(record),
         )
     except Exception as exc:
@@ -114,6 +116,14 @@ def finalize_upload_media(self, record_id):
     return "completed"
 
 
+def _dispatch_audio(post_id):
+    try:
+        from posts.tasks import process_audio
+        process_audio.delay(post_id)
+    except Exception:
+        logger.warning("audio dispatch failed for post %s", post_id, exc_info=True)
+
+
 def attach_media_to_post(record):
     """Verify file signature and materialize staged bytes into post media.
 
@@ -125,7 +135,8 @@ def attach_media_to_post(record):
     from django.core.files import File as DjangoFile
 
     client = r2.get_r2_client()
-    bucket = r2.get_bucket()
+    # VPS-02/B7: verified bytes live in the private staging bucket.
+    bucket = r2.get_staging_bucket()
     key = record.session.r2_key
     try:
         head = client.get_object(Bucket=bucket, Key=key, Range="bytes=0-15")["Body"].read()
@@ -138,11 +149,33 @@ def attach_media_to_post(record):
         return "No post linked to this upload."
     mime = (record.mime_type or "").lower()
     safe_name = (record.filename or "upload").replace("/", "_")[-180:]
+    # VMS-04E-FINAL — restricted posts keep every attached medium inside
+    # the private bucket for its whole lifecycle; no public copy is
+    # written. Public posts keep the legacy default_storage path during
+    # the migration window.
+    from posts.services.media_storage import (
+        post_is_private, private_field_storage, private_write_storage,
+        save_post_file,
+    )
+    restricted = post_is_private(post)
+    private_storage = private_write_storage(post) if restricted else None
     try:
         if mime.startswith("image/"):
             from posts.models import PostImage
             body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
-            PostImage.objects.create(post=post, image=ContentFile(body, name=safe_name))
+            # VPS-02: preserve the composer attachment order — the client
+            # finalizes files sequentially, so creation order is authoritative.
+            # The post row lock keeps concurrent finalize workers honest.
+            with transaction.atomic():
+                from posts.models import Post as _Post
+                _Post.objects.select_for_update().get(id=post.id)
+                order = PostImage.objects.filter(post=post).count()
+                with private_field_storage(
+                    PostImage, ("image", "thumbnail_400", "thumbnail_800"),
+                    enabled=private_storage is not None,
+                ):
+                    PostImage.objects.create(
+                        post=post, image=ContentFile(body, name=safe_name), order=order)
         elif mime.startswith("video/"):
             import tempfile, os
             from posts.tasks import generate_video_poster, process_large_video
@@ -166,10 +199,22 @@ def attach_media_to_post(record):
             transaction.on_commit(lambda: generate_video_poster.delay(post.id))
         elif mime == "application/pdf":
             body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
-            post.docs.save(safe_name, ContentFile(body), save=True)
+            # VPS-02/B2: parity with PostCreateSerializer — post.docs keeps
+            # the file reference AND the document repo gets the same
+            # Document/processing pipeline via the shared integrator.
+            from posts.services.post_documents import integrate_post_document
+            save_post_file(post, "docs", safe_name, ContentFile(body, name=safe_name),
+                           storage=private_storage)
+            pdf_file = ContentFile(body, name=safe_name)
+            pdf_file.content_type = record.mime_type or "application/pdf"
+            integrate_post_document(post, record.user, pdf_file, private=restricted)
         elif mime.startswith("audio/"):
             body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
-            post.audio.save(safe_name, ContentFile(body), save=True)
+            save_post_file(post, "audio", safe_name, ContentFile(body),
+                           storage=private_storage)
+            # VPS-02/B4: trim selected segment server-side when requested.
+            if post.audio_start is not None or post.audio_end is not None:
+                transaction.on_commit(lambda pid=post.id: _dispatch_audio(pid))
     except Exception as exc:
         logger.warning("attach failed for %s", record.id, exc_info=True)
         return f"Media processing failed: {exc}"
@@ -238,7 +283,8 @@ def reconcile_stale_uploads():
 def sweep_r2_debris():
     """Abort stale staging multiparts and delete staging copies of finished work."""
     client = r2.get_r2_client()
-    bucket = r2.get_bucket()
+    # VPS-02/B7: staging debris lives in the private bucket.
+    bucket = r2.get_staging_bucket()
     cutoff = timezone.now() - R2_DEBRIS_AFTER
     staging_prefix = r2.STAGING_PREFIX  # This already includes dev prefix from r2.py
     paginator = client.get_paginator("list_multipart_uploads")

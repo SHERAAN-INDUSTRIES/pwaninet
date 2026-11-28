@@ -1,6 +1,9 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from .views import ReleaseViewSet, UserReleaseViewViewSet, VersionAPIView, CreateReleaseView
+from .views import (
+    ReleaseViewSet, UserReleaseViewViewSet, VersionAPIView, CreateReleaseView,
+    ReleaseCenterDashboardView, ReleaseCenterListView, ReleaseCenterDetailView,
+)
 from .webhook import github_release_webhook
 from .web_views import (
     release_list,
@@ -20,6 +23,12 @@ router.register(r'releases', ReleaseViewSet, basename='release')
 router.register(r'user-release-views', UserReleaseViewViewSet, basename='user-release-view')
 
 urlpatterns = [
+    # React Release Center JSON API (read-only; management stays on web_views).
+    # Must precede the router include: releases/{id}/ would otherwise match
+    # the literal "center" segment.
+    path('api/releases/center/', ReleaseCenterDashboardView.as_view(), name='release_center_dashboard'),
+    path('api/releases/center/releases/', ReleaseCenterListView.as_view(), name='release_center_list'),
+    path('api/releases/center/<int:release_id>/', ReleaseCenterDetailView.as_view(), name='release_center_detail'),
     # API routes
     path('api/', include(router.urls)),
     path('api/version/', VersionAPIView.as_view(), name='version'),

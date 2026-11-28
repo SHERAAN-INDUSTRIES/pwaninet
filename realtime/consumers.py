@@ -23,11 +23,11 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
     async def connect(self):
         """Handle WebSocket connection."""
-        print(f'[NOTIFICATIONS] WebSocket connection attempt from user: {self.scope["user"]}')
-        print(f'[NOTIFICATIONS] User is_anonymous: {self.scope["user"].is_anonymous}')
+        logger.debug('[NOTIFICATIONS] WebSocket connection attempt (anonymous=%s)',
+                     getattr(self.scope["user"], 'is_anonymous', True))
 
         if self.scope["user"].is_anonymous:
-            print('[NOTIFICATIONS] Closing connection - user is anonymous')
+            logger.debug('[NOTIFICATIONS] Closing connection - user is anonymous')
             await self.close()
             return
 
@@ -35,14 +35,14 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         self.user_group_name = f"notifications_{self.user.id}"
         self.connection_id = self.channel_name
 
-        print(f'[NOTIFICATIONS] User {self.user.id} connecting to group {self.user_group_name}')
+        logger.debug('[NOTIFICATIONS] User %s connecting to group %s', self.user.id, self.user_group_name)
 
         # Accept connection first before joining groups
         try:
             await self.accept()
-            print(f'[NOTIFICATIONS] User {self.user.id} accepted connection')
+            logger.debug('[NOTIFICATIONS] User %s accepted connection', self.user.id)
         except Exception as e:
-            print(f'[NOTIFICATIONS] Error accepting connection: {e}')
+            logger.warning('[NOTIFICATIONS] Error accepting connection: %s', e)
             await self.close()
             return
 
@@ -60,7 +60,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             'count': unread_count,
             'unread_messages_count': unread_messages_count,
         }))
-        print(f'[NOTIFICATIONS] Sent initial unread count: {unread_count} (messages: {unread_messages_count})')
+        logger.debug('[NOTIFICATIONS] Sent initial unread count: %s (messages: %s)', unread_count, unread_messages_count)
 
         # Register connection - FROZEN FOR MVP
         # from messaging.ws_middleware import WebSocketConnectionTracker
@@ -105,7 +105,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
         user = getattr(self, 'user', None)
         if user and hasattr(user, 'id'):
-            print(f'[NOTIFICATIONS] User {user.id} disconnect')
+            logger.debug('[NOTIFICATIONS] User %s disconnect', user.id)
 
         # If user is truly offline (no heartbeat, no connections), persist to DB - FROZEN FOR MVP
         # if not is_online and connection_count == 0:
@@ -194,7 +194,8 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
     async def user_status(self, event):
         """Send user online status to client for real-time online indicators."""
-        print(f'[NOTIFICATIONS] Sending user status to user {self.user.id}: {event}')
+        logger.debug('[NOTIFICATIONS] Sending user status to user %s (user_id=%s)',
+                     getattr(self, 'user', None) and self.user.id, event.get('user_id'))
         await self.send(text_data=json.dumps({
             'type': 'user_status',
             'user_id': event['user_id'],
@@ -205,7 +206,8 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
     async def unread_count_update(self, event):
         """Send unread notification count update to client."""
-        print(f'[NOTIFICATIONS] Sending unread count update to user {self.user.id}: {event}')
+        logger.debug('[NOTIFICATIONS] Sending unread count update to user %s',
+                     getattr(self, 'user', None) and self.user.id)
         await self.send(text_data=json.dumps({
             'type': 'unread_count',
             'count': event['count']
@@ -217,7 +219,9 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         tab which session keys are dead so session_guard.js can drop the
         matching device straight to the login screen.
         """
-        print(f'[NOTIFICATIONS] Sending force_logout to user {self.user.id}: {event}')
+        logger.info('[NOTIFICATIONS] Sending force_logout to user %s (%d session keys)',
+                    getattr(self, 'user', None) and self.user.id,
+                    len(event.get('session_keys') or []))
         await self.send(text_data=json.dumps({
             'type': 'force_logout',
             'session_keys': event.get('session_keys') or [],
@@ -372,30 +376,27 @@ class CommentConsumer(AsyncWebsocketConsumer):
         self.user = self.scope.get("user")
         # Get post_id from URL
         self.post_id = self.scope['url_route']['kwargs'].get('post_id')
-        
+
         if not self.post_id:
             await self.close()
             return
 
         raw_post_id = str(self.post_id)
-        numeric_post_id = raw_post_id
-        if not raw_post_id.isdigit():
-            from posts.models import Post
-            try:
-                post = await database_sync_to_async(
-                    lambda: Post.objects.filter(share_id=raw_post_id).only('id').first()
-                )()
-                if post:
-                    numeric_post_id = str(post.id)
-            except Exception as e:
-                logger.warning(f"[COMMENTS] Error resolving post share_id {raw_post_id}: {e}")
+        numeric_post_id, post_pk = await self._resolve_post(raw_post_id)
+
+        # Authorization parity with post_detail_view: comment events may only
+        # reach viewers who can see the post itself (public posts stay visible
+        # to anonymous guests; private/followers/group posts are gated).
+        if post_pk is None or not await self._viewer_can_see_post(post_pk):
+            await self.close(code=4003)
+            return
 
         self.post_groups = [f"post_comments_{numeric_post_id}"]
         if raw_post_id != numeric_post_id:
             self.post_groups.append(f"post_comments_{raw_post_id}")
 
         user_info = getattr(self.user, 'id', 'anonymous')
-        print(f'[COMMENTS] User {user_info} connecting to post {self.post_id} groups {self.post_groups}')
+        logger.info('[COMMENTS] User %s connecting to post %s groups %s', user_info, self.post_id, self.post_groups)
 
         # Join post's comment groups
         for grp in self.post_groups:
@@ -405,6 +406,29 @@ class CommentConsumer(AsyncWebsocketConsumer):
             )
 
         await self.accept()
+
+    @database_sync_to_async
+    def _resolve_post(self, raw_post_id):
+        """Return (numeric_id, pk) for a post referenced by id or share_id."""
+        from posts.models import Post
+        if raw_post_id.isdigit():
+            post = Post.objects.filter(pk=raw_post_id).only('id').first()
+            if post:
+                return raw_post_id, post.pk
+            return raw_post_id, None
+        try:
+            post = Post.objects.filter(share_id=raw_post_id).only('id').first()
+        except Exception as e:
+            logger.warning("[COMMENTS] Error resolving post share_id %s: %s", raw_post_id, e)
+            post = None
+        return (str(post.id), post.pk) if post else (raw_post_id, None)
+
+    @database_sync_to_async
+    def _viewer_can_see_post(self, post_pk):
+        from posts.models import Post
+        from users.services.privacy import visible_posts_for
+        user = self.scope.get('user')
+        return visible_posts_for(user).filter(pk=post_pk).exists()
 
     async def disconnect(self, close_code):
         """Handle WebSocket disconnection."""
@@ -423,7 +447,7 @@ class CommentConsumer(AsyncWebsocketConsumer):
         user = getattr(self, 'user', None)
         post_id = getattr(self, 'post_id', None)
         if user and hasattr(user, 'id') and post_id:
-            print(f'[COMMENTS] User {user.id} disconnected from post {post_id}')
+            logger.debug('[COMMENTS] User %s disconnected from post %s', user.id, post_id)
 
     async def receive(self, text_data):
         """Handle incoming WebSocket messages."""
@@ -443,7 +467,7 @@ class CommentConsumer(AsyncWebsocketConsumer):
 
     async def new_comment(self, event):
         """Send new comment to all users viewing the post."""
-        print(f'[COMMENTS] Sending new comment to user {self.user.id} for post {self.post_id}')
+        logger.debug('[COMMENTS] Sending new comment for post %s', self.post_id)
         await self.send(text_data=json.dumps({
             'type': 'new_comment',
             'comment': event['comment']

@@ -292,6 +292,36 @@ def model_catalog() -> List[Dict[str, Any]]:
     return catalog
 
 
+def fallback_chain_rows(setting_name):
+    """Normalise a configured fallback chain into display rows."""
+    rows = []
+    for item in getattr(settings, setting_name, []) or []:
+        if isinstance(item, dict):
+            provider = (item.get("provider") or "").strip()
+            model = (item.get("model") or "").strip()
+        else:
+            text = str(item)
+            provider, model = (text.split(":", 1) if ":" in text else (text, ""))
+            provider, model = provider.strip(), model.strip()
+        if not provider:
+            continue
+        rows.append({
+            "provider": provider,
+            "provider_label": provider_label(provider.lower()),
+            "model_id": model,
+            "configured": provider_key_state(provider.lower())["configured"],
+        })
+    return rows
+
+
+def quota_status():
+    try:
+        from pwanimate.ai.gateway.quota_tracker import get_quota_tracker
+        return get_quota_tracker().get_status()
+    except Exception:  # pragma: no cover - quota tracking must never break the page
+        return {}
+
+
 def set_model_active(provider: str, model_id: str, is_active: bool):
     """
     Switch a registered model on or off.
@@ -664,7 +694,8 @@ def admin_roster() -> List[Dict[str, Any]]:
         current = next((s for s in sessions if s.is_current), None)
         pic = ''
         try:
-            pic = (u.profile_pic.url if u.profile_pic else '')
+            from pwaninet.default_assets import resolve_avatar
+            pic = resolve_avatar(u, bundled_default=False)['url']
         except Exception:
             pic = ''
         sessions_sorted = sorted(sessions, key=lambda s: s.last_activity or timezone.now(), reverse=True)

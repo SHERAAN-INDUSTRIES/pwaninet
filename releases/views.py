@@ -472,3 +472,126 @@ class CreateReleaseView(APIView):
     def update_version_file(self, new_version, new_build_number):
         """Deprecated: version.py is now dynamically resolved from Git tags."""
         pass
+
+
+class ReleaseCenterDashboardView(APIView):
+    """
+    JSON payload for the React Release Center dashboard.
+    Mirrors web_views.dashboard: statistics, current release, draft /
+    published / archived lists (drafts & archived only for managers) and the
+    environment card data. Endpoint: GET /api/releases/center/
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from django.conf import settings
+        from .selectors import ReleaseSelector
+        from .serializers import ReleaseCenterSerializer
+
+        can_manage = request.user.has_perm('releases.manage_release')
+
+        draft_releases = (
+            list(ReleaseSelector.drafts().order_by('-created_at'))
+            if can_manage else []
+        )
+        published_releases = list(
+            ReleaseSelector.published().order_by('-published_at')
+        )
+        archived_releases = (
+            list(ReleaseSelector.archived().order_by('-updated_at'))
+            if can_manage else []
+        )
+
+        serializer = ReleaseCenterSerializer(
+            [
+                *draft_releases,
+                *published_releases,
+                *archived_releases,
+            ],
+            many=True,
+        )
+        # Keep the three groups distinct for the client.
+        draft_ids = {r.id for r in draft_releases}
+        published_ids = {r.id for r in published_releases}
+        releases = []
+        for row in serializer.data:
+            row['group'] = (
+                'draft' if row['id'] in draft_ids
+                else 'published' if row['id'] in published_ids
+                else 'archived'
+            )
+            releases.append(row)
+
+        from .services import ReleaseService
+        current_release = ReleaseService.get_current_release()
+
+        return Response({
+            'statistics': ReleaseService.get_release_statistics(),
+            'current_release': (
+                ReleaseCenterSerializer(current_release).data
+                if current_release else None
+            ),
+            'releases': releases,
+            'can_manage': can_manage,
+            'can_publish': request.user.has_perm('releases.publish_release'),
+            'can_archive': request.user.has_perm('releases.archive_release'),
+            'environment': getattr(settings, 'APP_ENVIRONMENT', 'unknown'),
+            'debug': settings.DEBUG,
+            'database_engine': settings.DATABASES['default']['ENGINE'],
+        })
+
+
+class ReleaseCenterListView(APIView):
+    """
+    All releases for the React "All Releases" page.
+    Mirrors web_views.release_list: every release, newest build first.
+    Endpoint: GET /api/releases/center/releases/
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from .serializers import ReleaseCenterSerializer
+        releases = Release.objects.all().order_by('-build_number')
+        return Response({
+            'releases': ReleaseCenterSerializer(releases, many=True).data,
+            'can_manage': request.user.has_perm('releases.manage_release'),
+        })
+
+
+class ReleaseCenterDetailView(APIView):
+    """
+    Release detail for the React Release Center.
+    Mirrors web_views.detail_release permission rules: published releases are
+    visible to any authenticated user; drafts/testing/archived only to users
+    with releases.manage_release. Published views are tracked via
+    UserReleaseView. Endpoint: GET /api/releases/center/<int:release_id>/
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, release_id):
+        from .serializers import ReleaseCenterDetailSerializer
+
+        release = get_object_or_404(
+            Release.objects.prefetch_related('items__images'), id=release_id
+        )
+
+        if release.status == 'ARCHIVED' and not request.user.has_perm(
+            'releases.manage_release'
+        ):
+            return Response({'detail': 'Release not found.'}, status=404)
+        if not release.published and not request.user.has_perm(
+            'releases.manage_release'
+        ):
+            return Response({'detail': 'Release not found.'}, status=404)
+
+        if release.published:
+            UserReleaseView.objects.get_or_create(
+                user=request.user, release=release
+            )
+
+        data = ReleaseCenterDetailSerializer(release).data
+        can_manage = request.user.has_perm('releases.manage_release')
+        if not can_manage:
+            data.pop('environment_snapshot', None)
+        data['can_manage'] = can_manage
+        return Response(data)

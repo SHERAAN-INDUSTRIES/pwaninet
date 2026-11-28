@@ -11,6 +11,108 @@ from .services.unified_search_service import UnifiedSearchService
 
 logger = logging.getLogger(__name__)
 
+SEARCH_TABS = ('all', 'people', 'documents', 'posts', 'groups')
+
+
+def _search_user(request):
+    user = getattr(request, 'user', None)
+    return user if user is not None and user.is_authenticated else None
+
+
+def _search_tab(request):
+    tab = request.GET.get('tab', 'all').strip().lower()
+    return tab if tab in SEARCH_TABS else 'all'
+
+
+def _search_page(request):
+    try:
+        return max(1, int(request.GET.get('page', 1)))
+    except (ValueError, TypeError):
+        return 1
+
+
+def _viewer_engagement(user, data):
+    """Following/liked id sets shared by the HTML and JSON search surfaces."""
+    following_ids = set()
+    liked_post_ids = set()
+    if not user:
+        return following_ids, liked_post_ids
+    from users.models import Follow
+    from posts.models import Like
+    following_ids = set(Follow.objects.filter(follower=user).values_list('followed_id', flat=True))
+    post_ids = [
+        item['obj'].id if isinstance(item, dict) and 'obj' in item and item['obj'] else item.get('id')
+        for item in data['results']['posts']
+    ]
+    post_ids = [pid for pid in post_ids if pid]
+    if post_ids:
+        for pid, sid in Like.objects.filter(user=user, post_id__in=post_ids).values_list('post_id', 'post__share_id'):
+            liked_post_ids.add(pid)
+            liked_post_ids.add(sid)
+            liked_post_ids.add(str(sid))
+    return following_ids, liked_post_ids
+
+
+def _save_recent_search(request, query):
+    if query and hasattr(request, 'session'):
+        recent = request.session.get('global_recent_searches', [])
+        if query in recent:
+            recent.remove(query)
+        recent.insert(0, query)
+        request.session['global_recent_searches'] = recent[:8]
+
+
+def _json_results(results, user, following_ids):
+    """JSON-safe result payload: ORM objects are dropped, posts reuse the
+    React feed serializer so cards receive the same contract as /api/v1/social/feed/."""
+    from django.contrib.auth.models import AnonymousUser
+    from posts import api_home
+    viewer = user if user is not None else AnonymousUser()
+    clean = {'people': [], 'documents': [], 'posts': [], 'groups': []}
+    for person in results.get('people', []):
+        item = {k: v for k, v in person.items() if k != 'obj'}
+        item['is_following'] = person.get('id') in following_ids
+        clean['people'].append(item)
+    for document in results.get('documents', []):
+        clean['documents'].append({k: v for k, v in document.items() if k != 'obj'})
+    for post_item in results.get('posts', []):
+        post = post_item.get('obj') if isinstance(post_item, dict) else None
+        if post is None:
+            continue
+        try:
+            clean['posts'].append(api_home.serialize_post(viewer, post))
+        except Exception:
+            logger.exception('search json: post serialization failed for %s', getattr(post, 'share_id', post_item.get('id')))
+    for group in results.get('groups', []):
+        clean['groups'].append({k: v for k, v in group.items() if k != 'obj'})
+    return clean
+
+
+def _search_json_payload(request, page_size):
+    """Structured search contract consumed by the React search surfaces."""
+    query = request.GET.get('q', '').strip()
+    tab = _search_tab(request)
+    page = _search_page(request)
+    user = _search_user(request)
+    service = UnifiedSearchService()
+    data = service.search(query=query, active_tab=tab, user=user, page=page, page_size=page_size)
+    following_ids, liked_post_ids = _viewer_engagement(user, data)
+    _save_recent_search(request, query)
+    recent_searches = request.session.get('global_recent_searches', []) if hasattr(request, 'session') else []
+    did_you_mean = service.get_document_did_you_mean(query) if (query and tab == 'documents') else None
+    return {
+        'version': 1,
+        'query': data['query'],
+        'active_tab': data['active_tab'],
+        'counts': data['counts'],
+        'results': _json_results(data['results'], user, following_ids),
+        'pagination': data['pagination'],
+        'did_you_mean': did_you_mean,
+        'recent_searches': list(recent_searches),
+        'following_ids': sorted(following_ids),
+        'liked_post_ids': sorted(str(pid) for pid in liked_post_ids),
+    }
+
 
 def search_suggest_view(request):
     """
@@ -77,17 +179,15 @@ def unified_search_view(request):
     if request.headers.get('HX-Target') == 'search-dropdown-results':
         return search_suggest_view(request)
 
+    # Return JSON if requested
+    if 'application/json' in request.headers.get('Accept', ''):
+        return JsonResponse(_search_json_payload(request, page_size=15))
+
     query = request.GET.get('q', '').strip()
-    tab = request.GET.get('tab', 'all').strip().lower()
-    if tab not in ('all', 'people', 'documents', 'posts', 'groups'):
-        tab = 'all'
+    tab = _search_tab(request)
+    page = _search_page(request)
 
-    try:
-        page = int(request.GET.get('page', 1))
-    except (ValueError, TypeError):
-        page = 1
-
-    user = request.user if hasattr(request, 'user') and request.user.is_authenticated else None
+    user = _search_user(request)
     service = UnifiedSearchService()
     data = service.search(
         query=query,
@@ -97,28 +197,9 @@ def unified_search_view(request):
         page_size=15
     )
 
-    # Return JSON if requested
-    if 'application/json' in request.headers.get('Accept', ''):
-        return JsonResponse(data)
-
-    following_ids = set()
-    liked_post_ids = set()
+    following_ids, liked_post_ids = _viewer_engagement(user, data)
     unread_count = 0
     if user:
-        from users.models import Follow
-        from posts.models import Like
-        following_ids = set(Follow.objects.filter(follower=user).values_list('followed_id', flat=True))
-        post_ids = [
-            item['obj'].id if isinstance(item, dict) and 'obj' in item and item['obj'] else item.get('id')
-            for item in data['results']['posts']
-        ]
-        post_ids = [pid for pid in post_ids if pid]
-        if post_ids:
-            for pid, sid in Like.objects.filter(user=user, post_id__in=post_ids).values_list('post_id', 'post__share_id'):
-                liked_post_ids.add(pid)
-                liked_post_ids.add(sid)
-                liked_post_ids.add(str(sid))
-
         try:
             from notifications.services.notification_service import get_cached_unread_count
             unread_count = get_cached_unread_count(user)
@@ -126,12 +207,7 @@ def unified_search_view(request):
             pass
 
     # Save search to session if query exists
-    if query and hasattr(request, 'session'):
-        recent = request.session.get('global_recent_searches', [])
-        if query in recent:
-            recent.remove(query)
-        recent.insert(0, query)
-        request.session['global_recent_searches'] = recent[:8]
+    _save_recent_search(request, query)
 
     recent_searches = request.session.get('global_recent_searches', []) if hasattr(request, 'session') else []
 

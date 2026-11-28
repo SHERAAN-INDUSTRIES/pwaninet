@@ -146,6 +146,9 @@ class CompletePartSerializer(serializers.Serializer):
 
 class CompletePostSerializer(serializers.Serializer):
     content = serializers.CharField(required=False, allow_blank=True, default="")
+    # VPS-02/B1: visibility is accepted for wire compatibility but is NOT
+    # authoritative — _build_post forces record.user.post_privacy, the same
+    # policy PostCreateSerializer applies on /api/posts/.
     visibility = serializers.ChoiceField(
         choices=["PUBLIC", "AUTHENTICATED", "FOLLOWERS", "PRIVATE"],
         default="AUTHENTICATED",
@@ -154,6 +157,16 @@ class CompletePostSerializer(serializers.Serializer):
     unit = serializers.IntegerField(required=False, allow_null=True, default=None)
     gradient_class = serializers.CharField(max_length=50, required=False, allow_blank=True, default="")
     allow_downloads = serializers.BooleanField(required=False, default=True)
+    has_signature = serializers.BooleanField(required=False, default=False)
+    custom_gradient_text = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    custom_gradient_color1 = serializers.CharField(max_length=7, required=False, allow_blank=True, default="")
+    custom_gradient_color2 = serializers.CharField(max_length=7, required=False, allow_blank=True, default="")
+    custom_gradient_text_color = serializers.CharField(max_length=7, required=False, allow_blank=True, default="")
+    # VPS-02/B4: server-side audio segment trim + display title. When set,
+    # posts.tasks.process_audio re-encodes the stored file to the segment.
+    audio_start = serializers.FloatField(required=False, allow_null=True, default=None, min_value=0)
+    audio_end = serializers.FloatField(required=False, allow_null=True, default=None, min_value=0)
+    audio_title = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
     # Provisional client-measured video dims (ffprobe truth overwrites on ready).
     # Lets post_card is_reel + carousel classify at publish, not just post-transcode.
     video_width = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=0)

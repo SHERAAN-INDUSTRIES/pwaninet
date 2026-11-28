@@ -84,6 +84,64 @@ class ReleaseListSerializer(serializers.ModelSerializer):
         return obj.items.count()
 
 
+class ReleaseCenterSerializer(serializers.ModelSerializer):
+    """Serializer for the React Release Center dashboard/list payloads.
+
+    Mirrors the fields rendered by releases/partials/dashboard_content.html,
+    list_content.html and detail_content.html. Choice fields stay raw; the
+    client maps them to display labels exactly like Django's get_*_display.
+    """
+
+    item_count = serializers.SerializerMethodField()
+    created_by_username = serializers.CharField(
+        source='created_by.username', read_only=True, default=None
+    )
+    published_by_username = serializers.CharField(
+        source='published_by.username', read_only=True, default=None
+    )
+
+    class Meta:
+        model = Release
+        fields = [
+            'id',
+            'version',
+            'build_number',
+            'release_title',
+            'release_summary',
+            'release_type',
+            'release_channel',
+            'status',
+            'published',
+            'is_current_release',
+            'mandatory_update',
+            'minimum_supported_version',
+            'release_date',
+            'created_at',
+            'updated_at',
+            'published_at',
+            'created_by_username',
+            'published_by_username',
+            'item_count',
+        ]
+        read_only_fields = fields
+
+    def get_item_count(self, obj):
+        return obj.items.count()
+
+
+class ReleaseCenterDetailSerializer(ReleaseCenterSerializer):
+    """Release detail payload including items and (manager-only) snapshot."""
+
+    items = ReleaseItemSerializer(many=True, read_only=True)
+    environment_snapshot = serializers.JSONField(read_only=True)
+
+    class Meta(ReleaseCenterSerializer.Meta):
+        fields = ReleaseCenterSerializer.Meta.fields + [
+            'items',
+            'environment_snapshot',
+        ]
+
+
 class VersionCheckSerializer(serializers.Serializer):
     """Serializer for version check response"""
     current_version = serializers.CharField(help_text="Current app version from Vasto/version.py")

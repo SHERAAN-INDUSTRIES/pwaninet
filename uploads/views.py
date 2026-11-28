@@ -79,6 +79,25 @@ class UploadCollectionView(APIView):
         serializer = UploadCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        # VPS-02/B6: bound session creation so a client cannot mint
+        # unbounded UploadRecords and exhaust storage. Best-effort pre-check;
+        # the count includes every non-terminal record for this user.
+        from django.conf import settings as dj_settings
+        max_active = int(getattr(dj_settings, "UPLOAD_MAX_ACTIVE_RECORDS", 30))
+        active_count = UploadRecord.objects.filter(
+            user=request.user,
+            deleted_at__isnull=True,
+            status__in=(
+                "queued", "preparing", "uploading", "verifying",
+                "processing", "publishing", "paused",
+            ),
+        ).count()
+        if active_count >= max_active:
+            return Response(
+                {"error_code": "QUOTA_EXCEEDED",
+                 "detail": "Too many active uploads. Wait for some to finish or cancel them."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         try:
             with transaction.atomic():
                 record, created = UploadRecord.objects.get_or_create(
@@ -202,7 +221,8 @@ class UploadAuthorizeView(APIView):
             except r2.R2Unavailable as e:
                 logger.error(f"[UploadAuthorizeView] R2 unavailable: {e}")
                 return _r2_503()
-            bucket = r2.get_bucket()
+            # VPS-02/B7: presigned URLs target the private staging bucket.
+            bucket = r2.get_staging_bucket()
             session = record.session
 
             with transaction.atomic():
@@ -243,12 +263,21 @@ class UploadAuthorizeView(APIView):
                     "url": str(r2.presign_part(
                         client, bucket, session.r2_key, session.r2_upload_id, n)),
                 } for n in wanted]
+            # VPS-02: expose server-verified parts so a resumed client only
+            # re-uploads what R2 does not already hold (ListParts truth).
+            if session.protocol == UploadSession.PROTOCOL_S3_MULTIPART:
+                verified_parts = sorted(r2.list_verified_parts(
+                    client, bucket, session.r2_key, session.r2_upload_id))
+            else:
+                verified_parts = [1] if r2.head_object_ok(
+                    client, bucket, session.r2_key) else []
             return Response({
                 "upload_id": session.r2_upload_id,
                 "protocol": session.protocol,
                 "part_size": session.part_size,
                 "total_parts": session.total_parts,
                 "parts": urls,
+                "verified_parts": verified_parts,
                 "expires_at": session.expires_at,
             })
         except Exception as e:
@@ -268,7 +297,8 @@ class UploadCompleteView(APIView):
             client = r2.get_r2_client()
         except r2.R2Unavailable:
             return _r2_503()
-        bucket = r2.get_bucket()
+        # VPS-02/B7: verification runs against the private staging bucket.
+        bucket = r2.get_staging_bucket()
 
         with transaction.atomic():
             record = UploadRecord.objects.select_for_update().get(
@@ -303,10 +333,23 @@ class UploadCompleteView(APIView):
                 }
                 verified = r2.list_verified_parts(
                     client, bucket, session.r2_key, session.r2_upload_id)
-                missing = [
-                    n for n in range(1, session.total_parts + 1)
-                    if verified.get(n) != claimed.get(n)
-                ]
+                # VPS-02: a resumed client may not hold ETags for parts R2
+                # already verified in an earlier transfer. ListParts is the
+                # authority — claimed ETags must match when supplied, and
+                # verified-but-unclaimed parts are completed from server
+                # truth instead of forcing a wasteful re-upload.
+                missing = []
+                etag_map = {}
+                for n in range(1, session.total_parts + 1):
+                    if n in claimed:
+                        if verified.get(n) != claimed[n]:
+                            missing.append(n)
+                        else:
+                            etag_map[n] = verified[n]
+                    elif n in verified:
+                        etag_map[n] = verified[n]
+                    else:
+                        missing.append(n)
                 if missing:
                     record.transition_to("uploading")
                     record.save()
@@ -324,8 +367,8 @@ class UploadCompleteView(APIView):
                     )
                 r2.complete_multipart(
                     client, bucket, session.r2_key, session.r2_upload_id,
-                    [{"PartNumber": n, "ETag": f'"{verified[n]}"'}
-                     for n in range(1, session.total_parts + 1)],
+                    [{"PartNumber": n, "ETag": f'"{etag_map[n]}"'}
+                     for n in sorted(etag_map)],
                 )
             else:
                 if not r2.head_object_ok(client, bucket, session.r2_key):
@@ -371,17 +414,21 @@ class UploadCompleteView(APIView):
         from documents.services.direct_upload_service import DocumentUploadError
 
         metadata = data.get("document") or {}
-        bucket = r2.get_bucket()
+        # VPS-02/B7: staging lives in the private bucket; documents promote
+        # into the public bucket because doc_service references the object
+        # through default_storage (the delivery path).
+        staging_bucket = r2.get_staging_bucket()
+        public_bucket = r2.get_bucket()
         client = r2.get_r2_client()
 
         # Promote the staging object to the public documents key. This is a
-        # server-side copy inside the bucket - no bytes cross the app server.
+        # server-side copy - no bytes cross the app server.
         storage_path = self._available_storage_path(
             doc_service.storage_path_for(record.filename)
         )
         final_key = self._public_object_key(storage_path)
         try:
-            r2.promote_object(client, bucket, session.r2_key, final_key)
+            r2.promote_object(client, staging_bucket, session.r2_key, public_bucket, final_key)
         except Exception as exc:
             logger.error("Failed to promote upload %s to %s: %s", record.id, final_key, exc)
             record.transition_to("failed", error_code="PROMOTE_FAILED", error_message=str(exc))
@@ -425,7 +472,7 @@ class UploadCompleteView(APIView):
                 record=record, event_type=UploadEvent.EventType.FAILED,
                 detail={"reason": "invalid_document"},
             )
-            r2.delete_object(client, bucket, session.r2_key)
+            r2.delete_object(client, staging_bucket, session.r2_key)
             return Response(
                 {"error_code": "INVALID_DOCUMENT", "detail": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -434,7 +481,7 @@ class UploadCompleteView(APIView):
             logger.warning("Forbidden document upload completion %s: %s", record.id, exc)
             record.transition_to("failed", error_code="FORBIDDEN", error_message=str(exc))
             record.save()
-            r2.delete_object(client, bucket, session.r2_key)
+            r2.delete_object(client, staging_bucket, session.r2_key)
             return Response(
                 {"error_code": "FORBIDDEN", "detail": str(exc)},
                 status=status.HTTP_403_FORBIDDEN,
@@ -464,7 +511,7 @@ class UploadCompleteView(APIView):
             except Exception:
                 logger.exception("Could not persist failure state for upload %s", record.id)
                 transaction.set_rollback(True)
-            r2.delete_object(client, bucket, session.r2_key)
+            r2.delete_object(client, staging_bucket, session.r2_key)
             return Response(
                 {"error_code": "DOCUMENT_FAILED", "detail": "Could not create the document. Please try again."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -489,7 +536,7 @@ class UploadCompleteView(APIView):
             detail={"document_id": str(document.id)},
         )
         # The staging copy has served its purpose.
-        r2.delete_object(client, bucket, session.r2_key)
+        r2.delete_object(client, staging_bucket, session.r2_key)
         return Response(self._done_payload(record), status=status.HTTP_201_CREATED)
 
     def _complete_timetable(self, request, record, session, data):
@@ -503,7 +550,9 @@ class UploadCompleteView(APIView):
         from documents.academic.models import Institution
 
         metadata = data.get("timetable") or {}
-        bucket = r2.get_bucket()
+        # VPS-02/B7: private staging -> public timetable storage (delivery path).
+        staging_bucket = r2.get_staging_bucket()
+        public_bucket = r2.get_bucket()
         client = r2.get_r2_client()
 
         from documents.services.direct_upload_service import safe_storage_basename
@@ -514,7 +563,7 @@ class UploadCompleteView(APIView):
         )
         final_key = self._public_object_key(storage_path)
         try:
-            r2.promote_object(client, bucket, session.r2_key, final_key)
+            r2.promote_object(client, staging_bucket, session.r2_key, public_bucket, final_key)
         except Exception as exc:
             logger.error("Failed to promote timetable upload %s: %s", record.id, exc)
             record.transition_to("failed", error_code="PROMOTE_FAILED", error_message=str(exc))
@@ -535,7 +584,7 @@ class UploadCompleteView(APIView):
         if not programme:
             record.transition_to("failed", error_code="NO_PROGRAMME", error_message="No programme")
             record.save()
-            r2.delete_object(client, bucket, session.r2_key)
+            r2.delete_object(client, staging_bucket, session.r2_key)
             return Response(
                 {"error_code": "NO_PROGRAMME",
                  "detail": "Please set your academic programme before uploading a timetable."},
@@ -579,7 +628,7 @@ class UploadCompleteView(APIView):
             logger.error("Failed to create timetable for upload %s: %s", record.id, exc, exc_info=True)
             record.transition_to("failed", error_code="TIMETABLE_FAILED", error_message=str(exc))
             record.save()
-            r2.delete_object(client, bucket, session.r2_key)
+            r2.delete_object(client, staging_bucket, session.r2_key)
             return Response(
                 {"error_code": "TIMETABLE_FAILED", "detail": "Could not create the timetable."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -600,7 +649,7 @@ class UploadCompleteView(APIView):
             record=record, event_type=UploadEvent.EventType.COMPLETED,
             detail={"timetable_id": timetable.id},
         )
-        r2.delete_object(client, bucket, session.r2_key)
+        r2.delete_object(client, staging_bucket, session.r2_key)
         return Response(
             dict(self._done_payload(record), timetable_id=timetable.id, success=True),
             status=status.HTTP_201_CREATED,
@@ -670,19 +719,86 @@ class UploadCompleteView(APIView):
                 group_row.post = UploadCompleteView._build_post(record, post_data, group)
                 group_row.save(update_fields=["post"])
             record.post = group_row.post
-            return record.post
-        record.post = UploadCompleteView._build_post(record, post_data, group)
+        else:
+            record.post = UploadCompleteView._build_post(record, post_data, group)
+        UploadCompleteView._post_side_effects(record)
         return record.post
+
+    @staticmethod
+    def _post_side_effects(record):
+        """VPS-02/B2: restore the PostCreateSerializer side-effects the
+        uploads path used to skip — feed invalidation, link preview and
+        reels-carousel refresh. Runs inside the caller's transaction;
+        task dispatch is deferred to commit."""
+        post = record.post
+        if post is None:
+            return
+        try:
+            from users.services.feed_service import invalidate_home_feed_context
+            invalidate_home_feed_context(record.user_id)
+        except Exception:
+            pass
+        if (record.mime_type or "").lower().startswith("video/"):
+            try:
+                from posts.services.feed_service import invalidate_reels_carousel_cache
+                invalidate_reels_carousel_cache()
+            except Exception:
+                pass
+        if post.content:
+            try:
+                from posts.tasks import generate_post_link_preview_task
+                transaction.on_commit(
+                    lambda pid=post.id: generate_post_link_preview_task.delay(pid))
+            except Exception:
+                pass
 
     @staticmethod
     def _build_post(record, post_data, group):
         from posts.models import Post
+        post_data = post_data or {}
         kwargs = {
             "author": record.user,
             "content": post_data.get("content", ""),
-            "visibility": post_data.get("visibility", "AUTHENTICATED"),
+            # VPS-02/B1: server-authoritative visibility — identical policy
+            # to PostCreateSerializer on /api/posts/. A client-supplied
+            # PUBLIC must never override the account's post_privacy.
+            "visibility": record.user.post_privacy,
             "allow_downloads": post_data.get("allow_downloads", True),
+            # Parity with PostCreateSerializer.create: inherit the author's
+            # course so feed/profile grouping matches the direct path.
+            "course": getattr(record.user, "course", None),
         }
+        # Gradient styling survives background audio (spec §5) but visual
+        # media suppresses it. The client computed the effective class for
+        # the whole composition; trust it when valid, force 'none' for
+        # visual files or missing/invalid values.
+        from posts.models import GRADIENT_CHOICES
+        mime = (record.mime_type or "").lower()
+        visual_media = mime.startswith(("image/", "video/")) or mime == "application/pdf"
+        gradient_class = "none"
+        if not visual_media:
+            candidate = post_data.get("gradient_class")
+            if candidate in {choice[0] for choice in GRADIENT_CHOICES}:
+                gradient_class = candidate
+        kwargs["gradient_class"] = gradient_class
+        if post_data.get("has_signature"):
+            kwargs["has_signature"] = True
+        for field, max_len in (
+            ("custom_gradient_text", 100),
+            ("custom_gradient_color1", 7),
+            ("custom_gradient_color2", 7),
+            ("custom_gradient_text_color", 7),
+        ):
+            value = post_data.get(field)
+            if value:
+                kwargs[field] = str(value)[:max_len]
+        # VPS-02/B4: audio segment metadata consumed by process_audio.
+        for field in ("audio_start", "audio_end"):
+            value = post_data.get(field)
+            if isinstance(value, (int, float)) and value >= 0:
+                kwargs[field] = float(value)
+        if post_data.get("audio_title"):
+            kwargs["audio_title"] = str(post_data["audio_title"])[:200]
         # Provisional reel dims from client preview metadata; ffprobe in
         # process_large_video overwrites with measured truth on ready.
         for field in ("video_width", "video_height", "video_duration"):
@@ -698,9 +814,6 @@ class UploadCompleteView(APIView):
             if kwargs["unit"] is None:
                 from rest_framework.exceptions import ValidationError as DRFValidationError
                 raise DRFValidationError({"post": {"unit": "Unknown unit."}})
-        gradient = post_data.get("gradient_class") or ""
-        if gradient:
-            kwargs["gradient_class"] = gradient
         return Post.objects.create(**{k: v for k, v in kwargs.items() if v is not None})
 
     @staticmethod
@@ -772,7 +885,7 @@ class UploadCancelView(APIView):
         if session.protocol == UploadSession.PROTOCOL_S3_MULTIPART and session.r2_upload_id:
             try:
                 r2.abort_multipart(
-                    r2.get_r2_client(), r2.get_bucket(),
+                    r2.get_r2_client(), r2.get_staging_bucket(),
                     session.r2_key, session.r2_upload_id)
             except r2.R2Unavailable:
                 pass
@@ -822,7 +935,7 @@ class UploadDeleteView(APIView):
         if session.protocol == UploadSession.PROTOCOL_S3_MULTIPART and session.r2_upload_id:
             try:
                 r2.abort_multipart(
-                    r2.get_r2_client(), r2.get_bucket(),
+                    r2.get_r2_client(), r2.get_staging_bucket(),
                     session.r2_key, session.r2_upload_id)
             except r2.R2Unavailable:
                 pass
@@ -884,7 +997,10 @@ def _delete_post_hls(post_id):
     import os
     import shutil
     from django.conf import settings
-    rel_dir = os.path.join("posts", "videos", str(post_id), "hls")
+    # VMS-04D: transcoded trees now live under posts/videos/<id>/versions/
+    # — remove the whole per-post directory so every media version is
+    # covered, on both the public and (best-effort) private buckets.
+    rel_dir = os.path.join("posts", "videos", str(post_id))
     try:
         shutil.rmtree(os.path.join(settings.MEDIA_ROOT, rel_dir), ignore_errors=True)
     except Exception:
@@ -900,5 +1016,14 @@ def _delete_post_hls(post_id):
                     client.delete_object(Bucket=bucket, Key=obj["Key"])
                 except Exception:
                     pass
+        # VMS-04D — also purge the private-bucket mirror (same key layout).
+        private_bucket = getattr(settings, "PRIVATE_MEDIA_BUCKET", "") or ""
+        if private_bucket and private_bucket != bucket:
+            for page in paginator.paginate(Bucket=private_bucket, Prefix=prefix):
+                for obj in page.get("Contents", []):
+                    try:
+                        client.delete_object(Bucket=private_bucket, Key=obj["Key"])
+                    except Exception:
+                        pass
     except Exception:
         pass

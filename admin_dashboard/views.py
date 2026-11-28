@@ -78,33 +78,11 @@ def dashboard_home(request):
 
 # --------------------------------------------------------------------------- AI console
 def _chain_rows(setting_name):
-    """Normalise a configured fallback chain into display rows."""
-    rows = []
-    for item in getattr(settings, setting_name, []) or []:
-        if isinstance(item, dict):
-            provider = (item.get("provider") or "").strip()
-            model = (item.get("model") or "").strip()
-        else:
-            text = str(item)
-            provider, model = (text.split(":", 1) if ":" in text else (text, ""))
-            provider, model = provider.strip(), model.strip()
-        if not provider:
-            continue
-        rows.append({
-            "provider": provider,
-            "provider_label": services.provider_label(provider.lower()),
-            "model_id": model,
-            "configured": services.provider_key_state(provider.lower())["configured"],
-        })
-    return rows
+    return services.fallback_chain_rows(setting_name)
 
 
 def _quota_status():
-    try:
-        from pwanimate.ai.gateway.quota_tracker import get_quota_tracker
-        return get_quota_tracker().get_status()
-    except Exception:  # pragma: no cover - quota tracking must never break the page
-        return {}
+    return services.quota_status()
 
 
 @login_required

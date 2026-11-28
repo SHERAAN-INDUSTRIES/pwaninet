@@ -24,17 +24,49 @@ class R2Unavailable(Exception):
 
 
 def get_r2_client():
-    if not getattr(settings, "USE_S3", False):
-        raise R2Unavailable("R2 is not configured (USE_S3=0)")
+    # VPS-02: the client is available whenever R2_BOTO3_CONFIG exists.
+    # hosted_dev keeps USE_S3=False (isolated local media) but still defines
+    # the config so the uploads API can stage bytes in the private bucket.
+    config = getattr(settings, "R2_BOTO3_CONFIG", None)
+    if not config:
+        raise R2Unavailable("R2 is not configured (no R2_BOTO3_CONFIG)")
     try:
         import boto3
     except ImportError as exc:
         raise R2Unavailable("boto3 is not installed") from exc
-    return boto3.client("s3", **settings.R2_BOTO3_CONFIG)
+    return boto3.client("s3", **config)
 
 
 def get_bucket():
     return settings.AWS_STORAGE_BUCKET_NAME
+
+
+def get_staging_bucket():
+    """Bucket that receives in-flight upload bytes.
+
+    Private-first (VPS-02): staging objects must never be publicly
+    readable while a transfer is in progress, so the VMS-04C private
+    bucket is preferred when configured. Falls back to the public bucket
+    on environments without one (local/dev without VMS-04C) or when ops
+    disables it via UPLOAD_STAGING_USE_PRIVATE=0 — e.g. while the private
+    bucket's browser-PUT CORS policy is still being provisioned.
+    """
+    if getattr(settings, "UPLOAD_STAGING_USE_PRIVATE", True) and getattr(
+        settings, "PRIVATE_MEDIA_BUCKET", ""
+    ):
+        return settings.PRIVATE_MEDIA_BUCKET
+    return get_bucket()
+
+
+def get_final_bucket():
+    """Bucket that receives promoted post-upload objects.
+
+    Kept private alongside staging: the promoted copy is an internal
+    finalize artifact, not a delivery path. Public delivery of post
+    media happens only through Django model storage saves, exactly as on
+    the /api/posts/ path.
+    """
+    return get_staging_bucket()
 
 
 def ensure_multipart(client, bucket, key):
@@ -108,15 +140,16 @@ def head_object_ok(client, bucket, key):
         return False
 
 
-def promote_object(client, bucket, staging_key, final_key):
-    """Move a verified staging object to its public key.
+def promote_object(client, src_bucket, staging_key, dst_bucket, final_key):
+    """Move a verified staging object to its final key.
 
-    This is a server-side copy inside the bucket: the bytes never travel
-    through the application server.
+    Server-side copy inside R2: the bytes never travel through the
+    application server. Source and destination buckets may differ
+    (private staging -> public document storage).
     """
     client.copy_object(
-        CopySource={"Bucket": bucket, "Key": staging_key},
-        Bucket=bucket,
+        CopySource={"Bucket": src_bucket, "Key": staging_key},
+        Bucket=dst_bucket,
         Key=final_key,
     )
     return final_key

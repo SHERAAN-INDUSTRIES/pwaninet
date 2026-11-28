@@ -193,6 +193,82 @@ class AuthorizeCompleteTest(TestCase):
         self.assertEqual(record.status, "processing")
         self.assertEqual(record.post.content, "hello")
 
+    def _create_typed(self, filename, mime_type, file_size=20_000_000):
+        payload = {
+            "client_upload_id": str(uuid.uuid4()),
+            "filename": filename,
+            "mime_type": mime_type,
+            "file_size": file_size,
+        }
+        response = self.client.post("/api/uploads/", payload, format="json")
+        self.assertEqual(response.status_code, 201)
+        return response.data["id"]
+
+    def _complete_post(self, upload_id, post):
+        r2mock = mock_r2()
+        paginator = MagicMock()
+        paginator.paginate.return_value = [
+            {"Parts": [
+                {"PartNumber": 1, "ETag": '"aaa"'},
+                {"PartNumber": 2, "ETag": '"bbb"'},
+                {"PartNumber": 3, "ETag": '"ccc"'},
+            ]}
+        ]
+        r2mock.get_paginator.return_value = paginator
+        body = {"parts": [
+            {"part_number": 1, "etag": "aaa"},
+            {"part_number": 2, "etag": "bbb"},
+            {"part_number": 3, "etag": "ccc"},
+        ], "post": post}
+        with patch("uploads.views.r2.get_r2_client", return_value=r2mock):
+            self.client.post(
+                f"/api/uploads/{upload_id}/authorize/", {}, format="json")
+            return self.client.post(
+                f"/api/uploads/{upload_id}/complete/", body, format="json")
+
+    def test_audio_post_preserves_gradient_class(self):
+        # spec §5: background audio does not suppress gradient styling.
+        upload_id = self._create_typed("song.m4a", "audio/mp4")
+        response = self._complete_post(
+            upload_id, {"content": "hi", "gradient_class": "grad-ocean"})
+        self.assertEqual(response.status_code, 201)
+        record = UploadRecord.objects.get(id=upload_id)
+        self.assertEqual(record.post.gradient_class, "grad-ocean")
+
+    def test_audio_post_preserves_custom_gradient_fields(self):
+        upload_id = self._create_typed("song.m4a", "audio/mp4")
+        response = self._complete_post(upload_id, {
+            "content": "hi",
+            "gradient_class": "bg-username-pattern",
+            "custom_gradient_text": "boss",
+            "custom_gradient_color1": "#112233",
+            "custom_gradient_color2": "#445566",
+            "custom_gradient_text_color": "#ffffff",
+        })
+        self.assertEqual(response.status_code, 201)
+        post = UploadRecord.objects.get(id=upload_id).post
+        self.assertEqual(post.gradient_class, "bg-username-pattern")
+        self.assertEqual(post.custom_gradient_text, "boss")
+        self.assertEqual(post.custom_gradient_color1, "#112233")
+        self.assertEqual(post.custom_gradient_color2, "#445566")
+        self.assertEqual(post.custom_gradient_text_color, "#ffffff")
+
+    def test_video_post_forces_gradient_none(self):
+        upload_id = self._create_typed("clip.mp4", "video/mp4")
+        response = self._complete_post(
+            upload_id, {"content": "hi", "gradient_class": "grad-ocean"})
+        self.assertEqual(response.status_code, 201)
+        record = UploadRecord.objects.get(id=upload_id)
+        self.assertEqual(record.post.gradient_class, "none")
+
+    def test_audio_post_invalid_gradient_defaults_none(self):
+        upload_id = self._create_typed("song.m4a", "audio/mp4")
+        response = self._complete_post(
+            upload_id, {"content": "hi", "gradient_class": "not-a-gradient"})
+        self.assertEqual(response.status_code, 201)
+        record = UploadRecord.objects.get(id=upload_id)
+        self.assertEqual(record.post.gradient_class, "none")
+
     def test_complete_mismatch_returns_422_with_verified(self):
         upload_id = self._create(file_size=20_000_000)  # multipart, 3 parts
         with patch("uploads.views.r2.get_r2_client", return_value=mock_r2()):
@@ -222,7 +298,9 @@ class AuthorizeCompleteTest(TestCase):
 
     def test_r2_unavailable_returns_503(self):
         upload_id = self._create()
-        with override_settings(USE_S3=False):
+        # VPS-02: availability is governed by R2_BOTO3_CONFIG, not USE_S3
+        # (hosted_dev keeps USE_S3=False while R2 stays configured).
+        with override_settings(R2_BOTO3_CONFIG=None):
             response = self.client.post(
                 f"/api/uploads/{upload_id}/authorize/", {}, format="json")
         self.assertEqual(response.status_code, 503)
