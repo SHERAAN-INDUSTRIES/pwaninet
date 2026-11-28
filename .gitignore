@@ -120,3 +120,6 @@ serve.sh
 
 # Existing offline UI runtime copied into the APK by the build.
 /www/offline-assets/
+
+# Agent/runtime caches
+.cache/
