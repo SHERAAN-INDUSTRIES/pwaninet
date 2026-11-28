@@ -1809,20 +1809,27 @@ def search_users_view(request):
     if query in role_keywords:
         users = User.objects.filter(
             global_role=role_keywords[query]
-        ).values('id', 'username', 'first_name', 'last_name', 'profile_pic')[:20]
+        ).only('id', 'username', 'first_name', 'last_name', 'profile_pic')[:20]
     else:
         # Otherwise search by username
         users = User.objects.filter(
             username__icontains=query
-        ).values('id', 'username', 'first_name', 'last_name', 'profile_pic')[:20]
+        ).only('id', 'username', 'first_name', 'last_name', 'profile_pic')[:20]
 
-    # Convert profile_pic paths to full URLs
-    user_list = list(users)
-    for user in user_list:
-        if user['profile_pic']:
-            user['profile_pic'] = request.build_absolute_uri(settings.MEDIA_URL + str(user['profile_pic']))
-        else:
-            user['profile_pic'] = '/static/images/default_user.jpg'
+    # VPERF-01C: resolved avatar URLs (versioned transport or static default)
+    from pwaninet.default_assets import resolve_avatar
+    user_list = [
+        {
+            'id': u.id,
+            'username': u.username,
+            'first_name': u.first_name,
+            'last_name': u.last_name,
+            'profile_pic': request.build_absolute_uri(
+                resolve_avatar(u, bundled_default=False)['url']
+            ),
+        }
+        for u in users
+    ]
 
     return JsonResponse(user_list, safe=False)
 
@@ -1864,7 +1871,8 @@ def view_group_photo_fullscreen(request, group_id, photo_type):
         if not group.cover_photo:
             messages.error(request, 'This group does not have a cover photo.')
             return redirect('groups:groups_detail', group_id=group_id)
-        photo_url = group.cover_photo.url
+        from pwaninet.default_assets import resolve_cover
+        photo_url = resolve_cover(group.cover_photo, group, 'group-cover', bundled_default=False)['url']
         photo_title = f"{group.name}'s Cover Photo"
     else:
         messages.error(request, 'Invalid photo type.')
@@ -2292,7 +2300,8 @@ def get_mutual_friends_api(request, group_id):
 
     available_friend_ids = mutual_friend_ids - set(existing_member_ids)
 
-    # Get user details with profile_pic URL
+    # Get user details with resolved avatar URLs
+    from pwaninet.default_assets import resolve_avatar
     friends = []
     for user in User.objects.filter(id__in=available_friend_ids):
         friend_data = {
@@ -2300,7 +2309,7 @@ def get_mutual_friends_api(request, group_id):
             'username': user.username,
             'first_name': user.first_name,
             'last_name': user.last_name,
-            'profile_pic': user.profile_pic.url if user.profile_pic else None
+            'profile_pic': resolve_avatar(user, bundled_default=False)['url']
         }
         friends.append(friend_data)
 

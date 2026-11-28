@@ -2,22 +2,22 @@
 <div class="p-3">
     {% if announcement.priority == 'IMPORTANT' %}
         <span class="badge bg-warning text-dark mb-2">
-            <i class="bi bi-exclamation-triangle-fill me-1"></i>Important
+            <i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon vasto-icon--filled me-1"></i>Important
         </span>
     {% elif announcement.priority == 'URGENT' %}
         <span class="badge bg-danger mb-2">
-            <i class="bi bi-exclamation-circle-fill me-1"></i>Urgent
+            <i aria-hidden="true" data-lucide="circle-alert" class="vasto-icon vasto-icon--filled me-1"></i>Urgent
         </span>
     {% endif %}
     
     {% if announcement.is_pinned %}
         <span class="badge bg-primary mb-2">
-            <i class="bi bi-pin-fill me-1"></i>Pinned
+            <i aria-hidden="true" data-lucide="pin" class="vasto-icon vasto-icon--filled me-1"></i>Pinned
         </span>
     {% endif %}
     
     <h5 class="fw-bold mb-2 text-dark">
-        {% if announcement.is_pinned %}<i class="bi bi-pin-fill me-1"></i>{% endif %}
+        {% if announcement.is_pinned %}<i aria-hidden="true" data-lucide="pin" class="vasto-icon vasto-icon--filled me-1"></i>{% endif %}
         {{ announcement.title }}
     </h5>
     
@@ -39,7 +39,7 @@
             aria-controls="announcement-content-{{ announcement.id }}"
             aria-label="Expand announcement"
             onclick="toggleAnnouncementExpand('{{ announcement.id }}', this)">
-            <i class="bi bi-chevron-down"></i>
+            <i aria-hidden="true" data-lucide="chevron-down" class="vasto-icon"></i>
         </button>
     </div>
 </div>

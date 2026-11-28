@@ -173,6 +173,9 @@
   }
   .btn-create i { font-size: 14px; }
 
+  .btn-create .vasto-icon { font-size: 14px; 
+    --vasto-icon-size: 14px;}
+
   @media (max-width: 768px) {
     .page-eyebrow {
       display: none !important;
@@ -363,6 +366,11 @@
     font-weight: 800;
   }
   .my-group-preview.has-unread .update-tag i {
+    color: var(--brand);
+    margin-right: 2px;
+  }
+
+  .my-group-preview.has-unread .update-tag .vasto-icon {
     color: var(--brand);
     margin-right: 2px;
   }
@@ -574,6 +582,12 @@
     font-size: 24px;
     color: var(--brand);
   }
+
+  .group-card-avatar-placeholder .vasto-icon {
+    font-size: 24px;
+    color: var(--brand);
+  
+    --vasto-icon-size: 24px;}
   .group-card-info {
     flex: 1;
     min-width: 0;
@@ -664,7 +678,12 @@
   }
   .group-card:hover .btn-view { gap: 8px; }
   .btn-view i { font-size: 13px; transition: transform 0.18s var(--ease); }
+
+  .btn-view .vasto-icon { font-size: 13px; transition: transform 0.18s var(--ease); 
+    --vasto-icon-size: 13px;}
   .group-card:hover .btn-view i { transform: translateX(2px); }
+
+  .group-card:hover .btn-view .vasto-icon { transform: translateX(2px); }
 
   /* ── Empty State ── */
   .empty-state {
@@ -700,6 +719,9 @@
     opacity: 0.6;
   }
   .sidebar-empty i { font-size: 1.8rem; color: var(--text-muted); display: block; margin-bottom: 8px; }
+
+  .sidebar-empty .vasto-icon { font-size: 1.8rem; color: var(--text-muted); display: block; margin-bottom: 8px; 
+    --vasto-icon-size: 1.8rem;}
   .sidebar-empty p { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; margin: 0; }
 
   /* Page load animation */
@@ -733,7 +755,7 @@
          hx-push-url="true"
          hx-history="true"
          class="btn-create">
-        <i class="bi bi-plus-lg"></i> New Group
+        <i aria-hidden="true" data-lucide="plus" class="vasto-icon"></i> New Group
       </a>
     </div>
   </div>
@@ -748,7 +770,7 @@
       <div class="card my-groups-card">
         <div class="card-body">
           <div class="sidebar-label">
-            <i class="bi bi-person-check-fill"></i> Your Groups
+            <i aria-hidden="true" data-lucide="user-check" class="vasto-icon vasto-icon--filled"></i> Your Groups
           </div>
           <div class="my-groups-scroll">
             {% for group in user_groups %}
@@ -763,7 +785,7 @@
                   <img src="{{ group.group_pic.url }}" class="my-group-avatar" alt="{{ group.name }}">
                 {% else %}
                   <div class="my-group-icon">
-                    <i class="bi bi-people-fill"></i>
+                    <i aria-hidden="true" data-lucide="users" class="vasto-icon vasto-icon--filled"></i>
                   </div>
                 {% endif %}
                 <div style="min-width: 0; flex: 1; overflow: hidden; max-width: 100%;">
@@ -772,13 +794,13 @@
                     {% if act.total > 0 %}
                       <div class="my-group-preview has-unread">
                         {% if act.announcement > 0 and act.post > 0 %}
-                          <span class="update-tag"><i class="bi bi-megaphone-fill"></i> {% if act.announcement > 1 %}{{ act.announcement }} new announcements{% else %}New announcement{% endif %}</span> &middot; {{ act.post }} new post{{ act.post|pluralize }}
+                          <span class="update-tag"><i aria-hidden="true" data-lucide="megaphone" class="vasto-icon vasto-icon--filled"></i> {% if act.announcement > 1 %}{{ act.announcement }} new announcements{% else %}New announcement{% endif %}</span> &middot; {{ act.post }} new post{{ act.post|pluralize }}
                         {% elif act.announcement > 0 %}
-                          <span class="update-tag"><i class="bi bi-megaphone-fill"></i> {% if act.announcement > 1 %}{{ act.announcement }} new announcements{% else %}New announcement{% endif %}</span>
+                          <span class="update-tag"><i aria-hidden="true" data-lucide="megaphone" class="vasto-icon vasto-icon--filled"></i> {% if act.announcement > 1 %}{{ act.announcement }} new announcements{% else %}New announcement{% endif %}</span>
                         {% elif act.post > 0 %}
-                          <span class="update-tag"><i class="bi bi-chat-left-text-fill"></i></span> {{ act.post }} new post{{ act.post|pluralize }}
+                          <span class="update-tag"><i aria-hidden="true" data-lucide="message-square-text" class="vasto-icon vasto-icon--filled"></i></span> {{ act.post }} new post{{ act.post|pluralize }}
                         {% else %}
-                          <span class="update-tag"><i class="bi bi-bell-fill"></i> New update</span>
+                          <span class="update-tag"><i aria-hidden="true" data-lucide="bell" class="vasto-icon vasto-icon--filled"></i> New update</span>
                         {% endif %}
                       </div>
                     {% else %}
@@ -791,14 +813,14 @@
                     {% if act.total > 0 %}
                       <span class="whatsapp-unread-badge" title="{{ act.total }} unread update{{ act.total|pluralize }}">{{ act.total }}</span>
                     {% else %}
-                      <i class="bi bi-chevron-right my-group-arrow"></i>
+                      <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon my-group-arrow"></i>
                     {% endif %}
                   {% endwith %}
                 </div>
               </a>
             {% empty %}
               <div class="sidebar-empty">
-                <i class="bi bi-people"></i>
+                <i aria-hidden="true" data-lucide="users" class="vasto-icon"></i>
                 <p>You haven't joined any groups yet.</p>
               </div>
             {% endfor %}
@@ -809,7 +831,7 @@
       <!-- Tip Card -->
       <div class="tip-card">
         <div class="tip-title">
-          <i class="bi bi-lightbulb-fill" style="color: var(--brand);"></i>
+          <i style="color: var(--brand);" aria-hidden="true" data-lucide="lightbulb" class="vasto-icon vasto-icon--filled"></i>
           How groups work
         </div>
         <p class="tip-body">
@@ -842,14 +864,14 @@
                   <img src="{{ group.group_pic.url }}" class="group-card-avatar" alt="{{ group.name }}">
                 {% else %}
                   <div class="group-card-avatar-placeholder">
-                    <i class="bi bi-people-fill"></i>
+                    <i aria-hidden="true" data-lucide="users" class="vasto-icon vasto-icon--filled"></i>
                   </div>
                 {% endif %}
                 <div class="group-card-info">
                   <div class="group-card-top">
                     <h3 class="group-card-name" title="{{ group.name }}">{{ group.name|truncatechars:32 }}</h3>
                     {% if group.is_official %}
-                      <span class="badge-official"><i class="bi bi-patch-check-fill"></i> Official</span>
+                      <span class="badge-official"><i aria-hidden="true" data-lucide="badge-check" class="vasto-icon vasto-icon--filled"></i> Official</span>
                     {% else %}
                       <span class="badge-community">Community</span>
                     {% endif %}
@@ -861,20 +883,20 @@
               </div>
               <div class="group-card-footer">
                 <span class="member-count">
-                  <i class="bi bi-people"></i> {{ group.member_count }}
+                  <i aria-hidden="true" data-lucide="users" class="vasto-icon"></i> {{ group.member_count }}
                 </span>
                 <div style="display:flex; align-items:center; gap:0.5rem;">
                   {% if group.id in user_group_ids %}
                     <span style="font-size:0.65rem; font-weight:700; color:var(--success); display:flex; align-items:center; gap:4px;">
-                      <i class="bi bi-check-circle-fill"></i> Joined
+                      <i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled"></i> Joined
                     </span>
                   {% elif group.id in pending_group_ids %}
                     <span style="font-size:0.65rem; font-weight:700; color:var(--text-muted); display:flex; align-items:center; gap:4px;">
-                      <i class="bi bi-clock-fill"></i> Pending
+                      <i aria-hidden="true" data-lucide="clock" class="vasto-icon vasto-icon--filled"></i> Pending
                     </span>
                   {% endif %}
                   <span class="btn-view">
-                    View <i class="bi bi-arrow-right"></i>
+                    View <i aria-hidden="true" data-lucide="arrow-right" class="vasto-icon"></i>
                   </span>
                 </div>
               </div>
@@ -882,7 +904,7 @@
           </a>
         {% empty %}
           <div class="empty-state">
-            <div class="empty-icon"><i class="bi bi-people"></i></div>
+            <div class="empty-icon"><i aria-hidden="true" data-lucide="users" class="vasto-icon"></i></div>
             <div class="empty-title">No groups yet</div>
             <p class="empty-sub">Be the first to create a community.</p>
             <a href="{% url 'groups:create_group' %}"
@@ -893,7 +915,7 @@
                hx-history="true"
                class="btn-create"
                style="display:inline-flex;">
-              <i class="bi bi-plus-lg"></i> Create a Group
+              <i aria-hidden="true" data-lucide="plus" class="vasto-icon"></i> Create a Group
             </a>
           </div>
         {% endfor %}

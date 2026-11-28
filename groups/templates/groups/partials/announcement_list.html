@@ -2,7 +2,7 @@
 {% if pinned_announcements %}
     <div class="mb-4">
         <div class="d-flex align-items-center mb-3 px-3 py-2" style="background-color: var(--bg-secondary); border-bottom: 1px solid var(--border);">
-            <i class="bi bi-pin-fill me-2 text-primary"></i>
+            <i aria-hidden="true" data-lucide="pin" class="vasto-icon vasto-icon--filled me-2 text-primary"></i>
             <span class="fw-bold text-dark">Pinned Announcements</span>
             <span class="badge bg-secondary ms-2">{{ pinned_announcements|length }}</span>
         </div>
@@ -16,7 +16,7 @@
 {% if all_announcements %}
     <div>
         <div class="d-flex align-items-center mb-3 px-3 py-2" style="background-color: var(--bg-secondary); border-bottom: 1px solid var(--border);">
-            <i class="bi bi-megaphone-fill me-2 text-primary"></i>
+            <i aria-hidden="true" data-lucide="megaphone" class="vasto-icon vasto-icon--filled me-2 text-primary"></i>
             <span class="fw-bold text-dark">All Announcements</span>
             <span class="badge bg-secondary ms-2">{{ all_announcements|length }}</span>
         </div>

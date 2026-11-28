@@ -104,6 +104,13 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-section-title .vasto-icon {
+    color: var(--brand);
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   .settings-section-description {
     color: var(--text-secondary);
     font-size: 0.85rem;
@@ -347,6 +354,14 @@
     opacity: 0.5;
   }
 
+
+  .no-friends .vasto-icon {
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+    opacity: 0.5;
+  
+    --vasto-icon-size: 2rem;}
+
   .member-avatar {
     width: 48px;
     height: 48px;
@@ -530,6 +545,13 @@
     color: #d97706;
   }
 
+
+  .readonly-banner .vasto-icon {
+    font-size: 1.25rem;
+    color: #d97706;
+  
+    --vasto-icon-size: 1.25rem;}
+
   .readonly-banner-text {
     flex: 1;
   }
@@ -585,7 +607,7 @@
        hx-push-url="true"
        hx-history="true"
        class="back-link">
-      <i class="bi bi-arrow-left"></i> Back to Settings
+      <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> Back to Settings
     </a>
     <h1 class="page-title">User Management and Role</h1>
     <p class="page-subtitle">Manage group members, permissions, and roles</p>
@@ -594,7 +616,7 @@
   <div class="settings-section">
     <div class="settings-section-header">
       <h2 class="settings-section-title">
-        <i class="bi bi-people-gear"></i> Member Management
+        <i aria-hidden="true" data-lucide="users-round" class="vasto-icon"></i> Member Management
       </h2>
       <p class="settings-section-description">Control member access and permissions</p>
     </div>
@@ -602,7 +624,7 @@
       <!-- Read-only banner for non-admins -->
       {% if not is_admin %}
       <div class="readonly-banner">
-        <i class="bi bi-lock-fill"></i>
+        <i aria-hidden="true" data-lucide="lock" class="vasto-icon vasto-icon--filled"></i>
         <div class="readonly-banner-text">
           <div class="readonly-banner-title">Read-Only Mode</div>
           <div class="readonly-banner-desc">Only group admins can manage members and roles. Contact an admin to make changes.</div>
@@ -613,12 +635,12 @@
       <!-- Search bar and invite button -->
       <div class="search-container">
         <div class="search-wrapper">
-          <i class="bi bi-search search-icon"></i>
+          <i aria-hidden="true" data-lucide="search" class="vasto-icon search-icon"></i>
           <input type="text" id="memberSearch" class="search-input" placeholder="Search members by name or username...">
         </div>
         {% if can_invite %}
         <button type="button" class="btn-action btn-role" id="inviteUsersBtn" style="margin-left: 0.5rem; white-space: nowrap;">
-          <i class="bi bi-person-plus"></i> Invite Users
+          <i aria-hidden="true" data-lucide="user-round-plus" class="vasto-icon"></i> Invite Users
         </button>
         {% endif %}
       </div>
@@ -649,7 +671,7 @@
              hx-history="true"
              class="member-avatar-link">
             <div class="member-avatar" style="background: var(--brand-light); display: flex; align-items: center; justify-content: center;">
-              <i class="bi bi-person" style="color: var(--brand); font-size: 1.5rem;"></i>
+              <i style="color: var(--brand); font-size: 1.5rem;" aria-hidden="true" data-lucide="user" class="vasto-icon"></i>
             </div>
           </a>
           {% endif %}
@@ -685,11 +707,11 @@
               <option value="ADMIN" {% if member.role == 'ADMIN' %}selected{% endif %}>Admin</option>
             </select>
             <button type="submit" name="action" value="assign_role" class="btn-action btn-role">
-              <i class="bi bi-check-lg"></i> Update
+              <i aria-hidden="true" data-lucide="check" class="vasto-icon"></i> Update
             </button>
             {% if member.user != request.user %}
             <button type="submit" name="action" value="remove_member" class="btn-action btn-remove" onclick="return confirm('Are you sure you want to remove {{ member.user.username }} from the group?');">
-              <i class="bi bi-trash"></i> Remove
+              <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon"></i> Remove
             </button>
             {% endif %}
           </div>
@@ -697,7 +719,7 @@
         </form>
         {% empty %}
         <div style="text-align: center; padding: 2rem; color: var(--text-secondary);">
-          <i class="bi bi-people" style="font-size: 2rem; margin-bottom: 1rem; opacity: 0.5;"></i>
+          <i style="font-size: 2rem; margin-bottom: 1rem; opacity: 0.5;" aria-hidden="true" data-lucide="users" class="vasto-icon"></i>
           <p>No members in this group yet.</p>
         </div>
         {% endfor %}
@@ -708,7 +730,7 @@
       <div style="display: flex; justify-content: center; align-items: center; gap: 0.5rem; padding: 1rem; margin-top: 1rem;">
         {% if members.has_previous %}
         <a href="?page={{ members.previous_page_number }}" hx-get="?page={{ members.previous_page_number }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" class="btn-action btn-role" style="text-decoration: none;">
-          <i class="bi bi-chevron-left"></i> Previous
+          <i aria-hidden="true" data-lucide="chevron-left" class="vasto-icon"></i> Previous
         </a>
         {% endif %}
         
@@ -718,7 +740,7 @@
         
         {% if members.has_next %}
         <a href="?page={{ members.next_page_number }}" hx-get="?page={{ members.next_page_number }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" class="btn-action btn-role" style="text-decoration: none;">
-          Next <i class="bi bi-chevron-right"></i>
+          Next <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
         </a>
         {% endif %}
       </div>
@@ -738,13 +760,13 @@
     <div class="modal-body">
       <div class="modal-search">
         <div class="search-wrapper">
-          <i class="bi bi-search search-icon"></i>
+          <i aria-hidden="true" data-lucide="search" class="vasto-icon search-icon"></i>
           <input type="text" id="friendSearch" class="search-input" placeholder="Search friends...">
         </div>
       </div>
       <div class="friend-list" id="friendList">
         <div class="no-friends">
-          <i class="bi bi-people"></i>
+          <i aria-hidden="true" data-lucide="users" class="vasto-icon"></i>
           <p>Loading friends...</p>
         </div>
       </div>
@@ -754,7 +776,7 @@
         Selected: <strong id="selectedCount">0</strong>/10
       </div>
       <button type="button" class="btn-action btn-role" id="sendInvitesBtn" disabled>
-        <i class="bi bi-send"></i> Send Invites
+        <i aria-hidden="true" data-lucide="send" class="vasto-icon"></i> Send Invites
       </button>
     </div>
   </div>
@@ -825,7 +847,7 @@ function initGroupMembersSettings() {
         .catch(error => {
           friendList.innerHTML = `
             <div class="no-friends">
-              <i class="bi bi-exclamation-triangle"></i>
+              <i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon"></i>
               <p>Error loading friends</p>
             </div>
           `;
@@ -837,7 +859,7 @@ function initGroupMembersSettings() {
       if (friends.length === 0) {
         friendList.innerHTML = `
           <div class="no-friends">
-            <i class="bi bi-people"></i>
+            <i aria-hidden="true" data-lucide="users" class="vasto-icon"></i>
             <p>No mutual friends available to invite</p>
           </div>
         `;
@@ -849,7 +871,7 @@ function initGroupMembersSettings() {
           ${friend.profile_pic ? 
             `<img src="${friend.profile_pic}" class="friend-avatar" alt="${friend.username}">` :
             `<div class="friend-avatar" style="background: var(--brand-light); display: flex; align-items: center; justify-content: center;">
-              <i class="bi bi-person" style="color: var(--brand); font-size: 1.2rem;"></i>
+              <i style="color: var(--brand); font-size: 1.2rem;" aria-hidden="true" data-lucide="user" class="vasto-icon"></i>
             </div>`
           }
           <div class="friend-info">

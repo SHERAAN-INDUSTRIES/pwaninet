@@ -211,7 +211,7 @@
   <!-- ── Page Header ── -->
   <div class="page-header">
     <div class="page-eyebrow">
-      <i class="bi bi-plus-circle-fill"></i> {% if group %}Edit Group{% else %}New Group{% endif %}
+      <i aria-hidden="true" data-lucide="circle-plus" class="vasto-icon vasto-icon--filled"></i> {% if group %}Edit Group{% else %}New Group{% endif %}
     </div>
     <h1 class="page-title">{% if group %}Edit Group{% else %}Create a Group{% endif %}</h1>
   </div>
@@ -256,7 +256,7 @@
             <input type="file" name="group_pic" id="groupPic" accept="image/*" style="display: none;">
             <label for="groupPic" style="cursor: pointer; display: block;">
               <div class="file-upload-icon">
-                <i class="bi bi-image"></i>
+                <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i>
               </div>
               <div class="file-upload-text">Click to upload group photo</div>
             </label>
@@ -269,7 +269,7 @@
             <input type="file" name="cover_photo" id="coverPhoto" accept="image/*" style="display: none;">
             <label for="coverPhoto" style="cursor: pointer; display: block;">
               <div class="file-upload-icon">
-                <i class="bi bi-image"></i>
+                <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i>
               </div>
               <div class="file-upload-text">Click to upload cover photo</div>
             </label>
@@ -278,7 +278,7 @@
 
         <div class="d-grid gap-3">
           <button type="submit" class="btn-base btn-primary-brand">
-            <i class="bi bi-check-circle-fill"></i> {% if group %}Save Changes{% else %}Create Group{% endif %}
+            <i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled"></i> {% if group %}Save Changes{% else %}Create Group{% endif %}
           </button>
           <a href="{% if group %}{% url 'groups:groups_detail' group.id %}{% else %}{% url 'groups:groups_dashboard' %}{% endif %}"
              hx-get="{% if group %}{% url 'groups:groups_detail' group.id %}{% else %}{% url 'groups:groups_dashboard' %}{% endif %}"
@@ -287,7 +287,7 @@
              hx-push-url="true"
              hx-history="true"
              class="btn-base btn-secondary-brand">
-            <i class="bi bi-x-circle"></i> Cancel
+            <i aria-hidden="true" data-lucide="circle-x" class="vasto-icon"></i> Cancel
           </a>
         </div>
       </form>

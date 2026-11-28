@@ -37,7 +37,7 @@
             {% if is_admin %}
                 <div class="dropdown">
                     <button class="btn btn-sm border-0 text-muted" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-three-dots fs-5"></i>
+                        <i aria-hidden="true" data-lucide="ellipsis" class="vasto-icon fs-5"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end shadow">
                         <li>
@@ -46,7 +46,7 @@
                                data-hx-patch-url="{% url 'groups:group_announcement_detail_api' group_id=announcement.group.id pk=announcement.id %}"
                                data-bs-toggle="modal" 
                                data-bs-target="#editAnnouncementModal">
-                                <i class="bi bi-pencil me-2"></i>Edit
+                                <i aria-hidden="true" data-lucide="pencil" class="vasto-icon me-2"></i>Edit
                             </a>
                         </li>
                         <li>
@@ -54,7 +54,7 @@
                                data-hx-post="{% if announcement.is_pinned %}{% url 'groups:group_announcement_unpin_api' group_id=announcement.group.id pk=announcement.id %}{% else %}{% url 'groups:group_announcement_pin_api' group_id=announcement.group.id pk=announcement.id %}{% endif %}"
                                data-hx-target="#announcement-card-{{ announcement.id }}"
                                data-hx-swap="outerHTML">
-                                <i class="bi bi-pin me-2"></i>{% if announcement.is_pinned %}Unpin{% else %}Pin{% endif %}
+                                <i aria-hidden="true" data-lucide="pin" class="vasto-icon me-2"></i>{% if announcement.is_pinned %}Unpin{% else %}Pin{% endif %}
                             </a>
                         </li>
                         <li>
@@ -65,7 +65,7 @@
                                data-hx-delete="{% url 'groups:group_announcement_detail_api' group_id=announcement.group.id pk=announcement.id %}"
                                data-hx-target="#announcement-card-{{ announcement.id }}"
                                data-hx-confirm="Are you sure you want to delete this announcement?">
-                                <i class="bi bi-trash me-2"></i>Delete
+                                <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon me-2"></i>Delete
                             </a>
                         </li>
                     </ul>

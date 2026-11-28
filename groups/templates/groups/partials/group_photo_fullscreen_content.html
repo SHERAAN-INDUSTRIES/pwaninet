@@ -200,6 +200,14 @@
     text-align: center;
   }
 
+
+  .menu-item .vasto-icon {
+    font-size: 18px;
+    width: 20px;
+    text-align: center;
+  
+    --vasto-icon-size: 18px;}
+
   .menu-item.danger {
     color: #ff6b6b;
   }
@@ -229,7 +237,7 @@
      hx-push-url="true"
      hx-history="true"
      aria-label="Close fullscreen view">
-    <i class="bi bi-x-lg"></i>
+    <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
   </a>
 
   <img src="{{ photo_url }}" class="fullscreen-image" alt="{{ photo_title }}" id="fullscreenImage">
@@ -248,20 +256,20 @@
   <div class="bottom-action-bar">
     <div class="action-buttons">
       <button class="action-btn like-btn {% if is_liked %}liked{% endif %}" data-photo-type="{{ photo_type }}" data-group-id="{{ group.id }}" aria-label="Like photo">
-        <i class="bi bi-heart{% if is_liked %}-fill{% endif %}"></i>
+        <i aria-hidden="true" data-lucide="heart" class="vasto-icon{% if is_liked %} vasto-icon--filled{% endif %}"></i>
         <span class="like-count">{{ like_count }}</span>
       </button>
     </div>
     <div class="three-dot-menu">
       <button class="action-btn menu-btn" aria-label="More options">
-        <i class="bi bi-three-dots"></i>
+        <i aria-hidden="true" data-lucide="ellipsis" class="vasto-icon"></i>
       </button>
       <div class="menu-dropdown">
         <a href="#" class="menu-item download-btn" data-image-url="{{ photo_url }}" data-filename="{{ group.name }}_{{ photo_type }}.jpg">
-          <i class="bi bi-download"></i> Download
+          <i aria-hidden="true" data-lucide="download" class="vasto-icon"></i> Download
         </a>
         <a href="#" class="menu-item danger report-btn">
-          <i class="bi bi-flag"></i> Report
+          <i aria-hidden="true" data-lucide="flag" class="vasto-icon"></i> Report
         </a>
       </div>
     </div>
@@ -344,9 +352,11 @@
           if (response.ok) {
             const data = await response.json();
             this.classList.toggle('liked');
-            const icon = this.querySelector('i');
-            icon.classList.toggle('bi-heart');
-            icon.classList.toggle('bi-heart-fill');
+            const icon = this.querySelector('[data-lucide]');
+            if (icon && window.VastoIcons) {
+              const rendered = VastoIcons.setIcon(icon, 'heart') || icon;
+              rendered.classList.toggle('vasto-icon--filled', this.classList.contains('liked'));
+            }
             const countSpan = this.querySelector('.like-count');
             countSpan.textContent = data.likes_count;
           }

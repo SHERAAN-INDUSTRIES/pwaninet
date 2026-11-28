@@ -102,6 +102,13 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-section-title .vasto-icon {
+    color: var(--brand);
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   .settings-section-description {
     color: var(--text-secondary);
     font-size: 0.85rem;
@@ -228,7 +235,7 @@
        hx-push-url="true"
        hx-history="true"
        class="back-link">
-      <i class="bi bi-arrow-left"></i> Back to Settings
+      <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> Back to Settings
     </a>
     <h1 class="page-title">Group Privacy Settings</h1>
     <p class="page-subtitle">Control group visibility and access permissions</p>
@@ -237,13 +244,13 @@
   <div class="settings-section">
     <div class="settings-section-header">
       <h2 class="settings-section-title">
-        <i class="bi bi-shield-lock"></i> Privacy Configuration
+        <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon"></i> Privacy Configuration
       </h2>
       <p class="settings-section-description">Manage who can join, view, and edit your group</p>
     </div>
     <div class="settings-section-body">
       <div class="security-badge">
-        <i class="bi bi-shield-check"></i>
+        <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon"></i>
         Admin-Only Access
       </div>
 
@@ -262,20 +269,20 @@
               
               {% for error in field.errors %}
                 <div class="field-error">
-                  <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ error }}
+                  <i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon vasto-icon--filled me-1"></i> {{ error }}
                 </div>
               {% endfor %}
             </div>
           {% endfor %}
         {% else %}
           <div class="alert alert-danger border-0 shadow-sm rounded-3" style="background: #fff1f1; color: #dc2626; font-size: 0.85rem; font-weight: 600;">
-            <i class="bi bi-shield-slash-fill me-2"></i> SYSTEM ERROR: Interface response timeout.
+            <i aria-hidden="true" data-lucide="shield-off" class="vasto-icon vasto-icon--filled me-2"></i> SYSTEM ERROR: Interface response timeout.
           </div>
         {% endif %}
 
         <div class="d-grid gap-3 mt-4" style="padding: 0 1.25rem 1.25rem;">
           <button type="submit" class="btn-base btn-primary-brand">
-            <i class="bi bi-check-circle-fill"></i> Save Privacy Settings
+            <i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled"></i> Save Privacy Settings
           </button>
         </div>
       </form>

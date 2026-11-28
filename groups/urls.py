@@ -4,6 +4,7 @@ Contains both Django web view routes and API routes.
 """
 from django.urls import path
 from . import views
+from . import api_v1
 
 urlpatterns = [
     path('dashboard/', views.groups_dashboard, name='groups_dashboard'),
@@ -46,6 +47,23 @@ urlpatterns = [
     path('api/groups/<int:group_id>/announcements/<int:pk>/unpin/', views.AnnouncementViewSet.as_view({'post': 'unpin'}), name='group_announcement_unpin_api'),
     path('api/groups/<int:group_id>/announcements/<int:pk>/mark-read/', views.AnnouncementViewSet.as_view({'post': 'mark_read'}), name='group_announcement_mark_read_api'),
     path('api/announcements/<int:announcement_id>/mark-read/', views.mark_announcement_read_api, name='mark_announcement_read_api'),
+    # React Groups JSON API (VGR-01) — additive read/create contracts
+    path('api/v1/dashboard/', api_v1.groups_dashboard_api, name='api_v1_groups_dashboard'),
+    path('api/v1/dashboard/clear-recent/', api_v1.clear_recent_searches_api, name='api_v1_groups_clear_recent'),
+    path('api/v1/groups/', api_v1.groups_collection_api, name='api_v1_groups_collection'),
+    path('api/v1/groups/<int:pk>/', api_v1.group_detail_api, name='api_v1_group_detail'),
+    path('api/v1/groups/<int:pk>/membership/', api_v1.group_membership_toggle_api, name='api_v1_group_membership_toggle'),
+    path('api/v1/groups/<int:pk>/settings-members/', api_v1.group_settings_members_api, name='api_v1_group_settings_members'),
+    path('api/v1/groups/<int:pk>/members/manage/', api_v1.group_member_manage_api, name='api_v1_group_member_manage'),
+    path('api/v1/groups/<int:pk>/posts/', api_v1.group_posts_api, name='api_v1_group_posts'),
+    path('api/v1/groups/<int:pk>/members/', api_v1.group_members_api, name='api_v1_group_members'),
+    path('api/v1/groups/<int:pk>/join-requests/', api_v1.group_join_requests_api, name='api_v1_group_join_requests'),
+    path('api/v1/groups/<int:pk>/invitations/', api_v1.group_invitations_api, name='api_v1_group_invitations'),
+    path('api/v1/groups/<int:pk>/photo/<str:photo_type>/', api_v1.group_photo_api, name='api_v1_group_photo'),
+    path('api/v1/groups/<int:pk>/media/<str:kind>/', api_v1.group_media_api, name='api_v1_group_media'),
+    path('api/v1/groups/<int:pk>/chat/', api_v1.group_chat_api, name='api_v1_group_chat'),
+    path('api/v1/groups/<int:pk>/announcements/', api_v1.group_announcements_list_api, name='api_v1_group_announcements'),
+    path('api/v1/invitations/respond/', api_v1.invitation_respond_api, name='api_v1_invitation_respond'),
     # Group invite API endpoints
     path('api/groups/<int:group_id>/mutual-friends/', views.get_mutual_friends_api, name='get_mutual_friends_api'),
     path('api/groups/<int:group_id>/send-invites/', views.send_group_invites_api, name='send_group_invites_api'),

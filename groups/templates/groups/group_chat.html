@@ -70,7 +70,7 @@
   data-conversation-id="{{ group.id }}" data-user-id="{{ request.user.id }}" data-is-encrypted="false">
   <div class="chat-header" data-group-id="{{ group.id }}" data-conversation-id="{{ group.id }}">
     <a href="{% url 'groups:groups_detail' group.id %}" class="text-decoration-none" style="color: var(--text-primary);">
-      <i class="bi bi-arrow-left" style="font-size: 20px;"></i>
+      <i style="font-size: 20px;" aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i>
     </a>
     <div class="position-relative">
       <div class="chat-avatar bg-primary d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
@@ -88,33 +88,31 @@
       <div class="chat-status" id="chatStatus">{{ group.member_count }} members</div>
     </div>
     <button class="icon-btn" id="searchBtn" title="Search in conversation">
-      <i class="bi bi-search"></i>
+      <i aria-hidden="true" data-lucide="search" class="vasto-icon"></i>
     </button>
     <div class="dropdown">
       <button class="btn btn-link" data-bs-toggle="dropdown" style="color: var(--text-primary);">
-        <i class="bi bi-three-dots-vertical" style="font-size: 20px;"></i>
+        <i style="font-size: 20px;" aria-hidden="true" data-lucide="ellipsis-vertical" class="vasto-icon"></i>
       </button>
       <ul class="dropdown-menu dropdown-menu-end">
-        <li><a class="dropdown-item" href="#" id="muteBtn"><i class="bi bi-bell-slash me-2"></i>Mute</a></li>
-        <li><a class="dropdown-item" href="#" id="viewMediaBtn"><i class="bi bi-images me-2"></i>View Media</a></li>
-        <li><a class="dropdown-item" href="#" id="starBtn"><i class="bi bi-star me-2"></i>Star Messages</a></li>
+        <li><a class="dropdown-item" href="#" id="muteBtn"><i aria-hidden="true" data-lucide="bell-off" class="vasto-icon me-2"></i>Mute</a></li>
+        <li><a class="dropdown-item" href="#" id="viewMediaBtn"><i aria-hidden="true" data-lucide="images" class="vasto-icon me-2"></i>View Media</a></li>
+        <li><a class="dropdown-item" href="#" id="starBtn"><i aria-hidden="true" data-lucide="star" class="vasto-icon me-2"></i>Star Messages</a></li>
         <li>
           <hr class="dropdown-divider">
         </li>
-        <li><a class="dropdown-item" href="#" id="themeBtn" data-bs-no-dropdown="true"><i
-              class="bi bi-palette me-2"></i>Chat Theme</a></li>
+        <li><a class="dropdown-item" href="#" id="themeBtn" data-bs-no-dropdown="true"><i aria-hidden="true" data-lucide="palette" class="vasto-icon me-2"></i>Chat Theme</a></li>
         <li>
           <hr class="dropdown-divider">
         </li>
-        <li><a class="dropdown-item text-danger" href="#" id="leaveBtn"><i
-              class="bi bi-box-arrow-right me-2"></i>Leave Group</a></li>
+        <li><a class="dropdown-item text-danger" href="#" id="leaveBtn"><i aria-hidden="true" data-lucide="log-out" class="vasto-icon me-2"></i>Leave Group</a></li>
       </ul>
     </div>
   </div>
 
   <div class="messages-area" id="messagesContainer">
     <div class="empty-state">
-      <i class="bi bi-chat-dots"></i>
+      <i aria-hidden="true" data-lucide="message-circle" class="vasto-icon"></i>
       <h3>Group Chat Coming Soon</h3>
       <p>Real-time messaging will be available here.</p>
     </div>
@@ -128,20 +126,20 @@
     <!-- Input container on the left -->
     <div class="input-field-container">
       <button class="icon-btn" id="emojiBtn" title="Emoji">
-        <i class="bi bi-emoji-smile"></i>
+        <i aria-hidden="true" data-lucide="smile" class="vasto-icon"></i>
       </button>
       <textarea class="message-input" placeholder="Message..." id="messageInput" rows="1"></textarea>
       <button class="icon-btn" id="cameraBtn" title="Camera">
-        <i class="bi bi-camera"></i>
+        <i aria-hidden="true" data-lucide="camera" class="vasto-icon"></i>
       </button>
       <button class="icon-btn" id="attachBtn" title="Attach file">
-        <i class="bi bi-paperclip"></i>
+        <i aria-hidden="true" data-lucide="paperclip" class="vasto-icon"></i>
       </button>
     </div>
 
     <!-- Voice/Send button on the right -->
     <button class="icon-btn voice-send-btn" id="voiceBtn" title="Voice message">
-      <i class="bi bi-mic"></i>
+      <i aria-hidden="true" data-lucide="mic" class="vasto-icon"></i>
     </button>
   </div>
 </div>
@@ -149,16 +147,16 @@
 <!-- Context Menu -->
 <div class="context-menu" id="contextMenu">
   <div class="context-menu-item" data-action="reply">
-    <i class="bi bi-reply"></i> Reply
+    <i aria-hidden="true" data-lucide="reply" class="vasto-icon"></i> Reply
   </div>
   <div class="context-menu-item" data-action="copy">
-    <i class="bi bi-copy"></i> Copy
+    <i aria-hidden="true" data-lucide="copy" class="vasto-icon"></i> Copy
   </div>
   <div class="context-menu-item" data-action="forward">
-    <i class="bi bi-share"></i> Forward
+    <i aria-hidden="true" data-lucide="share" class="vasto-icon"></i> Forward
   </div>
   <div class="context-menu-item danger" data-action="delete">
-    <i class="bi bi-trash"></i> Delete
+    <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon"></i> Delete
   </div>
 </div>
 
@@ -169,10 +167,10 @@
     <span class="emoji-picker-title">Emoji</span>
     <div class="emoji-picker-actions">
       <button class="icon-btn" id="keyboardBtn" title="Keyboard">
-        <i class="bi bi-keyboard"></i>
+        <i aria-hidden="true" data-lucide="keyboard" class="vasto-icon"></i>
       </button>
       <button class="icon-btn" id="closeEmojiPicker">
-        <i class="bi bi-x-lg"></i>
+        <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
       </button>
     </div>
   </div>
@@ -200,31 +198,31 @@
   <div class="attachment-modal-header">
     <span class="attachment-modal-title">Attach</span>
     <button class="attachment-close-btn" id="closeAttachmentModal">
-      <i class="bi bi-x-lg"></i>
+      <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
     </button>
   </div>
   <div class="attachment-options">
     <div class="attachment-option" data-type="photos">
       <div class="attachment-option-icon photos">
-        <i class="bi bi-image"></i>
+        <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i>
       </div>
       <span class="attachment-option-label">Photos</span>
     </div>
     <div class="attachment-option" data-type="videos">
       <div class="attachment-option-icon videos">
-        <i class="bi bi-camera-video"></i>
+        <i aria-hidden="true" data-lucide="video" class="vasto-icon"></i>
       </div>
       <span class="attachment-option-label">Videos</span>
     </div>
     <div class="attachment-option" data-type="documents">
       <div class="attachment-option-icon documents">
-        <i class="bi bi-file-earmark"></i>
+        <i aria-hidden="true" data-lucide="file" class="vasto-icon"></i>
       </div>
       <span class="attachment-option-label">Documents</span>
     </div>
     <div class="attachment-option" data-type="audio">
       <div class="attachment-option-icon audio">
-        <i class="bi bi-music-note"></i>
+        <i aria-hidden="true" data-lucide="music" class="vasto-icon"></i>
       </div>
       <span class="attachment-option-label">Audio</span>
     </div>
@@ -237,7 +235,7 @@
     <div class="theme-modal-header">
       <span class="theme-modal-title">Chat Theme</span>
       <button class="theme-modal-close" id="closeThemeModal">
-        <i class="bi bi-x-lg"></i>
+        <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
       </button>
     </div>
 
@@ -298,7 +296,7 @@
         <div class="image-upload-section">
           <input type="file" id="wallpaperImageInput" accept="image/*" style="display: none;">
           <button class="btn-upload-wallpaper" id="uploadWallpaperBtn">
-            <i class="bi bi-image"></i> Upload Image
+            <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i> Upload Image
           </button>
           <p class="upload-hint">Max 5MB, JPG/PNG/GIF/WebP</p>
         </div>
@@ -426,7 +424,7 @@
   <div class="voice-modal-content">
     <div class="voice-modal-header">
       <button class="voice-modal-close" id="voiceModalClose">
-        <i class="bi bi-x-lg"></i>
+        <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
       </button>
     </div>
     
@@ -443,10 +441,10 @@
         </div>
         <div class="voice-controls">
           <button class="voice-control-btn delete" id="voiceRecordingDelete" title="Cancel">
-            <i class="bi bi-x-lg"></i>
+            <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
           </button>
           <button class="voice-control-btn stop" id="voiceRecordingStop" title="Stop Recording">
-            <i class="bi bi-stop-fill"></i>
+            <i aria-hidden="true" data-lucide="square" class="vasto-icon vasto-icon--filled"></i>
           </button>
         </div>
         <div class="voice-hint">Release to send, swipe up to lock</div>
@@ -463,13 +461,13 @@
         </div>
         <div class="voice-controls">
           <button class="voice-control-btn delete" id="voiceDelete" title="Delete">
-            <i class="bi bi-trash"></i>
+            <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon"></i>
           </button>
           <button class="voice-control-btn play" id="voicePlayPause" title="Play/Pause">
-            <i class="bi bi-play-fill"></i>
+            <i aria-hidden="true" data-lucide="play" class="vasto-icon vasto-icon--filled"></i>
           </button>
           <button class="voice-control-btn send" id="voiceSend" title="Send">
-            <i class="bi bi-send-fill"></i>
+            <i aria-hidden="true" data-lucide="send" class="vasto-icon vasto-icon--filled"></i>
           </button>
         </div>
       </div>
@@ -477,7 +475,7 @@
       <!-- Locked State -->
       <div class="voice-state locked" id="voiceLockedState" style="display: none;">
         <div class="voice-locked-indicator">
-          <i class="bi bi-lock-fill"></i>
+          <i aria-hidden="true" data-lucide="lock" class="vasto-icon vasto-icon--filled"></i>
           <span>Recording Locked</span>
         </div>
         <div class="voice-timer" id="voiceLockedTimer">0:00</div>
@@ -486,10 +484,10 @@
         </div>
         <div class="voice-controls">
           <button class="voice-control-btn delete" id="voiceLockedDelete" title="Cancel">
-            <i class="bi bi-x-lg"></i>
+            <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
           </button>
           <button class="voice-control-btn stop" id="voiceLockedStop" title="Stop Recording">
-            <i class="bi bi-stop-fill"></i>
+            <i aria-hidden="true" data-lucide="square" class="vasto-icon vasto-icon--filled"></i>
           </button>
         </div>
       </div>
@@ -509,10 +507,10 @@
   </div>
   <div class="camera-controls">
     <button class="camera-btn camera-close-btn" id="cameraCloseBtn" title="Close">
-      <i class="bi bi-x-lg"></i>
+      <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
     </button>
     <button class="camera-btn camera-switch-btn" id="cameraSwitchBtn" title="Switch Camera">
-      <i class="bi bi-arrow-repeat"></i>
+      <i aria-hidden="true" data-lucide="refresh-cw" class="vasto-icon"></i>
     </button>
     <button class="camera-capture-btn" id="cameraCaptureBtn" title="Capture">
       <div class="camera-capture-btn-inner"></div>
@@ -640,7 +638,7 @@
     <div class="search-input-container">
       <input type="text" class="search-input" id="searchInput" placeholder="Search messages...">
       <button class="search-close-btn" id="searchCloseBtn">
-        <i class="bi bi-x-lg"></i>
+        <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
       </button>
     </div>
     <div class="search-results" id="searchResults"></div>
@@ -719,6 +717,15 @@
     opacity: 0.5;
     color: var(--text-muted);
   }
+
+
+  .empty-state .vasto-icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+    color: var(--text-muted);
+  
+    --vasto-icon-size: 3rem;}
 
   .empty-state h3 {
     font-size: 1.1rem;

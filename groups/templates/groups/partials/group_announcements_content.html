@@ -139,6 +139,15 @@
     color: var(--text-muted);
   }
 
+
+  .empty-state .vasto-icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+    color: var(--text-muted);
+  
+    --vasto-icon-size: 3rem;}
+
   .empty-state h3 {
     font-size: 1.1rem;
     font-weight: 700;
@@ -201,7 +210,7 @@
          hx-history="true"
          class="back-link"
          onclick="if (window.history.length > 1) { window.history.back(); return false; }">
-        <i class="bi bi-arrow-left"></i> Back to Group
+        <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> Back to Group
       </a>
       <div class="page-eyebrow">
         <span class="eyebrow-dot"></span>
@@ -211,7 +220,7 @@
     </div>
     {% if is_admin %}
       <button class="btn-add-announcement" data-bs-toggle="modal" data-bs-target="#createAnnouncementModal">
-        <i class="bi bi-plus-circle-fill"></i> Add Announcement
+        <i aria-hidden="true" data-lucide="circle-plus" class="vasto-icon vasto-icon--filled"></i> Add Announcement
       </button>
     {% endif %}
   </div>
@@ -270,7 +279,7 @@
           </div>
           <div class="d-grid gap-2">
             <button type="submit" class="btn btn-primary fw-bold">
-              <i class="bi bi-send-fill me-1"></i> Post Announcement
+              <i aria-hidden="true" data-lucide="send" class="vasto-icon vasto-icon--filled me-1"></i> Post Announcement
             </button>
           </div>
         </form>
@@ -323,7 +332,7 @@
           </div>
           <div class="d-grid gap-2">
             <button type="submit" class="btn btn-primary fw-bold" id="editSubmitBtn">
-              <i class="bi bi-check-circle-fill me-1"></i> Update Announcement
+              <i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled me-1"></i> Update Announcement
             </button>
           </div>
         </form>
@@ -409,14 +418,13 @@
   window.toggleAnnouncementExpand = function(announcementId, button) {
     const contentDiv = document.getElementById('announcement-content-' + announcementId);
     if (!contentDiv) return;
-    const icon = button ? button.querySelector('i') : null;
+    const icon = button ? button.querySelector('[data-lucide]') : null;
     const isExpanded = contentDiv.classList.contains('expanded');
 
     if (isExpanded) {
       contentDiv.classList.remove('expanded');
-      if (icon) {
-        icon.classList.remove('bi-chevron-up');
-        icon.classList.add('bi-chevron-down');
+      if (icon && window.VastoIcons) {
+        VastoIcons.setIcon(icon, 'chevron-down');
       }
       if (button) {
         button.setAttribute('aria-expanded', 'false');
@@ -424,9 +432,8 @@
       }
     } else {
       contentDiv.classList.add('expanded');
-      if (icon) {
-        icon.classList.remove('bi-chevron-down');
-        icon.classList.add('bi-chevron-up');
+      if (icon && window.VastoIcons) {
+        VastoIcons.setIcon(icon, 'chevron-up');
       }
       if (button) {
         button.setAttribute('aria-expanded', 'true');
@@ -458,7 +465,7 @@
         const submitBtn = form.querySelector('button[type="submit"]');
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.innerHTML = '<i class="bi bi-hourglass-split me-1"></i> Creating...';
+          submitBtn.innerHTML = '<i aria-hidden="true" data-lucide="hourglass" class="vasto-icon me-1"></i> Creating...';
         }
         const existingAlert = form.querySelector('.alert-danger');
         if (existingAlert) existingAlert.remove();
@@ -470,9 +477,9 @@
 
         if (e.detail.successful) {
           if (submitBtn) {
-            submitBtn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Posted!';
+            submitBtn.innerHTML = '<i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled me-1"></i> Posted!';
             setTimeout(() => {
-              submitBtn.innerHTML = '<i class="bi bi-send-fill me-1"></i> Post Announcement';
+              submitBtn.innerHTML = '<i aria-hidden="true" data-lucide="send" class="vasto-icon vasto-icon--filled me-1"></i> Post Announcement';
             }, 2000);
           }
           const modalEl = document.getElementById('createAnnouncementModal');
@@ -483,9 +490,9 @@
           form.reset();
         } else {
           if (submitBtn) {
-            submitBtn.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i> Failed';
+            submitBtn.innerHTML = '<i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon vasto-icon--filled me-1"></i> Failed';
             setTimeout(() => {
-              submitBtn.innerHTML = '<i class="bi bi-send-fill me-1"></i> Post Announcement';
+              submitBtn.innerHTML = '<i aria-hidden="true" data-lucide="send" class="vasto-icon vasto-icon--filled me-1"></i> Post Announcement';
             }, 2000);
           }
 
@@ -499,7 +506,7 @@
 
           const alertDiv = document.createElement('div');
           alertDiv.className = 'alert alert-danger mt-3';
-          alertDiv.innerHTML = `<i class="bi bi-exclamation-circle me-2"></i>${errorMsg}`;
+          alertDiv.innerHTML = `<i aria-hidden="true" data-lucide="circle-alert" class="vasto-icon me-2"></i>${errorMsg}`;
           form.appendChild(alertDiv);
         }
       });
@@ -513,7 +520,7 @@
         const submitBtn = editForm.querySelector('button[type="submit"]');
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.innerHTML = '<i class="bi bi-hourglass-split me-1"></i> Updating...';
+          submitBtn.innerHTML = '<i aria-hidden="true" data-lucide="hourglass" class="vasto-icon me-1"></i> Updating...';
         }
         const existingAlert = editForm.querySelector('.alert-danger');
         if (existingAlert) existingAlert.remove();
@@ -525,9 +532,9 @@
 
         if (e.detail.successful) {
           if (submitBtn) {
-            submitBtn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Updated!';
+            submitBtn.innerHTML = '<i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled me-1"></i> Updated!';
             setTimeout(() => {
-              submitBtn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Update Announcement';
+              submitBtn.innerHTML = '<i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled me-1"></i> Update Announcement';
             }, 2000);
           }
           const modalEl = document.getElementById('editAnnouncementModal');
@@ -537,9 +544,9 @@
           }
         } else {
           if (submitBtn) {
-            submitBtn.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i> Failed';
+            submitBtn.innerHTML = '<i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon vasto-icon--filled me-1"></i> Failed';
             setTimeout(() => {
-              submitBtn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Update Announcement';
+              submitBtn.innerHTML = '<i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled me-1"></i> Update Announcement';
             }, 2000);
           }
 
@@ -553,7 +560,7 @@
 
           const alertDiv = document.createElement('div');
           alertDiv.className = 'alert alert-danger mt-3';
-          alertDiv.innerHTML = `<i class="bi bi-exclamation-circle me-2"></i>${errorMsg}`;
+          alertDiv.innerHTML = `<i aria-hidden="true" data-lucide="circle-alert" class="vasto-icon me-2"></i>${errorMsg}`;
           editForm.appendChild(alertDiv);
         }
       });

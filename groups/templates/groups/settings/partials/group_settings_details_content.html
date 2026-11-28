@@ -252,6 +252,13 @@
     color: #d97706;
   }
 
+
+  .readonly-banner .vasto-icon {
+    font-size: 1.25rem;
+    color: #d97706;
+  
+    --vasto-icon-size: 1.25rem;}
+
   .readonly-banner-text {
     flex: 1;
   }
@@ -310,7 +317,7 @@
        hx-push-url="true"
        hx-history="true"
        class="back-link">
-      <i class="bi bi-arrow-left"></i> Back to Settings
+      <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> Back to Settings
     </a>
     <h1 class="page-title">Edit Group Details</h1>
     <p class="page-subtitle">Update group profile information</p>
@@ -321,7 +328,7 @@
       <!-- Read-only banner for non-editors -->
       {% if not can_edit %}
       <div class="readonly-banner">
-        <i class="bi bi-lock-fill"></i>
+        <i aria-hidden="true" data-lucide="lock" class="vasto-icon vasto-icon--filled"></i>
         <div class="readonly-banner-text">
           <div class="readonly-banner-title">Read-Only Mode</div>
           <div class="readonly-banner-desc">Only users with edit permissions can modify group details. Contact an admin to make changes.</div>
@@ -360,7 +367,7 @@
                   <input type="file" name="{{ field.name }}" id="{{ field.auto_id }}" accept="image/*" {% if not can_edit %}disabled{% endif %} style="display: none;">
                   <label for="{{ field.auto_id }}" {% if not can_edit %}style="cursor: not-allowed;"{% else %}style="cursor: pointer;"{% endif %} display: block;">
                     <div class="file-upload-icon">
-                      <i class="bi bi-image"></i>
+                      <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i>
                     </div>
                     <div class="file-upload-text">Click to upload new group photo</div>
                   </label>
@@ -370,7 +377,7 @@
                   <input type="file" name="{{ field.name }}" id="{{ field.auto_id }}" accept="image/*" {% if not can_edit %}disabled{% endif %} style="display: none;">
                   <label for="{{ field.auto_id }}" {% if not can_edit %}style="cursor: not-allowed;"{% else %}style="cursor: pointer;"{% endif %} display: block;">
                     <div class="file-upload-icon">
-                      <i class="bi bi-image"></i>
+                      <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i>
                     </div>
                     <div class="file-upload-text">Click to upload cover photo</div>
                   </label>
@@ -389,21 +396,21 @@
               
               {% for error in field.errors %}
                 <div class="field-error">
-                  <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ error }}
+                  <i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon vasto-icon--filled me-1"></i> {{ error }}
                 </div>
               {% endfor %}
             </div>
           {% endfor %}
         {% else %}
           <div class="alert alert-danger border-0 shadow-sm rounded-3" style="background: #fff1f1; color: #dc2626; font-size: 0.85rem; font-weight: 600;">
-            <i class="bi bi-shield-slash-fill me-2"></i> SYSTEM ERROR: Interface response timeout.
+            <i aria-hidden="true" data-lucide="shield-off" class="vasto-icon vasto-icon--filled me-2"></i> SYSTEM ERROR: Interface response timeout.
           </div>
         {% endif %}
 
         {% if can_edit %}
         <div class="d-grid gap-3 mt-4">
           <button type="submit" class="btn-base btn-primary-brand">
-            <i class="bi bi-check-circle-fill"></i> Save Changes
+            <i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled"></i> Save Changes
           </button>
         </div>
         {% endif %}

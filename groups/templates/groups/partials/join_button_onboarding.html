@@ -2,13 +2,13 @@
   <button class="btn btn-sm btn-outline-success rounded-pill px-3 fw-bold"
           id="onboarding-group-btn-{{ group.id }}"
           disabled>
-    <i class="bi bi-check2"></i> Joined
+    <i aria-hidden="true" data-lucide="check" class="vasto-icon"></i> Joined
   </button>
 {% elif is_pending %}
   <button class="btn btn-sm btn-outline-warning rounded-pill px-3 fw-bold"
           id="onboarding-group-btn-{{ group.id }}"
           disabled>
-    <i class="bi bi-clock"></i> Requested
+    <i aria-hidden="true" data-lucide="clock" class="vasto-icon"></i> Requested
   </button>
 {% else %}
   <button class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"
@@ -16,6 +16,6 @@
           hx-post="{% url 'groups:toggle_membership' group.id %}?source=onboarding"
           hx-target="#onboarding-group-btn-{{ group.id }}"
           hx-swap="outerHTML">
-    <i class="bi bi-plus-lg"></i> Join
+    <i aria-hidden="true" data-lucide="plus" class="vasto-icon"></i> Join
   </button>
 {% endif %}

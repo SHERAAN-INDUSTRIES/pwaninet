@@ -112,6 +112,13 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-section-title .vasto-icon {
+    color: var(--brand);
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   .settings-section-description {
     color: var(--text-secondary);
     font-size: 0.85rem;
@@ -129,6 +136,14 @@
     margin-bottom: 1rem;
     opacity: 0.5;
   }
+
+
+  .placeholder-section .vasto-icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+  
+    --vasto-icon-size: 3rem;}
 
   @media (max-width: 768px) {
     .page-wrap {
@@ -151,7 +166,7 @@
        hx-push-url="true"
        hx-history="true"
        class="back-link">
-      <i class="bi bi-arrow-left"></i> Back to Settings
+      <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> Back to Settings
     </a>
     <h1 class="page-title">Group Announcement Preferences</h1>
     <p class="page-subtitle">Configure announcement notifications and display</p>
@@ -160,13 +175,13 @@
   <div class="settings-section">
     <div class="settings-section-header">
       <h2 class="settings-section-title">
-        <i class="bi bi-megaphone"></i> Announcement Settings
+        <i aria-hidden="true" data-lucide="megaphone" class="vasto-icon"></i> Announcement Settings
       </h2>
       <p class="settings-section-description">Manage how announcements are displayed and notified</p>
     </div>
     <div class="settings-section-body">
       <div class="placeholder-section">
-        <i class="bi bi-bell"></i>
+        <i aria-hidden="true" data-lucide="bell" class="vasto-icon"></i>
         <p>Announcement preferences coming soon</p>
       </div>
     </div>

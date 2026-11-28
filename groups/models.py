@@ -31,6 +31,10 @@ class Group(models.Model):
     description = models.TextField(max_length=500, blank=True)
     group_pic = models.ImageField(upload_to='group_profile_pic', null=True, blank=True)
     cover_photo = models.ImageField(upload_to='group_covers/', blank=True, null=True)
+    # VPERF-01: logical ID of the bundled default cover (see
+    # pwaninet/default_assets.py). Assigned once, lazily; a valid custom
+    # cover_photo always takes precedence.
+    default_cover_id = models.CharField(max_length=64, blank=True, null=True, db_index=True)
     is_official = models.BooleanField(default=False)
     auto_join_on_signup = models.BooleanField(default=False, help_text="Automatically enroll new users matching course/year into this group")
     join_policy = models.CharField(
@@ -88,9 +92,10 @@ class Group(models.Model):
     
     @property
     def get_photo_url(self):
-        if self.group_pic and hasattr(self.group_pic, 'url'):
-            return self.group_pic.url
-        return f"{settings.STATIC_URL}images/default_group.jpg"
+        # VPERF-01C: shared resolution — versioned authorized transport for
+        # custom pics, fingerprinted static silver default otherwise.
+        from pwaninet.default_assets import resolve_group_avatar
+        return resolve_group_avatar(self, bundled_default=False)['url']
 
 
 class MembershipRole(models.TextChoices):

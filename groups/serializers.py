@@ -10,9 +10,16 @@ from courses.models import Course, Year
 
 class UserMinimalSerializer(serializers.ModelSerializer):
     """Minimal user serializer for nested representations"""
+    # VPERF-01C: resolved avatar URL, never raw profile_pic.url.
+    profile_pic = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = ['id', 'username', 'first_name', 'second_name', 'profile_pic']
+
+    def get_profile_pic(self, obj):
+        from pwaninet.default_assets import resolve_avatar
+        return resolve_avatar(obj, bundled_default=False)['url']
 
 
 class CourseSerializer(serializers.ModelSerializer):
@@ -33,6 +40,9 @@ class GroupSerializer(serializers.ModelSerializer):
     course = CourseSerializer(read_only=True)
     year = YearSerializer(read_only=True)
     member_count = serializers.SerializerMethodField()
+    # VPERF-01C: resolved group avatar URL (versioned transport or static
+    # default); image writes go through the api_v1/form endpoints.
+    group_pic = serializers.SerializerMethodField()
 
     class Meta:
         model = Group
@@ -44,6 +54,10 @@ class GroupSerializer(serializers.ModelSerializer):
 
     def get_member_count(self, obj):
         return obj.memberships.filter(status=MembershipStatus.APPROVED).count()
+
+    def get_group_pic(self, obj):
+        from pwaninet.default_assets import resolve_group_avatar
+        return resolve_group_avatar(obj, bundled_default=False)['url']
 
 
 class GroupCreateSerializer(serializers.ModelSerializer):

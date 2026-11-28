@@ -112,6 +112,13 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-section-title .vasto-icon {
+    color: var(--brand);
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   .settings-section-description {
     color: var(--text-secondary);
     font-size: 0.85rem;
@@ -191,6 +198,14 @@
     opacity: 0.5;
   }
 
+
+  .placeholder-section .vasto-icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+  
+    --vasto-icon-size: 3rem;}
+
   @media (max-width: 768px) {
     .page-wrap {
       padding: 1.5rem 0 4rem;
@@ -212,7 +227,7 @@
        hx-push-url="true"
        hx-history="true"
        class="back-link">
-      <i class="bi bi-arrow-left"></i> Back to Settings
+      <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> Back to Settings
     </a>
     <h1 class="page-title">Group Shared Documents</h1>
     <p class="page-subtitle">Documents shared within the group</p>
@@ -221,13 +236,13 @@
   <div class="settings-section">
     <div class="settings-section-header">
       <h2 class="settings-section-title">
-        <i class="bi bi-file-earmark-text"></i> Shared Documents
+        <i aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i> Shared Documents
       </h2>
       <p class="settings-section-description">View and manage documents shared in the group</p>
     </div>
     <div class="settings-section-body">
       <div class="placeholder-section">
-        <i class="bi bi-folder"></i>
+        <i aria-hidden="true" data-lucide="folder" class="vasto-icon"></i>
         <p>Shared documents coming soon</p>
       </div>
       <!-- Placeholder for document list -->
@@ -238,7 +253,7 @@
           <div class="document-meta">12 pages • Shared on Jan 15, 2026</div>
         </div>
         <a href="#" class="btn-base btn-secondary-brand">
-          <i class="bi bi-box-arrow-up-right"></i> View in Repo
+          <i aria-hidden="true" data-lucide="external-link" class="vasto-icon"></i> View in Repo
         </a>
       </div>
       -->

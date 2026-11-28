@@ -123,6 +123,13 @@
     color: var(--brand);
   }
 
+
+  .settings-list-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: var(--brand);
+  
+    --vasto-icon-size: 1.25rem;}
+
   .settings-list-content {
     flex: 1;
     min-width: 0;
@@ -150,6 +157,12 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-list-chevron .vasto-icon {
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   @media (max-width: 768px) {
     .page-wrap {
       padding: 1.5rem 0 4rem;
@@ -171,7 +184,7 @@
        hx-push-url="true"
        hx-history="true"
        class="back-link">
-      <i class="bi bi-arrow-left"></i> Back to Group
+      <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> Back to Group
     </a>
     <h1 class="page-title">Group Settings</h1>
     <p class="page-subtitle">Manage group preferences and configuration</p>
@@ -187,14 +200,14 @@
        hx-history="true"
        class="settings-list-item">
       <div class="settings-list-icon">
-        <i class="bi bi-pencil-square"></i>
+        <i aria-hidden="true" data-lucide="square-pen" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">Edit Group Details</div>
         <div class="settings-list-subtitle">Update group profile picture, cover, name, and bio</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </a>
 
@@ -207,14 +220,14 @@
        hx-history="true"
        class="settings-list-item">
       <div class="settings-list-icon">
-        <i class="bi bi-people-gear"></i>
+        <i aria-hidden="true" data-lucide="users-round" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">User Management and Role</div>
         <div class="settings-list-subtitle">Manage members, permissions, and assign roles</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </a>
 
@@ -227,14 +240,14 @@
        hx-history="true"
        class="settings-list-item">
       <div class="settings-list-icon">
-        <i class="bi bi-shield-lock"></i>
+        <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">Group Privacy Settings</div>
         <div class="settings-list-subtitle">Control join policy and group visibility</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </a>
 
@@ -247,14 +260,14 @@
        hx-history="true"
        class="settings-list-item">
       <div class="settings-list-icon">
-        <i class="bi bi-megaphone"></i>
+        <i aria-hidden="true" data-lucide="megaphone" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">Group Announcement Preferences</div>
         <div class="settings-list-subtitle">Configure announcement notifications and display</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </a>
 
@@ -267,14 +280,14 @@
        hx-history="true"
        class="settings-list-item">
       <div class="settings-list-icon">
-        <i class="bi bi-file-earmark-text"></i>
+        <i aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">Group Shared Documents</div>
         <div class="settings-list-subtitle">View and manage documents shared in the group</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </a>
 
@@ -287,14 +300,14 @@
        hx-history="true"
        class="settings-list-item">
       <div class="settings-list-icon">
-        <i class="bi bi-info-circle"></i>
+        <i aria-hidden="true" data-lucide="info" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">Group's About</div>
         <div class="settings-list-subtitle">View group creator, purpose, rules, and details</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </a>
   </div>

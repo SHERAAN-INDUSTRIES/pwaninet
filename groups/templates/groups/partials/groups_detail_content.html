@@ -463,6 +463,11 @@
   .btn-post-in-group i {
     font-size: 0.95rem;
   }
+
+  .btn-post-in-group .vasto-icon {
+    font-size: 0.95rem;
+  
+    --vasto-icon-size: 0.95rem;}
   @media (max-width: 576px) {
     .group-post-toolbar {
       padding: 0.5rem 0.65rem;
@@ -741,7 +746,7 @@
              {% endif %}
              style="background-image: url('{% if group.cover_photo %}{{ group.cover_photo.url }}{% else %}{% static 'images/default-cover.jpg' %}{% endif %}')">
           {% if is_admin %}
-          <a href="#" class="cover-upload-icon" data-bs-toggle="modal" data-bs-target="#editGroupModal" onclick="event.stopPropagation()"><i class="bi bi-camera-fill"></i></a>
+          <a href="#" class="cover-upload-icon" data-bs-toggle="modal" data-bs-target="#editGroupModal" onclick="event.stopPropagation()"><i aria-hidden="true" data-lucide="camera" class="vasto-icon vasto-icon--filled"></i></a>
           {% endif %}
         </div>
         <div class="group-avatar-wrap">
@@ -758,7 +763,7 @@
           <img src="{{ group.get_photo_url }}" class="group-avatar" alt="{{ group.name }}">
           {% endif %}
           {% if is_admin %}
-          <a href="#" class="group-pic-upload-icon" data-bs-toggle="modal" data-bs-target="#editGroupModal" onclick="event.stopPropagation()"><i class="bi bi-camera-fill"></i></a>
+          <a href="#" class="group-pic-upload-icon" data-bs-toggle="modal" data-bs-target="#editGroupModal" onclick="event.stopPropagation()"><i aria-hidden="true" data-lucide="camera" class="vasto-icon vasto-icon--filled"></i></a>
           {% endif %}
         </div>
       </div>
@@ -770,7 +775,7 @@
           <div class="d-grid gap-2 px-2">
             <a href="{% if group.chat_conversation %}{% url 'messaging:conversation_detail' group.chat_conversation.id %}{% else %}{% url 'groups:group_chat' group.id %}{% endif %}"
                class="btn btn-outline-primary rounded-pill fw-bold btn-sm profile-action-btn" hx-boost="false">
-              <i class="bi bi-chat-dots-fill me-1"></i> Chat
+              <i aria-hidden="true" data-lucide="message-circle" class="vasto-icon vasto-icon--filled me-1"></i> Chat
             </a>
             <a href="{% url 'groups:group_announcements' group.id %}"
                class="btn btn-outline-secondary rounded-pill fw-bold btn-sm profile-action-btn"
@@ -779,7 +784,7 @@
                hx-swap="innerHTML"
                hx-push-url="true"
                hx-history="true">
-              <i class="bi bi-megaphone-fill me-1"></i> Announcements
+              <i aria-hidden="true" data-lucide="megaphone" class="vasto-icon vasto-icon--filled me-1"></i> Announcements
             </a>
             <a href="{% url 'groups:group_settings' group.id %}"
                hx-get="{% url 'groups:group_settings' group.id %}"
@@ -788,21 +793,21 @@
                hx-push-url="true"
                hx-history="true"
                class="btn btn-outline-primary rounded-pill fw-bold btn-sm profile-action-btn">
-              <i class="bi bi-gear me-1"></i> Settings
+              <i aria-hidden="true" data-lucide="settings" class="vasto-icon me-1"></i> Settings
             </a>
             <button id="leaveGroupBtn" class="btn btn-outline-danger rounded-pill fw-bold btn-sm profile-action-btn" onclick="handleLeaveGroup()">
-              <i class="bi bi-box-arrow-left me-1"></i> Leave Group
+              <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon me-1"></i> Leave Group
             </button>
           </div>
         {% elif is_pending %}
           <div class="d-grid gap-2 px-2">
             <button class="btn btn-outline-secondary rounded-pill fw-bold btn-sm profile-action-btn" disabled style="opacity: 0.7; cursor: not-allowed;">
-              <i class="bi bi-clock-fill me-1"></i> Request Sent ⏳
+              <i aria-hidden="true" data-lucide="clock" class="vasto-icon vasto-icon--filled me-1"></i> Request Sent ⏳
             </button>
             <form method="post" action="{% url 'groups:toggle_membership' group.id %}" hx-post="{% url 'groups:toggle_membership' group.id %}" hx-target="#page-content-target" hx-swap="innerHTML" style="display: inline;">
               {% csrf_token %}
               <button type="submit" class="btn btn-outline-danger rounded-pill fw-bold btn-sm profile-action-btn w-100">
-                <i class="bi bi-x-circle-fill me-1"></i> Cancel Request
+                <i aria-hidden="true" data-lucide="circle-x" class="vasto-icon vasto-icon--filled me-1"></i> Cancel Request
               </button>
             </form>
           </div>
@@ -811,7 +816,7 @@
             <form method="post" action="{% url 'groups:toggle_membership' group.id %}" hx-post="{% url 'groups:toggle_membership' group.id %}" hx-target="#page-content-target" hx-swap="innerHTML" style="display: inline;">
               {% csrf_token %}
               <button type="submit" class="btn btn-outline-primary rounded-pill fw-bold btn-sm profile-action-btn w-100">
-                <i class="bi bi-arrow-clockwise me-1"></i> Request Again
+                <i aria-hidden="true" data-lucide="rotate-cw" class="vasto-icon me-1"></i> Request Again
               </button>
             </form>
           </div>
@@ -819,14 +824,14 @@
           <div class="d-grid gap-2 px-2">
             {% if is_invite_only %}
               <button class="btn btn-outline-secondary rounded-pill fw-bold btn-sm profile-action-btn" disabled style="opacity: 0.7; cursor: not-allowed;">
-                <i class="bi bi-lock-fill me-1"></i> Invite Only
+                <i aria-hidden="true" data-lucide="lock" class="vasto-icon vasto-icon--filled me-1"></i> Invite Only
               </button>
               <p class="text-center small text-muted mt-1 mb-0">You have to be invited to join this group</p>
             {% else %}
               <form method="post" action="{% url 'groups:toggle_membership' group.id %}" hx-post="{% url 'groups:toggle_membership' group.id %}" hx-target="#page-content-target" hx-swap="innerHTML" style="display: inline;">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-outline-primary rounded-pill fw-bold btn-sm profile-action-btn w-100">
-                  <i class="bi bi-plus-circle-fill me-1"></i> Join Group
+                  <i aria-hidden="true" data-lucide="circle-plus" class="vasto-icon vasto-icon--filled me-1"></i> Join Group
                 </button>
               </form>
             {% endif %}
@@ -850,7 +855,7 @@
     <div class="card">
       <div class="card-body">
         <div class="about-label">
-          <i class="bi bi-info-circle-fill"></i> About
+          <i aria-hidden="true" data-lucide="info" class="vasto-icon vasto-icon--filled"></i> About
         </div>
         <div class="meta-row">
           <span class="meta-key">Name</span>
@@ -881,7 +886,7 @@
     {% if is_member %}
     <div class="group-post-toolbar">
       <div class="group-search-bar-wrap">
-        <i class="bi bi-search group-search-icon"></i>
+        <i aria-hidden="true" data-lucide="search" class="vasto-icon group-search-icon"></i>
         <input type="text"
                name="post_query"
                id="groupPostSearchInput"
@@ -898,7 +903,7 @@
           <span class="visually-hidden">Loading...</span>
         </div>
         <button type="button" class="group-search-clear-btn" id="groupSearchClearBtn" style="display: none;" title="Clear search" aria-label="Clear search">
-          <i class="bi bi-x-circle-fill"></i>
+          <i aria-hidden="true" data-lucide="circle-x" class="vasto-icon vasto-icon--filled"></i>
         </button>
       </div>
 
@@ -908,7 +913,7 @@
          hx-push-url="true"
          class="btn-post-in-group"
          title="Post in {{ group.name }}">
-        <i class="bi bi-pencil-square"></i>
+        <i aria-hidden="true" data-lucide="square-pen" class="vasto-icon"></i>
         <span class="btn-post-in-group-label">Post in group</span>
       </a>
     </div>
@@ -922,7 +927,7 @@
         {% empty %}
           <div class="card">
             <div class="empty-state">
-              <div class="empty-icon"><i class="bi bi-chat-dots"></i></div>
+              <div class="empty-icon"><i aria-hidden="true" data-lucide="message-circle" class="vasto-icon"></i></div>
               <div class="empty-title">No posts yet</div>
               <p class="empty-sub">Be the first to post something to {{ group.name }}!</p>
             </div>
@@ -931,7 +936,7 @@
       {% else %}
         <div class="card">
           <div class="empty-state">
-            <div class="empty-icon"><i class="bi bi-lock-fill"></i></div>
+            <div class="empty-icon"><i aria-hidden="true" data-lucide="lock" class="vasto-icon vasto-icon--filled"></i></div>
             <div class="empty-title">Members Only</div>
             <p class="empty-sub">You have to be a member to view its content.</p>
           </div>
@@ -988,7 +993,7 @@
           </div>
           <div class="d-flex justify-content-end">
             <button type="submit" class="btn-modal-submit">
-              <i class="bi bi-check2"></i> Save Changes
+              <i aria-hidden="true" data-lucide="check" class="vasto-icon"></i> Save Changes
             </button>
           </div>
         </form>
@@ -1040,7 +1045,7 @@
       <!-- Sticky Search Bar -->
       <div class="modal-body people-modal-search pt-2 pb-0 sticky-top" id="personnelModalSearchContainer">
         <div class="search-form position-relative">
-          <i class="bi bi-search search-icon"></i>
+          <i aria-hidden="true" data-lucide="search" class="vasto-icon search-icon"></i>
           <input type="text" 
                  class="form-control search-input" 
                  id="personnelSearchInput"
@@ -1390,12 +1395,12 @@ document.addEventListener('htmx:afterSwap', function(evt) {
             <div>
               <input type="file" name="images" id="postImg" hidden accept="image/*" multiple>
               <label for="postImg" class="btn-attach">
-                <i class="bi bi-image"></i> Add Image
+                <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i> Add Image
               </label>
               <span id="imgName" style="font-size:0.72rem; color:var(--text-muted); margin-left:6px;"></span>
             </div>
             <button type="submit" class="btn-modal-submit">
-              <i class="bi bi-send-fill"></i> Post
+              <i aria-hidden="true" data-lucide="send" class="vasto-icon vasto-icon--filled"></i> Post
             </button>
           </div>
         </form>
@@ -1474,7 +1479,7 @@ document.addEventListener('htmx:afterSwap', function(evt) {
       </div>
       <div class="modal-body">
         <div style="text-align: center; padding: 2rem;">
-          <i class="bi bi-megaphone-fill" style="font-size: 3rem; color: var(--brand); margin-bottom: 1rem;"></i>
+          <i style="font-size: 3rem; color: var(--brand); margin-bottom: 1rem;" aria-hidden="true" data-lucide="megaphone" class="vasto-icon vasto-icon--filled"></i>
           <p style="font-size: 0.9rem; color: var(--text-secondary);">
             Announcements feature coming soon!
           </p>
@@ -1497,7 +1502,7 @@ document.addEventListener('htmx:afterSwap', function(evt) {
       </div>
       <div class="modal-body">
         <div style="text-align: center; padding: 2rem;">
-          <i class="bi bi-gear" style="font-size: 3rem; color: var(--brand); margin-bottom: 1rem;"></i>
+          <i style="font-size: 3rem; color: var(--brand); margin-bottom: 1rem;" aria-hidden="true" data-lucide="settings" class="vasto-icon"></i>
           <p style="font-size: 0.9rem; color: var(--text-secondary);">
             Group settings feature coming soon!
           </p>
@@ -1529,7 +1534,7 @@ document.addEventListener('htmx:afterSwap', function(evt) {
       <div class="modal-footer" style="border-top: 1px solid var(--border); padding: 1rem 1.4rem; display: flex; justify-content: space-between; align-items: center;">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" style="font-size: 0.8rem; padding: 0.5rem 1rem;">Cancel</button>
         <button type="button" id="autoChooseBtn" class="btn btn-primary" style="font-size: 0.8rem; padding: 0.5rem 1rem; display: none;">
-          <i class="bi bi-magic me-1"></i> Let System Choose
+          <i aria-hidden="true" data-lucide="wand-sparkles" class="vasto-icon me-1"></i> Let System Choose
         </button>
       </div>
     </div>
