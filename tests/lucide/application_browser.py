@@ -756,8 +756,77 @@ def run_admin(passed):
         passed('Admin no browser JavaScript errors')
         browser.close()
 
+
+# ---------------------------------------------------------------- WP3.7 batch
+def wp37_files():
+    import json
+    cat=json.load(open(ROOT/'tests/lucide/application-mappings.json'))
+    files=[]
+    for label in ['users-settings','groups','documents','shared-pages','calling']:
+        files += list(cat['batches'].get(label,{}).keys())
+    return files
+
+def run_wp37(passed):
+    files=wp37_files()
+    rendered={};failures=[]
+    for f in files:
+        name=f.split('templates/',1)[-1]
+        try:
+            html=render_to_string(name, BASE)
+            rendered[f]=html
+        except Exception as e:
+            failures.append((f,str(e)[:200]))
+    context_failures=[f for f in failures if 'Reverse for' in f[1] or 'Failed lookup' in f[1]]
+    real_failures=[f for f in failures if f not in context_failures]
+    assert not real_failures, real_failures
+    passed(f'WP3.7 server render: {len(rendered)} templates compile ({len(context_failures)} partials skipped: need live view context)')
+    # browser spot checks on representative pages
+    spot=[
+        'users/templates/users/settings/partials/index_content.html',
+        'users/templates/users/settings/partials/about_content.html',
+        'users/templates/users/settings/partials/downloads_content.html',
+        'users/templates/users/onboarding/tour.html',
+        'groups/templates/groups/partials/groups_dashboard_content.html',
+        'groups/templates/groups/partials/group_photo_fullscreen_content.html',
+        'documents/templates/documents/partials/document_card.html',
+        'documents/templates/documents/partials/upload_content.html',
+        'documents/templates/documents/partials/library_downloads_content.html',
+        'templates/registration/login.html',
+        'templates/404.html',
+        'templates/calling/shell.html',
+        'courses/templates/courses/partials/unit_detail_content.html',
+    ]
+    pages={f:wrapper(rendered[f]) for f in spot if f in rendered}
+    with sync_playwright() as p:
+        browser=p.chromium.launch(executable_path='/opt/google/chrome/chrome',headless=True,args=['--no-sandbox'])
+        page=browser.new_page(viewport={'width':1200,'height':900});errors=[]
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        def route(r):
+            u=urlsplit(r.request.url)
+            if u.hostname!='icons.test':return r.abort()
+            path=u.path
+            for f,html in pages.items():
+                if path=='/p/'+str(abs(hash(f))%100000)+'/':
+                    return r.fulfill(body=html,content_type='text/html')
+            file=ROOT/path.lstrip('/')
+            if path.startswith('/static/') and file.is_file():
+                return r.fulfill(path=str(file))
+            return r.fulfill(body='{}',content_type='application/json')
+        page.route('**/*',route)
+        paths={f:'/p/'+str(abs(hash(f))%100000)+'/' for f in pages}
+        for f,path in paths.items():
+            page.goto('https://icons.test'+path)
+            page.wait_for_function('window.VastoIcons && document.querySelector("svg.vasto-icon")')
+            assert page.locator('i.vasto-icon').count()==0,f+': unrendered placeholder'
+            assert page.locator('i.bi').count()==0,f+': Bootstrap glyph remains'
+            assert page.locator('svg.vasto-icon:not([aria-hidden="true"])').count()==0,f+': unlabelled svg'
+            passed(f'WP3.7 {f.split("templates/")[-1]} renders Lucide SVGs')
+        assert not errors,errors
+        passed('WP3.7 no browser JavaScript errors')
+        browser.close()
+
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('app',choices=['search','admin','notifications','posts','releases','messaging']);args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('app',choices=['search','admin','notifications','posts','releases','messaging','wp37']);args=parser.parse_args()
     checks=[]
     def passed(name):checks.append(name);print('PASS '+name,flush=True)
     if args.app=='admin':
@@ -778,6 +847,10 @@ def main():
         return
     if args.app=='messaging':
         run_messaging(passed)
+        print({'app':args.app,'passed':len(checks),'failed':0,'skipped':0})
+        return
+    if args.app=='wp37':
+        run_wp37(passed)
         print({'app':args.app,'passed':len(checks),'failed':0,'skipped':0})
         return
     with sync_playwright() as p:

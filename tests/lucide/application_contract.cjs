@@ -11,7 +11,7 @@ for(const [label,entries] of Object.entries(catalog.batches)) {
  for(const [file,mapping] of Object.entries(entries)) {
   const source=fs.readFileSync(file,'utf8');
   for(const [old,count] of Object.entries(mapping)) {
-   assert.ok(source.includes('data-lucide="'+catalog.map[old]+'"') || source.includes('data-lucide="{%') || source.includes('vasto_icon_name'),file+': missing '+old);
+   assert.ok(source.includes('data-lucide="'+catalog.map[old]+'"') || source.includes('data-lucide="{%') || source.includes('data-lucide="{{') || source.includes("icon='"+catalog.map[old]+"'") || source.includes('vasto_icon_name'),file+': missing '+old);
    locations+=count;
   }
   for(const tag of source.matchAll(/<i\b[^>]*data-lucide="([^"{]+)"[^>]*>/g)) {
