@@ -2,13 +2,16 @@
 import hashlib
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Prefetch
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import Throttled
 from rest_framework.response import Response
 from . import media, services
-from .models import Call
+from .models import Call, CallParticipant
+from .throttling import CallStartThrottle
 
 
 class StartInput(serializers.Serializer):
@@ -38,6 +41,13 @@ def result(data, status=200):
 def collection(request):
     if request.method == 'POST':
         media.require_configured()
+        # Call-scoped initiation throttle; raises Throttled (429) when the
+        # per-account rate is exceeded. Hang-up/decline actions are not
+        # throttled so users can always terminate calls safely.
+        throttle = CallStartThrottle()
+        if not throttle.allow_request(request, collection):
+            raise Throttled(wait=throttle.wait(),
+                            detail='Too many call attempts. Please try again later.')
         data = StartInput(data=request.data)
         data.is_valid(raise_exception=True)
         call = services.start(data.validated_data['conversation_id'], request.user, device_key(request))
@@ -47,7 +57,11 @@ def collection(request):
     calls = Call.objects.filter(
         participants__user=request.user, status__in=services.OPEN,
         conversation__members__user=request.user,
-    ).exclude(status='inviting', expires_at__lte=timezone.now()).order_by('-created_at')[:20]
+    ).exclude(status='inviting', expires_at__lte=timezone.now()).order_by('-created_at')
+    calls = calls.prefetch_related(Prefetch(
+        'participants',
+        queryset=CallParticipant.objects.select_related('user').order_by('user_id'),
+    ))[:20]
     return result({'calls': [services.snapshot(call) for call in calls]})
 
 

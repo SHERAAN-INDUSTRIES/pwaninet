@@ -284,6 +284,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '100/hour',
         'user': '1000/hour',
+        'call_start': os.environ.get('CALLING_START_RATE', '5/minute'),
         # Messaging throttling - FROZEN FOR MVP
         # 'message_send': '60/minute',
         # 'message_reaction': '30/minute',
@@ -537,6 +538,11 @@ CELERY_BEAT_SCHEDULE = {
     'users-expire-device-verifications': {
         'task': 'users.tasks.expire_device_verifications',
         'schedule': 900.0,  # every 15 minutes
+        'options': {'queue': 'default'},
+    },
+    'calling-reconcile-calls': {
+        'task': 'calling.tasks.reconcile_calls',
+        'schedule': float(os.environ.get('CALLING_RECONCILE_INTERVAL_SECONDS', '60')),
         'options': {'queue': 'default'},
     },
 }
@@ -1002,6 +1008,15 @@ INTERNAL_API_ALLOWED_IPS = os.environ.get('INTERNAL_API_ALLOWED_IPS', '127.0.0.1
 # until media cleanup and native incoming-call adapters are verified.
 CALLING_ENABLED = os.environ.get('CALLING_ENABLED', 'false').lower() == 'true'
 CALLING_RING_SECONDS = 45
+# Seconds without any participant signaling heartbeat before an active call
+# becomes a reconciliation candidate (LiveKit presence can still keep it alive).
+CALLING_ABANDON_SECONDS = int(os.environ.get('CALLING_ABANDON_SECONDS', '180'))
+# Per-recipient cooldown after a declined or missed call, in seconds.
+CALLING_RECALL_COOLDOWN_SECONDS = int(os.environ.get('CALLING_RECALL_COOLDOWN_SECONDS', '120'))
+# Bounded retries for failed LiveKit room deletion before giving up loudly.
+CALLING_CLEANUP_MAX_ATTEMPTS = int(os.environ.get('CALLING_CLEANUP_MAX_ATTEMPTS', '10'))
+# Timeout for each LiveKit server API call (presence check, room deletion).
+CALLING_LIVEKIT_TIMEOUT_SECONDS = float(os.environ.get('CALLING_LIVEKIT_TIMEOUT_SECONDS', '5'))
 LIVEKIT_URL = os.environ.get('LIVEKIT_URL', '')
 LIVEKIT_API_KEY = os.environ.get('LIVEKIT_API_KEY', '')
 LIVEKIT_API_SECRET = os.environ.get('LIVEKIT_API_SECRET', '')

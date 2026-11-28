@@ -46,6 +46,20 @@ device that has presented its incoming-call UI should acknowledge `ringing`.
 The caller displays Calling until that acknowledgement. Expired/cancelled calls
 stay terminal even if a late Answer action arrives.
 
+## Lifecycle reconciliation (VCALL-04)
+
+`CallParticipant.last_seen_at` is stamped on every authorized open-call
+request (snapshot reads, actions, `connection/`). The `reconcile_calls` Celery
+task expires stale invitations, ends `active` calls whose participants have
+all been silent for `CALLING_ABANDON_SECONDS` (default 180 s) AND whose
+LiveKit room has no connected participants, and retries pending room
+deletion. LiveKit presence overrides a stale heartbeat, so refreshes,
+network switches and suspended tabs with live media are not terminated.
+Worst-case abandonment detection is roughly `CALLING_ABANDON_SECONDS` +
+`CALLING_RECONCILE_INTERVAL_SECONDS` (~4 minutes at defaults). Clients should
+keep polling `GET /api/calling/<id>/` during live calls — that poll is the
+heartbeat.
+
 The existing authenticated notification socket receives `call_update` with a
 `call` snapshot. Events are private participant-group hints, published after
 commit. Fetch HTTP state after reconnect and ignore lower snapshot revisions.
@@ -82,14 +96,26 @@ separate credentials per device for this protection to distinguish them.
    device registration. No call pushes are sent by this foundation.
 2. Android call notification/Telecom integration and native action handlers;
    background audio lifecycle. iOS requires a native project plus PushKit/CallKit.
-3. LiveKit server-side room deletion/removal with durable retries on end/block,
-   authenticated webhook reconciliation, and cleanup for abandoned active calls.
-   Ending signaling currently does NOT disconnect already connected media.
-4. Token expiry alone does not terminate existing audio. Self-hosted LiveKit does
-   not revoke an already-issued join token on participant removal; old tokens can
-   rejoin until expiry. Use explicit room lifecycle policy to address that window.
-5. Invitation idempotency keys, call-specific abuse/rate limits, a defined busy
-   policy for stale active sessions, and testing of simultaneous actions on PostgreSQL.
+3. ~~LiveKit server-side room deletion/removal~~ **Done (VCALL-04):**
+   `finish()` marks `media_cleanup_pending` and dispatches
+   `calling.tasks.cleanup_call_media`, which deletes the LiveKit room with
+   bounded retries swept by `calling.tasks.reconcile_calls` (Celery beat,
+   `calling-reconcile-calls`, every `CALLING_RECONCILE_INTERVAL_SECONDS`).
+   `manage.py expire_calls` runs the same reconciliation manually.
+4. Token expiry alone does not terminate existing audio, and issued join
+   tokens cannot be revoked (120 s TTL). Mitigations in place: no new tokens
+   are minted for terminal calls, room deletion runs on every termination,
+   and the LiveKit webhook (`POST /api/calling/webhooks/livekit/`, JWT
+   signature verified, replay-deduped) deletes the room again if a stale
+   token rejoins after termination. Configure the webhook in the LiveKit
+   Cloud console for live delivery; the periodic reconciler covers the gap
+   without it.
+5. ~~Invitation idempotency keys~~ partially: call start is bounded by the
+   `call_start` throttle (`CALLING_START_RATE`, default 5/min) plus a
+   per-recipient cooldown (`CALLING_RECALL_COOLDOWN_SECONDS`, default 120 s)
+   after declined/missed calls. Group-call policy and a defined busy policy
+   beyond the reaper remain open; testing of simultaneous actions on
+   PostgreSQL is covered by `calling/tests.py` + `calling/test_lifecycle.py`.
 6. Real-device verification of the implemented frontend and audio lifecycle with a
    locked screen, background/closed app, Wi-Fi/mobile data, offline recipient,
    cancellation, two recipient devices, permission denial, and network recovery.

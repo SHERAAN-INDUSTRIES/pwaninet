@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import jwt
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -140,6 +141,9 @@ class CallingTests(TestCase):
         call = services.transition(call.pk, self.recipient, 'phone', 'decline')
         self.assertEqual(call.status, 'declined')
         self.assertEqual(call.participants.get(user=self.recipient).status, 'declined')
+        # VCALL-04: a declined call imposes a recall cooldown; clear it to
+        # verify participant state was released.
+        cache.clear()
         self.assertNotEqual(self.start().pk, call.pk)
 
     def test_recovery_only_returns_own_open_calls(self):
@@ -154,7 +158,8 @@ class CallingTests(TestCase):
         from io import StringIO
         call = self.start()
         Call.objects.filter(pk=call.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
-        call_command('expire_calls', stdout=StringIO())
+        with patch('calling.media.delete_room', return_value=True):
+            call_command('expire_calls', stdout=StringIO())
         call.refresh_from_db()
         self.assertEqual(call.status, 'missed')
 

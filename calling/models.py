@@ -25,6 +25,10 @@ class Call(models.Model):
     history_message = models.OneToOneField('messaging.Message', null=True, blank=True,
         on_delete=models.SET_NULL, related_name='voice_call_record')
     revision = models.PositiveIntegerField(default=1)
+    # Set when LiveKit room cleanup failed after a terminal transition;
+    # the reconciliation task retries until cleared.
+    media_cleanup_pending = models.BooleanField(default=False)
+    media_cleanup_attempts = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         constraints = [models.UniqueConstraint(
@@ -53,6 +57,9 @@ class CallParticipant(models.Model):
     status = models.CharField(max_length=12, choices=Status.choices)
     # Authenticated session key or hash of the API token. Never supplied by the client.
     answered_by = models.CharField(max_length=64, blank=True)
+    # Last authorized signaling interaction (snapshot read or action). Acts as
+    # the heartbeat the reconciliation task uses to detect abandoned calls.
+    last_seen_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['call', 'user'], name='calling_unique_participant')]
