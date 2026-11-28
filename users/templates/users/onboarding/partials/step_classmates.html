@@ -64,7 +64,7 @@
               hx-target="#step-classmates-container"
               hx-swap="outerHTML"
               hx-disabled-elt="this">
-        <span class="follow-all-idle"><i class="bi bi-people-fill"></i> Follow All Suggested</span>
+        <span class="follow-all-idle"><i aria-hidden="true" data-lucide="users" class="vasto-icon vasto-icon--filled"></i> Follow All Suggested</span>
         <span class="follow-all-loading"><span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Creating connections…</span>
       </button>
     {% endif %}
@@ -72,7 +72,7 @@
 
   {% if all_followed %}
     <div class="alert alert-success border-0 rounded-4 p-3 mb-4 d-flex align-items-center gap-3">
-      <i class="bi bi-check-circle-fill fs-4 text-success"></i>
+      <i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled fs-4 text-success"></i>
       <div>
         <div class="fw-bold">Awesome! You've connected with your classmates.</div>
         <div class="small text-muted">Their updates will appear in your feed. Proceed to Step 2 to explore groups.</div>
@@ -117,7 +117,7 @@
                               hx-post="{% url 'users:toggle_follow' classmate.username %}?source=onboarding"
                               hx-target="#onboarding-follow-btn-{{ classmate.id }}"
                               hx-swap="outerHTML">
-                        <i class="bi bi-check2"></i> Following
+                        <i aria-hidden="true" data-lucide="check" class="vasto-icon"></i> Following
                       </button>
                     {% else %}
                       <button class="btn btn-sm btn-primary rounded-pill px-3 py-1 fw-bold onboarding-follow-btn shadow-xs"
@@ -125,7 +125,7 @@
                               hx-post="{% url 'users:toggle_follow' classmate.username %}?source=onboarding"
                               hx-target="#onboarding-follow-btn-{{ classmate.id }}"
                               hx-swap="outerHTML">
-                        <i class="bi bi-person-plus-fill"></i> Follow
+                        <i aria-hidden="true" data-lucide="user-round-plus" class="vasto-icon vasto-icon--filled"></i> Follow
                       </button>
                     {% endif %}
                   </div>
@@ -133,7 +133,7 @@
 
                 <div class="d-flex align-items-center gap-1 gap-sm-2 flex-wrap mt-2">
                   <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-20 rounded-pill px-2 py-1" style="font-size: 0.72rem;">
-                    <i class="bi bi-mortarboard-fill me-1"></i>{{ classmate.recommendation_reason }}
+                    <i aria-hidden="true" data-lucide="graduation-cap" class="vasto-icon vasto-icon--filled me-1"></i>{{ classmate.recommendation_reason }}
                   </span>
                   {% if classmate.academic_level %}
                     <span class="badge bg-light text-secondary academic-badge rounded-pill px-2 py-1" style="font-size: 0.72rem;">
@@ -159,7 +159,7 @@
     </div>
   {% else %}
     <div class="text-center py-5 px-4 classmate-card">
-      <i class="bi bi-mortarboard text-muted display-5"></i>
+      <i aria-hidden="true" data-lucide="graduation-cap" class="vasto-icon text-muted display-5"></i>
       <h5 class="fw-bold mt-3 mb-1">No classmates found yet</h5>
       <p class="text-muted small mb-3">You're one of the first students from your course to join! You can explore groups in the next step.</p>
     </div>

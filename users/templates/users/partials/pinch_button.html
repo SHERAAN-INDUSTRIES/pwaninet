@@ -12,12 +12,12 @@
             <button type="submit"
                     class="btn btn-primary w-100 rounded-pill fw-bold mb-2"
                     title="Pinch this profile">
-                <i class="bi bi-hand-index-thumb me-1"></i>Pinch
+                <i aria-hidden="true" data-lucide="pointer" class="vasto-icon me-1"></i>Pinch
             </button>
         </form>
     {% else %}
         <button class="btn btn-outline-secondary w-100 rounded-pill fw-bold mb-2" disabled>
-            <i class="bi bi-hand-index-thumb-fill me-1"></i>Pinched Today
+            <i aria-hidden="true" data-lucide="pointer" class="vasto-icon me-1"></i>Pinched Today
         </button>
     {% endif %}
 {% endif %}

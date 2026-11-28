@@ -8,7 +8,7 @@
     <!-- Wizard Header -->
     <div class="text-center mb-3 mb-md-5">
       <div class="d-inline-flex align-items-center justify-content-center bg-primary bg-opacity-10 text-primary rounded-circle mb-2 mb-md-3" style="width: 52px; height: 52px;">
-        <i class="bi bi-compass-fill fs-3"></i>
+        <i aria-hidden="true" data-lucide="compass" class="vasto-icon vasto-icon--filled fs-3"></i>
       </div>
       <h2 class="fw-bold display-6 mb-2 wizard-header-title">Welcome to vasto, {{ request.user.first_name|default:request.user.username }}!</h2>
       <p class="text-muted mx-auto px-2" style="max-width: 520px; font-size: 0.95rem;">
@@ -23,7 +23,7 @@
                 onclick="goToStep(1)">
           <span class="step-num-badge">1</span> Find Classmates
         </button>
-        <i class="bi bi-chevron-right text-muted small d-none d-sm-inline-block"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon text-muted small d-none d-sm-inline-block"></i>
         <button type="button"
                 id="tab-btn-2"
                 class="btn rounded-pill px-3 px-md-4 py-2 fw-bold d-flex align-items-center gap-2 stepper-tab text-muted"
@@ -48,7 +48,7 @@
             Skip for now
           </a>
           <button type="button" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-sm d-flex align-items-center gap-2" onclick="goToStep(2)">
-            Continue to Groups <i class="bi bi-arrow-right"></i>
+            Continue to Groups <i aria-hidden="true" data-lucide="arrow-right" class="vasto-icon"></i>
           </button>
         </div>
       </div>
@@ -59,10 +59,10 @@
         
         <div class="d-flex align-items-center justify-content-between pt-4 mt-4 border-top flex-wrap gap-2">
           <button type="button" class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold" onclick="goToStep(1)">
-            <i class="bi bi-arrow-left"></i> Back
+            <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> Back
           </button>
           <a href="{% url 'users:onboarding_complete' %}" class="btn btn-success rounded-pill px-4 py-2 fw-bold shadow-sm d-flex align-items-center gap-2">
-            Finish & Go to Feed <i class="bi bi-check2-circle"></i>
+            Finish & Go to Feed <i aria-hidden="true" data-lucide="circle-check" class="vasto-icon"></i>
           </a>
         </div>
       </div>

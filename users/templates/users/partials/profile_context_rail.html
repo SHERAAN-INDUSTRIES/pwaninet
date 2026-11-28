@@ -26,7 +26,7 @@
                hx-trigger="click consume"
                class="photo-edit-icon"
                onclick="event.stopPropagation()"
-               aria-label="Edit cover photo"><i class="bi bi-camera-fill"></i></a>
+               aria-label="Edit cover photo"><i aria-hidden="true" data-lucide="camera" class="vasto-icon"></i></a>
             {% endif %}
             <div class="avatar-wrapper">
                 <div class="avatar-inner">
@@ -55,7 +55,7 @@
                        hx-history="true"
                        class="photo-edit-icon"
                        onclick="event.stopPropagation()"
-                       aria-label="Edit profile photo"><i class="bi bi-camera-fill"></i></a>
+                       aria-label="Edit profile photo"><i aria-hidden="true" data-lucide="camera" class="vasto-icon"></i></a>
                     {% endif %}
                 </div>
                 {% with badge=profile_user|get_global_role_badge %}
@@ -81,7 +81,7 @@
                 </div>
                 {% else %}
                 <p class="small mb-0 text-secondary italic">
-                    <i class="bi bi-shield-lock me-1"></i>
+                    <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon me-1"></i>
                     "{{ profile_user.get_display_bio }}"
                 </p>
                 {% endif %}
@@ -103,24 +103,24 @@
                        hx-push-url="true"
                        hx-history="true"
                        class="btn btn-outline-secondary rounded-pill fw-bold btn-sm">
-                        <i class="bi bi-gear-wide-connected me-1"></i> {% trans "UPDATE PROFILE" %}
+                        <i aria-hidden="true" data-lucide="settings-2" class="vasto-icon me-1"></i> {% trans "UPDATE PROFILE" %}
                     </a>
                     <a href="{% url 'documents:academic:dashboard' %}"
                        data-bypass-htmx="true"
                        hx-boost="false"
                        class="btn btn-outline-primary rounded-pill fw-bold btn-sm">
-                        <i class="bi bi-mortarboard me-1"></i> {% trans "DASHBOARD" %}
+                        <i aria-hidden="true" data-lucide="graduation-cap" class="vasto-icon me-1"></i> {% trans "DASHBOARD" %}
                     </a>
                     <a href="{% url 'users:settings' %}" class="btn btn-outline-info rounded-pill fw-bold btn-sm" hx-get="{% url 'users:settings' %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-                        <i class="bi bi-gear me-1"></i> {% trans "SETTINGS" %}
+                        <i aria-hidden="true" data-lucide="settings" class="vasto-icon me-1"></i> {% trans "SETTINGS" %}
                     </a>
                     <button type="button" class="btn btn-outline-primary w-100 rounded-pill btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#accountSwitcherModal">
-                        <i class="bi bi-arrow-repeat me-2"></i>{% trans "SWITCH ACCOUNT" %}
+                        <i aria-hidden="true" data-lucide="refresh-cw" class="vasto-icon me-2"></i>{% trans "SWITCH ACCOUNT" %}
                     </button>
                     <form action="{% url 'users:logout' %}" method="POST" class="m-0">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-outline-danger w-100 rounded-pill btn-sm fw-bold">
-                            <i class="bi bi-box-arrow-right me-2"></i>{% trans "LOGOUT" %}
+                            <i aria-hidden="true" data-lucide="log-out" class="vasto-icon me-2"></i>{% trans "LOGOUT" %}
                         </button>
                     </form>
                 </div>
@@ -199,7 +199,7 @@
         <div class="card-body p-3">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2" style="font-size: 0.92rem;">
-                    <i class="bi bi-mortarboard-fill text-primary"></i>
+                    <i aria-hidden="true" data-lucide="graduation-cap" class="vasto-icon text-primary"></i>
                     {% trans "Academic Info" %}
                 </h6>
                 {% if request.user == profile_user %}
@@ -277,7 +277,7 @@
                        hx-swap="innerHTML"
                        hx-push-url="true"
                        class="btn btn-sm btn-outline-primary rounded-pill py-1 px-3 small">
-                        <i class="bi bi-pencil-square me-1"></i>{% trans "Edit Academic Info" %}
+                        <i aria-hidden="true" data-lucide="square-pen" class="vasto-icon me-1"></i>{% trans "Edit Academic Info" %}
                     </a>
                 </div>
                 {% endif %}
@@ -295,7 +295,7 @@
         <div class="card-body p-3">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2" style="font-size: 0.9rem;">
-                    <i class="bi bi-trophy text-warning"></i>
+                    <i aria-hidden="true" data-lucide="trophy" class="vasto-icon text-warning"></i>
                     {% trans "Profile Completion" %}
                 </h6>
                 <span class="fw-bold small text-primary">{{ user_completion }}%</span>
@@ -312,16 +312,16 @@
             <div class="p-2 bg-light rounded profile-suggestions-box small mt-2" style="font-size: 0.78rem;">
                 <span class="text-muted mb-1 d-block fw-semibold">{% trans "Suggestions to improve:" %}</span>
                 {% if not profile_user.headline %}
-                <span class="text-secondary d-block"><i class="bi bi-plus-circle me-1"></i>{% trans "Add a headline" %}</span>
+                <span class="text-secondary d-block"><i aria-hidden="true" data-lucide="circle-plus" class="vasto-icon me-1"></i>{% trans "Add a headline" %}</span>
                 {% endif %}
                 {% if not profile_user.skills %}
-                <span class="text-secondary d-block"><i class="bi bi-plus-circle me-1"></i>{% trans "Add skills" %}</span>
+                <span class="text-secondary d-block"><i aria-hidden="true" data-lucide="circle-plus" class="vasto-icon me-1"></i>{% trans "Add skills" %}</span>
                 {% endif %}
                 {% if not profile_user.projects %}
-                <span class="text-secondary d-block"><i class="bi bi-plus-circle me-1"></i>{% trans "Add projects" %}</span>
+                <span class="text-secondary d-block"><i aria-hidden="true" data-lucide="circle-plus" class="vasto-icon me-1"></i>{% trans "Add projects" %}</span>
                 {% endif %}
                 {% if not profile_user.interests %}
-                <span class="text-secondary d-block"><i class="bi bi-plus-circle me-1"></i>{% trans "Add interests" %}</span>
+                <span class="text-secondary d-block"><i aria-hidden="true" data-lucide="circle-plus" class="vasto-icon me-1"></i>{% trans "Add interests" %}</span>
                 {% endif %}
             </div>
             {% endif %}
@@ -336,7 +336,7 @@
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="card-body p-3">
             <h6 class="fw-bold mb-3 text-dark d-flex align-items-center gap-2" style="font-size: 0.92rem;">
-                <i class="bi bi-person text-primary"></i>
+                <i aria-hidden="true" data-lucide="user" class="vasto-icon text-primary"></i>
                 {% trans "About" %} {{ profile_user.username }}
             </h6>
 
@@ -354,13 +354,13 @@
             <div class="mb-3">
                 <span class="badge {% if profile_user.collaboration_status == 'not_looking' %}bg-secondary{% else %}bg-success{% endif %} rounded-pill">
                     {% if profile_user.collaboration_status == 'open_to_projects' %}
-                        <i class="bi bi-people-fill me-1"></i>{% trans "Open to Projects" %}
+                        <i aria-hidden="true" data-lucide="users" class="vasto-icon me-1"></i>{% trans "Open to Projects" %}
                     {% elif profile_user.collaboration_status == 'open_to_study_groups' %}
-                        <i class="bi bi-collection-fill me-1"></i>{% trans "Open to Study Groups" %}
+                        <i aria-hidden="true" data-lucide="library-big" class="vasto-icon me-1"></i>{% trans "Open to Study Groups" %}
                     {% elif profile_user.collaboration_status == 'open_to_networking' %}
-                        <i class="bi bi-globe me-1"></i>{% trans "Open to Networking" %}
+                        <i aria-hidden="true" data-lucide="globe" class="vasto-icon me-1"></i>{% trans "Open to Networking" %}
                     {% else %}
-                        <i class="bi bi-person-x-fill me-1"></i>{% trans "Not Looking" %}
+                        <i aria-hidden="true" data-lucide="user-round-x" class="vasto-icon me-1"></i>{% trans "Not Looking" %}
                     {% endif %}
                 </span>
             </div>
@@ -393,7 +393,7 @@
                     <p class="small text-muted mb-1">{{ project.description }}</p>
                     {% if project.link %}
                     <a href="{{ project.link }}" target="_blank" class="small text-primary text-decoration-none">
-                        {% trans "View Project" %} <i class="bi bi-box-arrow-up-right ms-1"></i>
+                        {% trans "View Project" %} <i aria-hidden="true" data-lucide="external-link" class="vasto-icon ms-1"></i>
                     </a>
                     {% endif %}
                 </div>
@@ -417,7 +417,7 @@
                     {% endif %}
                     {% if profile_user.portfolio_url %}
                     <a href="{{ profile_user.portfolio_url }}" target="_blank" class="small text-decoration-none d-flex align-items-center gap-2 text-secondary">
-                        <i class="bi bi-globe text-info fs-6"></i> Portfolio
+                        <i aria-hidden="true" data-lucide="globe" class="vasto-icon text-info fs-6"></i> Portfolio
                     </a>
                     {% endif %}
                     {% if profile_user.twitter_url %}
@@ -435,7 +435,7 @@
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="card-body p-3 text-center">
             <h6 class="fw-bold mb-2 text-dark d-flex align-items-center justify-content-center gap-2" style="font-size: 0.92rem;">
-                <i class="bi bi-person text-primary"></i>
+                <i aria-hidden="true" data-lucide="user" class="vasto-icon text-primary"></i>
                 {% trans "About You" %}
             </h6>
             <p class="text-muted small mb-3">{% trans "Add your headline, skills, and projects to complete your profile." %}</p>
@@ -446,7 +446,7 @@
                hx-swap="innerHTML"
                hx-push-url="true"
                hx-history="true">
-                <i class="bi bi-pencil me-1"></i>{% trans "Add Profile Details" %}
+                <i aria-hidden="true" data-lucide="pencil" class="vasto-icon me-1"></i>{% trans "Add Profile Details" %}
             </a>
         </div>
     </div>
@@ -456,7 +456,7 @@
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="card-body p-3">
             <h6 class="fw-bold mb-2 text-dark d-flex align-items-center gap-2" style="font-size: 0.9rem;">
-                <i class="bi bi-lightning-charge-fill text-warning"></i>
+                <i aria-hidden="true" data-lucide="zap" class="vasto-icon text-warning"></i>
                 {% trans "Shortcuts" %}
             </h6>
             <div class="d-flex flex-column gap-2">
@@ -468,8 +468,8 @@
                     hx-swap="innerHTML"
                     hx-push-url="true"
                     hx-history="true">
-                    <span><i class="bi bi-pencil me-2"></i>{% trans "Edit Profile" %}</span>
-                    <i class="bi bi-chevron-right small"></i>
+                    <span><i aria-hidden="true" data-lucide="pencil" class="vasto-icon me-2"></i>{% trans "Edit Profile" %}</span>
+                    <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon small"></i>
                 </a>
                 <a href="{% url 'users:settings' %}"
                     class="btn btn-outline-secondary btn-sm rounded-pill d-flex align-items-center justify-content-between px-3"
@@ -478,8 +478,8 @@
                     hx-swap="innerHTML"
                     hx-push-url="true"
                     hx-history="true">
-                    <span><i class="bi bi-gear me-2"></i>{% trans "Settings" %}</span>
-                    <i class="bi bi-chevron-right small"></i>
+                    <span><i aria-hidden="true" data-lucide="settings" class="vasto-icon me-2"></i>{% trans "Settings" %}</span>
+                    <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon small"></i>
                 </a>
                 {% endif %}
                 <a href="{% url 'documents:home' %}"
@@ -489,8 +489,8 @@
                     hx-swap="innerHTML"
                     hx-push-url="true"
                     hx-history="true">
-                    <span><i class="bi bi-folder2-open me-2"></i>{% trans "Course Materials" %}</span>
-                    <i class="bi bi-chevron-right small"></i>
+                    <span><i aria-hidden="true" data-lucide="folder-open" class="vasto-icon me-2"></i>{% trans "Course Materials" %}</span>
+                    <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon small"></i>
                 </a>
                 <a href="{% url 'groups:groups_dashboard' %}"
                     class="btn btn-outline-primary btn-sm rounded-pill d-flex align-items-center justify-content-between px-3"
@@ -499,8 +499,8 @@
                     hx-swap="innerHTML"
                     hx-push-url="true"
                     hx-history="true">
-                    <span><i class="bi bi-people me-2"></i>{% trans "All Groups" %}</span>
-                    <i class="bi bi-chevron-right small"></i>
+                    <span><i aria-hidden="true" data-lucide="users" class="vasto-icon me-2"></i>{% trans "All Groups" %}</span>
+                    <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon small"></i>
                 </a>
             </div>
         </div>

@@ -2,7 +2,7 @@
 
 <div class="page-header">
   <a href="{% url 'users:settings' %}" class="back-link" hx-get="{% url 'users:settings' %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-    <i class="bi bi-arrow-left"></i> {% trans "Back to Settings" %}
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Settings" %}
   </a>
   <h1 class="page-title">{% trans "About vasto" %}</h1>
   <p class="page-subtitle">{% trans "Version information and support resources" %}</p>
@@ -11,7 +11,7 @@
 <div class="settings-list-container">
   <div class="settings-list-header">
     <div class="settings-list-header-icon">
-      <i class="bi bi-info-circle"></i>
+      <i aria-hidden="true" data-lucide="info" class="vasto-icon"></i>
     </div>
     <div class="settings-list-header-content">
       <div class="settings-list-header-title">{% trans "App Information" %}</div>
@@ -44,7 +44,7 @@
 <div class="settings-list-container">
   <div class="settings-list-header">
     <div class="settings-list-header-icon">
-      <i class="bi bi-box-seam"></i>
+      <i aria-hidden="true" data-lucide="package" class="vasto-icon"></i>
     </div>
     <div class="settings-list-header-content">
       <div class="settings-list-header-title">{% trans "Release Center" %}</div>
@@ -61,7 +61,7 @@
          hx-push-url="true"
          hx-history="true"
          class="update-link">
-        <i class="bi bi-box-seam"></i> {% trans "Release Center" %}
+        <i aria-hidden="true" data-lucide="package" class="vasto-icon"></i> {% trans "Release Center" %}
       </a>
       {% if current_release %}
       <a href="/system/releases/{{ current_release.id }}/"
@@ -71,7 +71,7 @@
          hx-push-url="true"
          hx-history="true"
          class="update-link">
-        <i class="bi bi-info-circle"></i> {% trans "Current Release Details" %}
+        <i aria-hidden="true" data-lucide="info" class="vasto-icon"></i> {% trans "Current Release Details" %}
       </a>
       {% endif %}
     </div>
@@ -81,14 +81,14 @@
 <div class="settings-list-container">
   <div class="settings-list-item expandable" data-target="licenses">
     <div class="settings-list-icon">
-      <i class="bi bi-file-text"></i>
+      <i aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
     </div>
     <div class="settings-list-content">
       <div class="settings-list-title">Licenses</div>
       <div class="settings-list-subtitle">Open source licenses and attributions</div>
     </div>
     <div class="settings-list-chevron">
-      <i class="bi bi-chevron-right"></i>
+      <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
     </div>
   </div>
 
@@ -137,6 +137,13 @@
     color: white;
   }
 
+
+  .settings-list-header-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: white;
+  
+    --vasto-icon-size: 1.25rem;}
+
   .settings-list-header-content {
     flex: 1;
     min-width: 0;
@@ -177,7 +184,17 @@
     transition: transform 0.3s ease;
   }
 
+
+  .settings-list-item.expandable .settings-list-chevron .vasto-icon {
+    transition: transform 0.3s ease;
+  }
+
   .settings-list-item.expandable.expanded .settings-list-chevron i {
+    transform: rotate(90deg);
+  }
+
+
+  .settings-list-item.expandable.expanded .settings-list-chevron .vasto-icon {
     transform: rotate(90deg);
   }
 
@@ -200,6 +217,13 @@
     font-size: 1.25rem;
     color: var(--brand);
   }
+
+
+  .settings-list-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: var(--brand);
+  
+    --vasto-icon-size: 1.25rem;}
 
   .settings-list-content {
     flex: 1;
@@ -228,6 +252,12 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-list-chevron .vasto-icon {
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   .settings-expandable-content {
     max-height: 0;
     overflow: hidden;
@@ -254,6 +284,14 @@
     margin-bottom: 1rem;
     opacity: 0.5;
   }
+
+
+  .placeholder-section .vasto-icon {
+    font-size: 2.5rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+  
+    --vasto-icon-size: 2.5rem;}
 
   .update-info {
     display: grid;
@@ -345,6 +383,11 @@
   }
 
   [data-theme="dark"] .settings-list-icon i {
+    color: var(--primary, #818cf8);
+  }
+
+
+  [data-theme="dark"] .settings-list-icon .vasto-icon {
     color: var(--primary, #818cf8);
   }
 

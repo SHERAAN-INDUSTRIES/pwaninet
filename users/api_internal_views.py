@@ -19,6 +19,31 @@ logger = logging.getLogger(__name__)
 User = get_user_model()
 
 
+def _resolved_avatar_url(user, request=None):
+    """VPERF-01C: shared avatar resolution; absolute for service consumers."""
+    from pwaninet.default_assets import resolve_avatar
+    url = resolve_avatar(user, bundled_default=False)['url']
+    return request.build_absolute_uri(url) if request is not None else url
+
+
+def _resolved_cover_url(user, request=None):
+    from pwaninet.default_assets import resolve_cover
+    url = resolve_cover(user.cover_photo, user, 'profile-cover', bundled_default=False)['url']
+    return request.build_absolute_uri(url) if request is not None else url
+
+
+def _resolved_group_avatar_url(group, request=None):
+    from pwaninet.default_assets import resolve_group_avatar
+    url = resolve_group_avatar(group, bundled_default=False)['url']
+    return request.build_absolute_uri(url) if request is not None else url
+
+
+def _resolved_group_cover_url(group, request=None):
+    from pwaninet.default_assets import resolve_cover
+    url = resolve_cover(group.cover_photo, group, 'group-cover', bundled_default=False)['url']
+    return request.build_absolute_uri(url) if request is not None else url
+
+
 class InternalAPIRateThrottle(UserRateThrottle):
     """Custom rate limiter for internal API."""
     rate = '100/minute'
@@ -67,8 +92,8 @@ def internal_user_profile(request, user_id):
         'email_verified': getattr(user, 'email_verified', False),
         'first_name': user.first_name,
         'last_name': user.last_name,
-        'profile_pic': user.profile_pic.url if user.profile_pic else None,
-        'cover_photo': user.cover_photo.url if user.cover_photo else None,
+        'profile_pic': _resolved_avatar_url(user, request),
+        'cover_photo': _resolved_cover_url(user, request),
         'bio': user.bio,
         'headline': user.headline,
         'interests': user.interests,
@@ -360,8 +385,8 @@ def internal_user_groups(request, user_id):
                     'name': membership.group.name,
                     'description': membership.group.description,
                     'is_official': membership.group.is_official,
-                    'group_pic': membership.group.group_pic.url if membership.group.group_pic else None,
-                    'cover_photo': membership.group.cover_photo.url if membership.group.cover_photo else None,
+                    'group_pic': _resolved_group_avatar_url(membership.group, request),
+                    'cover_photo': _resolved_group_cover_url(membership.group, request),
                     'created_at': membership.group.created_at.isoformat(),
                     'programme': {
                         'id': membership.group.programme.id,
@@ -659,7 +684,7 @@ def internal_user_follows(request, user_id):
                 'last_name': followed.last_name,
                 'headline': followed.headline,
                 'bio': followed.bio,
-                'profile_pic': followed.profile_pic.url if followed.profile_pic else None,
+                'profile_pic': _resolved_avatar_url(followed, request),
                 'institution': {
                     'id': followed.institution.id,
                     'name': followed.institution.name,

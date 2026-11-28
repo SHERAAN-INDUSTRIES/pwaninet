@@ -164,16 +164,16 @@
 </div>
 
 <button type="button" class="btn-check-updates" id="check-updates-btn">
-  <i class="bi bi-arrow-clockwise"></i> Check for Updates
+  <i aria-hidden="true" data-lucide="rotate-cw" class="vasto-icon"></i> Check for Updates
 </button>
 
 <div class="update-links">
   <a href="/system/releases/" class="update-link">
-    <i class="bi bi-box-seam"></i> Release Center
+    <i aria-hidden="true" data-lucide="package" class="vasto-icon"></i> Release Center
   </a>
   {% if current_release %}
   <a href="/system/releases/{{ current_release.id }}/" class="update-link">
-    <i class="bi bi-info-circle"></i> Current Release Details
+    <i aria-hidden="true" data-lucide="info" class="vasto-icon"></i> Current Release Details
   </a>
   {% endif %}
 </div>
@@ -205,7 +205,7 @@
   async function checkForUpdates() {
     const btn = document.getElementById('check-updates-btn');
     btn.disabled = true;
-    btn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Checking...';
+    btn.innerHTML = '<i aria-hidden="true" data-lucide="rotate-cw" class="vasto-icon"></i> Checking...';
 
     try {
       let query = '';
@@ -268,7 +268,7 @@
       statusText.textContent = 'Check failed';
     } finally {
       btn.disabled = false;
-      btn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Check for Updates';
+      btn.innerHTML = '<i aria-hidden="true" data-lucide="rotate-cw" class="vasto-icon"></i> Check for Updates';
     }
   }
 </script>

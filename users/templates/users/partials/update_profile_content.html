@@ -282,7 +282,7 @@
   <!-- ── Page Header ── -->
   <div class="page-header">
     <div class="page-eyebrow">
-      <i class="bi bi-person-gear"></i> Profile Settings
+      <i aria-hidden="true" data-lucide="user-cog" class="vasto-icon"></i> Profile Settings
     </div>
     <h1 class="page-title">Edit Profile</h1>
   </div>
@@ -296,7 +296,7 @@
         <div class="avatar-wrap">
           <img src="{{ user.profile_pic.url }}" class="avatar-img" alt="Profile Picture">
           <div class="avatar-badge">
-            <i class="bi bi-camera-fill"></i>
+            <i aria-hidden="true" data-lucide="camera" class="vasto-icon"></i>
           </div>
         </div>
         <p class="avatar-label">Current Avatar</p>
@@ -321,7 +321,7 @@
                   <input type="file" name="{{ field.name }}" id="{{ field.auto_id }}" accept="image/*" style="display: none;">
                   <label for="{{ field.auto_id }}" style="cursor: pointer; display: block;">
                     <div class="file-upload-icon">
-                      <i class="bi bi-image"></i>
+                      <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i>
                     </div>
                     <div class="file-upload-text">Click to upload new photo</div>
                   </label>
@@ -331,7 +331,7 @@
                   <input type="file" name="{{ field.name }}" id="{{ field.auto_id }}" accept="image/*" style="display: none;">
                   <label for="{{ field.auto_id }}" style="cursor: pointer; display: block;">
                     <div class="file-upload-icon">
-                      <i class="bi bi-image"></i>
+                      <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i>
                     </div>
                     <div class="file-upload-text">Click to upload cover photo</div>
                   </label>
@@ -339,7 +339,7 @@
               {% elif field.name == 'skills' %}
                 {{ field }}
                 <div class="field-help">
-                  <i class="bi bi-info-circle me-1"></i>
+                  <i aria-hidden="true" data-lucide="info" class="vasto-icon me-1"></i>
                   Enter one skill per line. Example:<br>
                   <code style="background: var(--brand-light); padding: 2px 6px; border-radius: 4px;">Python</code><br>
                   <code style="background: var(--brand-light); padding: 2px 6px; border-radius: 4px;">JavaScript</code><br>
@@ -348,7 +348,7 @@
               {% elif field.name == 'projects' %}
                 {{ field }}
                 <div class="field-help">
-                  <i class="bi bi-info-circle me-1"></i>
+                  <i aria-hidden="true" data-lucide="info" class="vasto-icon me-1"></i>
                   Format: <code style="background: var(--brand-light); padding: 2px 6px; border-radius: 4px;">Title|Description|Link</code> (one per line)<br>
                   Example:<br>
                   <code style="background: var(--brand-light); padding: 2px 6px; border-radius: 4px; display: block; margin: 4px 0;">My Portfolio|Personal website|https://mysite.com</code>
@@ -357,7 +357,7 @@
               {% elif field.name == 'interests' %}
                 {{ field }}
                 <div class="field-help">
-                  <i class="bi bi-info-circle me-1"></i>
+                  <i aria-hidden="true" data-lucide="info" class="vasto-icon me-1"></i>
                   Separate interests with commas. Example: <code style="background: var(--brand-light); padding: 2px 6px; border-radius: 4px;">AI, Web Development, Music, Photography</code>
                 </div>
               {% else %}
@@ -370,20 +370,20 @@
               
               {% for error in field.errors %}
                 <div class="field-error">
-                  <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ error }}
+                  <i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon me-1"></i> {{ error }}
                 </div>
               {% endfor %}
             </div>
           {% endfor %}
         {% else %}
           <div class="alert alert-danger border-0 shadow-sm rounded-3" style="background: #fff1f1; color: #dc2626; font-size: 0.85rem; font-weight: 600;">
-            <i class="bi bi-shield-slash-fill me-2"></i> SYSTEM ERROR: Interface response timeout.
+            <i aria-hidden="true" data-lucide="shield-off" class="vasto-icon me-2"></i> SYSTEM ERROR: Interface response timeout.
           </div>
         {% endif %}
 
         <div class="d-grid gap-3 mt-5">
           <button type="submit" class="btn-base btn-primary-brand">
-            <i class="bi bi-check-circle-fill"></i> Save Changes
+            <i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon"></i> Save Changes
           </button>
           <a href="{% url 'users:profile' username=user.username %}"
              hx-get="{% url 'users:profile' username=user.username %}"
@@ -392,7 +392,7 @@
              hx-push-url="true"
              hx-history="true"
              class="btn-base btn-secondary-brand">
-            <i class="bi bi-x-circle"></i> Cancel
+            <i aria-hidden="true" data-lucide="circle-x" class="vasto-icon"></i> Cancel
           </a>
         </div>
       </form>

@@ -224,3 +224,146 @@ def revoke_other_user_sessions(user, current_session_key):
     Revoke all sessions for a user except the current one.
     """
     return revoke_all_user_sessions(user, keep_session_key=current_session_key)
+
+
+class DeviceSwitchError(Exception):
+    """Raised when a device-bound account switch cannot be completed."""
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code  # 'no_device' | 'not_found'
+
+
+def perform_device_account_switch(request, user_id, device_id):
+    """Switch the request's session to another account bound to this device.
+
+    Shared by the legacy HTML switch view and the JSON auth API. The device_id
+    acts as the bearer credential for the device's account list — callers must
+    have already resolved it from headers/params exactly as the legacy view.
+
+    Returns (target_user, target_session). On success request.user and
+    request.session are attached to the target identity; the caller is
+    responsible for setting the session cookie on its response.
+    """
+    import time
+    from django.conf import settings
+    from django.contrib.sessions.backends.db import SessionStore
+    from django.contrib.auth import SESSION_KEY, BACKEND_SESSION_KEY, HASH_SESSION_KEY
+    from django.utils import timezone
+
+    if not device_id:
+        raise DeviceSwitchError('no_device')
+
+    request.device_id = device_id
+    hashed_device_id = hash_device_id(device_id)
+
+    try:
+        device_account = DeviceAccount.objects.select_related('user').get(
+            user_id=user_id,
+            device_id=hashed_device_id,
+        )
+        target_user = device_account.user
+    except DeviceAccount.DoesNotExist:
+        raise DeviceSwitchError('not_found')
+
+    # 1. Persist the current user's session on this device so switching back
+    #    restores it instead of forcing a fresh login.
+    if (request.user.is_authenticated
+            and hasattr(request, 'session') and request.session.session_key):
+        current_da = DeviceAccount.objects.filter(
+            user=request.user,
+            device_id=hashed_device_id,
+        ).first()
+        if current_da:
+            current_da.session_key = request.session.session_key
+            current_da.last_used = timezone.now()
+            current_da.save(update_fields=['session_key', 'last_used'])
+
+    # 2. Reuse the target's existing valid session when one is stored.
+    target_session = None
+    if device_account.session_key:
+        store = SessionStore(session_key=device_account.session_key)
+        if store.exists(device_account.session_key):
+            session_data = store.load()
+            if session_data.get(SESSION_KEY) == str(target_user.pk):
+                target_session = store
+
+    # 3. Otherwise mint a fresh session for the target account.
+    if not target_session:
+        target_session = SessionStore()
+        target_session[SESSION_KEY] = target_user._meta.pk.value_to_string(target_user)
+        target_session[BACKEND_SESSION_KEY] = 'django.contrib.auth.backends.ModelBackend'
+        target_session[HASH_SESSION_KEY] = target_user.get_session_auth_hash()
+        target_session.save()
+
+    # 4. Record the persistent session key on the device account.
+    target_session.modified = True
+    target_session.save()
+    device_account.session_key = target_session.session_key
+    device_account.last_used = timezone.now()
+    device_account.save(update_fields=['session_key', 'last_used'])
+
+    # 5. Attach the switched identity to the request for downstream handlers.
+    request.user = target_user
+    request.session = target_session
+
+    logger.info(
+        f"[SECURITY-SESSION] SWITCH: device account switch to '{target_user.username}' "
+        f"(id={target_user.pk})"
+    )
+    return target_user, target_session
+
+
+def set_session_cookie(response, session):
+    """Write the Django session cookie onto a response using the configured
+    cookie policy. Used by account switching where the session object is
+    swapped outside the normal login() path."""
+    import time
+    from django.conf import settings
+    from django.utils.http import http_date
+
+    max_age = session.get_expiry_age()
+    expires_time = time.time() + max_age
+    response.set_cookie(
+        settings.SESSION_COOKIE_NAME,
+        session.session_key,
+        max_age=max_age,
+        expires=http_date(expires_time),
+        domain=settings.SESSION_COOKIE_DOMAIN,
+        path=settings.SESSION_COOKIE_PATH,
+        secure=settings.SESSION_COOKIE_SECURE or None,
+        httponly=settings.SESSION_COOKIE_HTTPONLY or None,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+    )
+    return response
+
+
+def list_device_accounts(device_id, current_user_id=None):
+    """Return the serialized account list bound to a device fingerprint.
+
+    Shared by the legacy account-switcher view and the JSON auth API.
+    `device_id` is the raw client value; it is hashed before lookup exactly
+    as the legacy view does.
+    """
+    if not device_id:
+        return []
+    hashed = hash_device_id(device_id)
+    accounts = []
+    for da in (DeviceAccount.objects
+               .filter(device_id=hashed)
+               .select_related('user')
+               .order_by('-last_used')):
+        user = da.user
+        try:
+            from pwaninet.default_assets import resolve_avatar
+            pic_url = resolve_avatar(user, bundled_default=False)['url']
+        except Exception:
+            pic_url = '/static/images/default_pic1.jpg'
+        accounts.append({
+            'id': user.id,
+            'username': user.username,
+            'full_name': user.get_full_name() or str(user),
+            'profile_pic': pic_url,
+            'last_used': da.last_used.isoformat() if da.last_used else None,
+            'is_current': current_user_id is not None and user.id == current_user_id,
+        })
+    return accounts

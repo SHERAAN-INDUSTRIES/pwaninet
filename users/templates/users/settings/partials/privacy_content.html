@@ -2,26 +2,26 @@
 
 <div class="page-header">
   <a href="{% url 'users:settings' %}" class="back-link" hx-get="{% url 'users:settings' %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-    <i class="bi bi-arrow-left"></i> {% trans "Back to Settings" %}
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Settings" %}
   </a>
   <h1 class="page-title">{% trans "Privacy & Security" %}</h1>
   <p class="page-subtitle">{% trans "Protect your account and manage your privacy" %}</p>
 </div>
 
 <div class="settings-list-container">
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_two_factor' icon_class='bi-shield-check' title='Two-Factor Authentication' subtitle='Protect your account with an authenticator app' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_two_factor' icon='shield-check' title='Two-Factor Authentication' subtitle='Protect your account with an authenticator app' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_password_manager' icon_class='bi-shield-lock' title='Password Manager' subtitle='Change your password' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_password_manager' icon='shield-check' title='Password Manager' subtitle='Change your password' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_active_devices' icon_class='bi-laptop' title='Active Devices' subtitle='Manage devices and sessions' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_active_devices' icon='laptop' title='Active Devices' subtitle='Manage devices and sessions' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_blocked_users' icon_class='bi-person-x' title='Blocked Users' subtitle='Manage users you\'ve blocked' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_blocked_users' icon='user-round-x' title='Blocked Users' subtitle='Manage users you\'ve blocked' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_profile_privacy' icon_class='bi-eye-slash' title='Profile Privacy' subtitle='Control who can view your profile' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_profile_privacy' icon='eye-off' title='Profile Privacy' subtitle='Control who can view your profile' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_post_privacy' icon_class='bi-lock' title='Post Privacy' subtitle='Default audience for your posts' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_post_privacy' icon='lock' title='Post Privacy' subtitle='Default audience for your posts' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_hidden_authors' icon_class='bi-eye-slash' title='Hidden Authors' subtitle='Manage authors you\'ve hidden' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_hidden_authors' icon='eye-off' title='Hidden Authors' subtitle='Manage authors you\'ve hidden' is_htmx=True %}
 </div>
 
 <style>
@@ -92,6 +92,13 @@
     color: var(--brand);
   }
 
+
+  .settings-category-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: var(--brand);
+  
+    --vasto-icon-size: 1.25rem;}
+
   .settings-category-content {
     flex: 1;
     min-width: 0;
@@ -120,6 +127,12 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-category-chevron .vasto-icon {
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   .settings-category-item:hover .settings-category-chevron {
     transform: translateX(3px);
   }
@@ -138,6 +151,12 @@
     .settings-category-icon i {
       font-size: 1.1rem;
     }
+
+
+    .settings-category-icon .vasto-icon {
+      font-size: 1.1rem;
+    
+    --vasto-icon-size: 1.1rem;}
 
     .settings-category-title {
       font-size: 0.95rem;

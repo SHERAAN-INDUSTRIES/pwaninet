@@ -41,25 +41,25 @@
       <span style="margin-left: 0.5rem;">Checking push subscription status...</span>
     </div>
     <div id="push-status-not-supported" style="display: none;">
-      <i class="bi bi-exclamation-triangle" style="color: var(--warning);"></i>
+      <i style="color: var(--warning);" aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon"></i>
       <span style="margin-left: 0.5rem;">Push notifications are not supported in your browser.</span>
     </div>
     <div id="push-status-denied" style="display: none;">
-      <i class="bi bi-x-circle" style="color: var(--danger);"></i>
+      <i style="color: var(--danger);" aria-hidden="true" data-lucide="circle-x" class="vasto-icon"></i>
       <span style="margin-left: 0.5rem;">Notification permission denied. Please enable it in browser settings.</span>
     </div>
     <div id="push-status-unsubscribed" style="display: none;">
-      <i class="bi bi-bell-slash" style="color: var(--muted);"></i>
+      <i style="color: var(--muted);" aria-hidden="true" data-lucide="bell-off" class="vasto-icon"></i>
       <span style="margin-left: 0.5rem;">Not subscribed to push notifications</span>
       <button type="button" id="btn-push-subscribe" class="btn btn-primary btn-sm" style="margin-left: 1rem;">
-        <i class="bi bi-bell"></i> Enable Push Notifications
+        <i aria-hidden="true" data-lucide="bell" class="vasto-icon"></i> Enable Push Notifications
       </button>
     </div>
     <div id="push-status-subscribed" style="display: none;">
-      <i class="bi bi-bell-fill" style="color: var(--success);"></i>
+      <i style="color: var(--success);" aria-hidden="true" data-lucide="bell" class="vasto-icon vasto-icon--filled"></i>
       <span style="margin-left: 0.5rem;">Push notifications enabled</span>
       <button type="button" id="btn-push-unsubscribe" class="btn btn-outline-danger btn-sm" style="margin-left: 1rem;">
-        <i class="bi bi-bell-slash"></i> Disable
+        <i aria-hidden="true" data-lucide="bell-off" class="vasto-icon"></i> Disable
       </button>
     </div>
   </div>
@@ -104,7 +104,7 @@
     <!-- Social Notifications -->
     <div class="pref-type-group">
       <div class="pref-type-group-title">
-        <i class="bi bi-people"></i> Social
+        <i aria-hidden="true" data-lucide="users" class="vasto-icon"></i> Social
       </div>
 
       <div class="pref-type-item">
@@ -201,7 +201,7 @@
     <!-- Group Notifications -->
     <div class="pref-type-group">
       <div class="pref-type-group-title">
-        <i class="bi bi-people-fill"></i> Groups
+        <i aria-hidden="true" data-lucide="users" class="vasto-icon vasto-icon--filled"></i> Groups
       </div>
 
       <div class="pref-type-item">
@@ -298,7 +298,7 @@
     <!-- Document Notifications -->
     <div class="pref-type-group">
       <div class="pref-type-group-title">
-        <i class="bi bi-file-earmark-text"></i> Documents
+        <i aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i> Documents
       </div>
 
       <div class="pref-type-item">
@@ -342,7 +342,7 @@
     <!-- Messaging Notifications -->
     <div class="pref-type-group">
       <div class="pref-type-group-title">
-        <i class="bi bi-chat-dots"></i> Messaging
+        <i aria-hidden="true" data-lucide="message-circle" class="vasto-icon"></i> Messaging
       </div>
 
       <div class="pref-type-item">
@@ -426,14 +426,14 @@
 
   {% if preferences.do_not_disturb_until %}
     <div class="dnd-status">
-      <i class="bi bi-info-circle"></i>
+      <i aria-hidden="true" data-lucide="info" class="vasto-icon"></i>
       Do not disturb active until {{ preferences.do_not_disturb_until|date:'H:i' }}
     </div>
   {% endif %}
 </div>
 
 <button type="submit" class="btn-save">
-  <i class="bi bi-check-lg"></i> Save Preferences
+  <i aria-hidden="true" data-lucide="check" class="vasto-icon"></i> Save Preferences
 </button>
 
 <script>
@@ -802,7 +802,7 @@ function getCsrfToken() {
           alert('Failed to enable push notifications: ' + error.message);
         } finally {
           subscribeBtn.disabled = false;
-          subscribeBtn.innerHTML = '<i class="bi bi-bell"></i> Enable Push Notifications';
+          subscribeBtn.innerHTML = '<i aria-hidden="true" data-lucide="bell" class="vasto-icon"></i> Enable Push Notifications';
         }
       });
     }
@@ -832,7 +832,7 @@ function getCsrfToken() {
           alert('Failed to disable push notifications: ' + error.message);
         } finally {
           unsubscribeBtn.disabled = false;
-          unsubscribeBtn.innerHTML = '<i class="bi bi-bell-slash"></i> Disable';
+          unsubscribeBtn.innerHTML = '<i aria-hidden="true" data-lucide="bell-off" class="vasto-icon"></i> Disable';
         }
       });
     }

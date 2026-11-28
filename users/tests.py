@@ -495,7 +495,13 @@ class SecurityTest(TestCase):
         from .forms import PwaniSignupForm
         
         form = PwaniSignupForm()
-        template_content = render_to_string('users/register.html', {'form': form})
+        # Render with a request so context processors (app_version etc.) run,
+        # exactly as they do for real page renders.
+        from django.test import RequestFactory
+        from django.contrib.auth.models import AnonymousUser
+        request = RequestFactory().get('/')
+        request.user = AnonymousUser()
+        template_content = render_to_string('users/register.html', {'form': form}, request=request)
         
         # Check that password is not stored in sessionStorage
         self.assertNotIn('pendingLoginPassword', template_content)
@@ -551,8 +557,8 @@ class Phase0SecurityTest(TestCase):
         self.assertEqual(response_wrong_password.status_code, 200)
 
         # Both must receive the identical generic error message
-        self.assertContains(response_nonexistent, 'Invalid username or password.')
-        self.assertContains(response_wrong_password, 'Invalid username or password.')
+        self.assertContains(response_nonexistent, 'Invalid username, email, or password.')
+        self.assertContains(response_wrong_password, 'Invalid username, email, or password.')
 
         # Crucially, neither must contain enumeration leakage
         self.assertNotContains(response_nonexistent, 'Account Not Found')
@@ -567,7 +573,7 @@ class Phase0SecurityTest(TestCase):
             'password': 'ValidPassword123!'
         })
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Invalid username or password.')
+        self.assertContains(response, 'Invalid username, email, or password.')
         self.assertNotContains(response, 'Account Deactivated')
         self.assertNotContains(response, 'account_inactive')
 
@@ -709,19 +715,20 @@ class Phase0SecurityTest(TestCase):
         self.assertFalse(UserSession.objects.filter(session_key=store_other.session_key).exists())
 
     def test_password_reset_rate_limiting(self):
-        """Password reset endpoint throttles after 5 attempts from the same IP."""
+        """Password reset endpoint throttles after 10 attempts from the same IP
+        (WP2.1 atomic fixed-window limit, shared by HTML and JSON surfaces)."""
         from django.core.cache import cache
         cache.clear()
 
-        # First 5 attempts should succeed (HTTP 302 redirect to done)
-        for _ in range(5):
-            response = self.client.post('/users/password_reset/', {'email': 'test@example.com'})
+        # First 10 attempts should succeed (HTTP 302 redirect to verify)
+        for _ in range(10):
+            response = self.client.post('/users/password_reset/', {'username': 'testuser'})
             self.assertEqual(response.status_code, 302)
 
-        # 6th attempt from the same IP should be blocked with HTTP 429
-        response_blocked = self.client.post('/users/password_reset/', {'email': 'test@example.com'})
+        # 11th attempt from the same IP should be blocked with HTTP 429
+        response_blocked = self.client.post('/users/password_reset/', {'username': 'testuser'})
         self.assertEqual(response_blocked.status_code, 429)
-        self.assertContains(response_blocked, 'Too many password reset attempts', status_code=429)
+        self.assertContains(response_blocked, 'Too many recovery attempts', status_code=429)
         cache.clear()
 
     def test_htmx_interception_excludes_reset_and_auth_routes(self):
@@ -1573,17 +1580,23 @@ class Phase4SecurityTest(TestCase):
         confirm_and_enable_two_factor(self.enrolled_user, code)
         self.recovery_codes = generate_recovery_codes(self.enrolled_user)
 
-    def test_identify_nonexistent_username_returns_error(self):
-        """Entering non-existent username shows error."""
+    def test_identify_nonexistent_username_uniform_challenge(self):
+        """WP2.2 enumeration remediation: a non-existent username produces the
+        same uniform challenge redirect as any other identifier — the public
+        response never reveals account existence."""
         resp = self.client.post(reverse('users:password_reset'), {'username': 'nobody_exists'})
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "No account found with that username")
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.url, reverse('users:password_recovery_verify'))
+        # Internally the challenge is a sentinel that can never yield a grant.
+        self.assertTrue(self.client.session.get('_pw_recovery_ineligible'))
 
-    def test_identify_unenrolled_user_informs_2fa_required(self):
-        """Unenrolled account cannot self-recover without 2FA."""
+    def test_identify_unenrolled_user_uniform_challenge(self):
+        """WP2.2 enumeration remediation: an account without 2FA gets the same
+        uniform challenge — enrollment state is not revealed publicly."""
         resp = self.client.post(reverse('users:password_reset'), {'username': 'phase4_unenrolled'})
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Two-Factor Authentication is not enabled for this account")
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.url, reverse('users:password_recovery_verify'))
+        self.assertTrue(self.client.session.get('_pw_recovery_ineligible'))
 
     def test_identify_enrolled_user_redirects_to_verify(self):
         """Enrolled account initiates recovery and redirects to verify view."""
@@ -1734,7 +1747,11 @@ class MinimalRegistrationTest(TestCase):
 
     def test_register_template_has_no_academic_pickups(self):
         from django.template.loader import render_to_string
-        html = render_to_string('users/register.html', {'form': PwaniSignupForm()})
+        from django.test import RequestFactory
+        from django.contrib.auth.models import AnonymousUser
+        request = RequestFactory().get('/')
+        request.user = AnonymousUser()
+        html = render_to_string('users/register.html', {'form': PwaniSignupForm()}, request=request)
         self.assertNotIn('id_programme', html)
         self.assertNotIn('id_academic_level', html)
         self.assertNotIn('programmePickerModal', html)

@@ -2,7 +2,7 @@
 
 <div class="page-header">
   <a href="{% url 'users:settings_privacy' %}" class="back-link" hx-get="{% url 'users:settings_privacy' %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-    <i class="bi bi-arrow-left"></i> {% trans "Back to Privacy & Security" %}
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Privacy & Security" %}
   </a>
   <h1 class="page-title">{% trans "Active Devices" %}</h1>
   <p class="page-subtitle">{% trans "Manage devices and sessions where you're logged in" %}</p>
@@ -11,7 +11,7 @@
 <div class="settings-list-container">
   <div class="settings-list-header">
     <div class="settings-list-header-icon">
-      <i class="bi bi-laptop"></i>
+      <i aria-hidden="true" data-lucide="laptop" class="vasto-icon"></i>
     </div>
     <div class="settings-list-header-content">
       <div class="settings-list-header-title">{% trans "Current Device" %}</div>
@@ -24,26 +24,26 @@
     <div class="device-card current-device">
       <div class="device-icon">
         {% if current_session.device_type == 'mobile' %}
-          <i class="bi bi-phone"></i>
+          <i aria-hidden="true" data-lucide="phone" class="vasto-icon"></i>
         {% elif current_session.device_type == 'tablet' %}
-          <i class="bi bi-tablet"></i>
+          <i aria-hidden="true" data-lucide="tablet" class="vasto-icon"></i>
         {% else %}
-          <i class="bi bi-laptop"></i>
+          <i aria-hidden="true" data-lucide="laptop" class="vasto-icon"></i>
         {% endif %}
       </div>
       <div class="device-info">
         <div class="device-name">{{ current_session.device_model|default:current_session.device_name|default:"Unknown Device" }}</div>
         <div class="device-details">
-          <span class="device-detail"><i class="bi bi-browser-chrome"></i> {{ current_session.browser|default:"Unknown Browser" }}</span>
-          <span class="device-detail"><i class="bi bi-windows"></i> {{ current_session.os|default:current_session.operating_system|default:"Unknown OS" }}</span>
+          <span class="device-detail"><i aria-hidden="true" data-lucide="globe" class="vasto-icon"></i> {{ current_session.browser|default:"Unknown Browser" }}</span>
+          <span class="device-detail"><i aria-hidden="true" data-lucide="app-window" class="vasto-icon"></i> {{ current_session.os|default:current_session.operating_system|default:"Unknown OS" }}</span>
         </div>
         <div class="device-details">
-          <span class="device-detail"><i class="bi bi-geo-alt"></i> {{ current_session.ip_address|default:"Unknown IP" }}</span>
-          <span class="device-detail"><i class="bi bi-geo"></i> {{ current_session.location|default:"Unknown Location" }}</span>
+          <span class="device-detail"><i aria-hidden="true" data-lucide="map-pin" class="vasto-icon"></i> {{ current_session.ip_address|default:"Unknown IP" }}</span>
+          <span class="device-detail"><i aria-hidden="true" data-lucide="globe" class="vasto-icon"></i> {{ current_session.location|default:"Unknown Location" }}</span>
         </div>
         <div class="device-details">
-          <span class="device-detail"><i class="bi bi-clock"></i> Login: {{ current_session.login_time|date:"M d, Y H:i" }}</span>
-          <span class="device-detail"><i class="bi bi-activity"></i> Last active: {{ current_session.last_activity|timesince }} ago</span>
+          <span class="device-detail"><i aria-hidden="true" data-lucide="clock" class="vasto-icon"></i> Login: {{ current_session.login_time|date:"M d, Y H:i" }}</span>
+          <span class="device-detail"><i aria-hidden="true" data-lucide="activity" class="vasto-icon"></i> Last active: {{ current_session.last_activity|timesince }} ago</span>
         </div>
       </div>
       <div class="device-badge">
@@ -52,7 +52,7 @@
     </div>
     {% else %}
     <div class="placeholder-section">
-      <i class="bi bi-laptop"></i>
+      <i aria-hidden="true" data-lucide="laptop" class="vasto-icon"></i>
       <p>{% trans "No current session information available" %}</p>
     </div>
     {% endif %}
@@ -63,7 +63,7 @@
 <div class="settings-list-container">
   <div class="settings-list-header">
     <div class="settings-list-header-icon">
-      <i class="bi bi-devices"></i>
+      <i aria-hidden="true" data-lucide="monitor-smartphone" class="vasto-icon"></i>
     </div>
     <div class="settings-list-header-content">
       <div class="settings-list-header-title">{% trans "Other Active Devices" %}</div>
@@ -77,30 +77,30 @@
       <div class="device-card" data-session-id="{{ session.id }}">
         <div class="device-icon">
           {% if session.device_type == 'mobile' %}
-            <i class="bi bi-phone"></i>
+            <i aria-hidden="true" data-lucide="phone" class="vasto-icon"></i>
           {% elif session.device_type == 'tablet' %}
-            <i class="bi bi-tablet"></i>
+            <i aria-hidden="true" data-lucide="tablet" class="vasto-icon"></i>
           {% else %}
-            <i class="bi bi-laptop"></i>
+            <i aria-hidden="true" data-lucide="laptop" class="vasto-icon"></i>
           {% endif %}
         </div>
         <div class="device-info">
           <div class="device-name">{{ session.device_model|default:session.device_name|default:"Unknown Device" }}</div>
           <div class="device-details">
-            <span class="device-detail"><i class="bi bi-browser-chrome"></i> {{ session.browser|default:"Unknown Browser" }}</span>
-            <span class="device-detail"><i class="bi bi-windows"></i> {{ session.os|default:session.operating_system|default:"Unknown OS" }}</span>
+            <span class="device-detail"><i aria-hidden="true" data-lucide="globe" class="vasto-icon"></i> {{ session.browser|default:"Unknown Browser" }}</span>
+            <span class="device-detail"><i aria-hidden="true" data-lucide="app-window" class="vasto-icon"></i> {{ session.os|default:session.operating_system|default:"Unknown OS" }}</span>
           </div>
           <div class="device-details">
-            <span class="device-detail"><i class="bi bi-geo-alt"></i> {{ session.ip_address|default:"Unknown IP" }}</span>
-            <span class="device-detail"><i class="bi bi-geo"></i> {{ session.location|default:"Unknown Location" }}</span>
+            <span class="device-detail"><i aria-hidden="true" data-lucide="map-pin" class="vasto-icon"></i> {{ session.ip_address|default:"Unknown IP" }}</span>
+            <span class="device-detail"><i aria-hidden="true" data-lucide="globe" class="vasto-icon"></i> {{ session.location|default:"Unknown Location" }}</span>
           </div>
           <div class="device-details">
-            <span class="device-detail"><i class="bi bi-activity"></i> Last active: {{ session.last_activity|timesince }} ago</span>
+            <span class="device-detail"><i aria-hidden="true" data-lucide="activity" class="vasto-icon"></i> Last active: {{ session.last_activity|timesince }} ago</span>
           </div>
         </div>
         <div class="device-actions" data-session-id="{{ session.id }}">
           <button class="btn-sign-out dv-signout-toggle" type="button" aria-label="{% trans 'Sign out this device' %}">
-            <i class="bi bi-box-arrow-right"></i> {% trans "Sign Out" %}
+            <i aria-hidden="true" data-lucide="log-out" class="vasto-icon"></i> {% trans "Sign Out" %}
           </button>
           <div class="dv-signout-choices" hidden>
             <button class="btn btn-outline-secondary btn-sm"
@@ -109,7 +109,7 @@
                     hx-target="closest .device-card"
                     hx-swap="outerHTML"
                     hx-confirm="{% trans 'Sign out this device? It stays allowed to sign in again later.' %}">
-              <i class="bi bi-box-arrow-right"></i> {% trans "Kick out only" %}
+              <i aria-hidden="true" data-lucide="log-out" class="vasto-icon"></i> {% trans "Kick out only" %}
             </button>
             {% if session.session_key in device_hash_by_session %}
             <button class="btn btn-outline-danger btn-sm"
@@ -119,7 +119,7 @@
                     hx-target="closest .device-card"
                     hx-swap="outerHTML"
                     hx-confirm="{% trans 'Kick out and block this device ID? It will not be able to sign into your account again.' %}">
-              <i class="bi bi-slash-circle"></i> {% trans "Kick out + block device ID" %}
+              <i aria-hidden="true" data-lucide="ban" class="vasto-icon"></i> {% trans "Kick out + block device ID" %}
             </button>
             {% endif %}
             <button class="btn btn-link btn-sm dv-signout-toggle-cancel" type="button">{% trans "Cancel" %}</button>
@@ -140,7 +140,7 @@
             hx-confirm="{% trans 'This will sign you out of every other device currently logged into your account.' %}"
             hx-target="#page-content-target"
             hx-swap="innerHTML">
-      <i class="bi bi-box-arrow-right"></i> {% trans "Sign Out All Other Devices" %}
+      <i aria-hidden="true" data-lucide="log-out" class="vasto-icon"></i> {% trans "Sign Out All Other Devices" %}
     </button>
   </div>
 </div>
@@ -149,7 +149,7 @@
 <div class="settings-list-container">
   <div class="settings-list-header">
     <div class="settings-list-header-icon" style="background:#10893e;">
-      <i class="bi bi-shield-check"></i>
+      <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon"></i>
     </div>
     <div class="settings-list-header-content">
       <div class="settings-list-header-title">{% trans "Trusted Devices" %}</div>
@@ -160,7 +160,7 @@
     {% for device in trusted_devices %}
       <div class="device-card" id="dv-trusted-{{ device.pk }}">
         <div class="device-icon" style="background:#10893e;">
-          <i class="bi bi-shield-check"></i>
+          <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon"></i>
         </div>
         <div class="device-info">
           <div class="device-name">
@@ -168,17 +168,17 @@
             {% if device.is_primary %}<span class="badge text-bg-success ms-1" style="font-size:.65rem;">{% trans "Primary" %}</span>{% endif %}
           </div>
           <div class="device-details">
-            <span class="device-detail"><i class="bi bi-calendar-check"></i> Trusted: {{ device.trusted_at|date:"M d, Y" }}</span>
+            <span class="device-detail"><i aria-hidden="true" data-lucide="calendar-check" class="vasto-icon"></i> Trusted: {{ device.trusted_at|date:"M d, Y" }}</span>
           </div>
         </div>
         <div class="device-actions dv-trusted-actions" data-device-id="{{ device.pk }}">
           {% if not device.is_primary %}
             <button type="button" class="btn btn-outline-primary btn-sm dv-set-primary-btn">
-              <i class="bi bi-star"></i> {% trans "Make primary" %}
+              <i aria-hidden="true" data-lucide="star" class="vasto-icon"></i> {% trans "Make primary" %}
             </button>
           {% endif %}
           <button type="button" class="btn btn-outline-danger btn-sm dv-untrust-btn">
-            <i class="bi bi-shield-x"></i> {% trans "Untrust" %}
+            <i aria-hidden="true" data-lucide="shield-x" class="vasto-icon"></i> {% trans "Untrust" %}
           </button>
           <form class="dv-password-form" hidden>
             <input type="password" class="form-control form-control-sm mt-2 dv-password-input"
@@ -190,7 +190,7 @@
       </div>
     {% empty %}
       <div class="placeholder-section">
-        <i class="bi bi-shield"></i>
+        <i aria-hidden="true" data-lucide="shield" class="vasto-icon"></i>
         <p>{% trans "No trusted devices yet — your current device is auto-trusted on sign-in." %}</p>
       </div>
     {% endfor %}
@@ -202,7 +202,7 @@
 <div class="settings-list-container">
   <div class="settings-list-header">
     <div class="settings-list-header-icon" style="background:#c02626;">
-      <i class="bi bi-slash-circle"></i>
+      <i aria-hidden="true" data-lucide="ban" class="vasto-icon"></i>
     </div>
     <div class="settings-list-header-content">
       <div class="settings-list-header-title">{% trans "Blocked Devices" %}</div>
@@ -213,18 +213,18 @@
     {% for blocked in blocked_devices %}
       <div class="device-card" id="dv-blocked-{{ blocked.pk }}">
         <div class="device-icon" style="background:#c02626;">
-          <i class="bi bi-slash-circle"></i>
+          <i aria-hidden="true" data-lucide="ban" class="vasto-icon"></i>
         </div>
         <div class="device-info">
           <div class="device-name">Blocked device</div>
           <div class="device-details">
-            <span class="device-detail"><i class="bi bi-clock"></i> Blocked: {{ blocked.created_at|date:"M d, Y H:i" }}</span>
-            <span class="device-detail"><i class="bi bi-exclamation-circle"></i> {{ blocked.get_reason_display }}</span>
+            <span class="device-detail"><i aria-hidden="true" data-lucide="clock" class="vasto-icon"></i> Blocked: {{ blocked.created_at|date:"M d, Y H:i" }}</span>
+            <span class="device-detail"><i aria-hidden="true" data-lucide="circle-alert" class="vasto-icon"></i> {{ blocked.get_reason_display }}</span>
           </div>
         </div>
         <div class="device-actions dv-blocked-actions" data-blocked-id="{{ blocked.pk }}">
           <button type="button" class="btn btn-outline-secondary btn-sm dv-unblock-btn">
-            <i class="bi bi-unlock"></i> {% trans "Unblock" %}
+            <i aria-hidden="true" data-lucide="lock-open" class="vasto-icon"></i> {% trans "Unblock" %}
           </button>
           <form class="dv-password-form" hidden>
             <input type="password" class="form-control form-control-sm mt-2 dv-password-input"
@@ -401,6 +401,13 @@
     color: white;
   }
 
+
+  .settings-list-header-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: white;
+  
+    --vasto-icon-size: 1.25rem;}
+
   .settings-list-header-content {
     flex: 1;
     min-width: 0;
@@ -459,6 +466,13 @@
     color: white;
   }
 
+
+  .device-icon .vasto-icon {
+    font-size: 1.5rem;
+    color: white;
+  
+    --vasto-icon-size: 1.5rem;}
+
   .device-info {
     flex: 1;
     min-width: 0;
@@ -489,6 +503,12 @@
   .device-detail i {
     font-size: 0.9rem;
   }
+
+
+  .device-detail .vasto-icon {
+    font-size: 0.9rem;
+  
+    --vasto-icon-size: 0.9rem;}
 
   .device-badge {
     flex-shrink: 0;
@@ -568,6 +588,14 @@
     opacity: 0.5;
   }
 
+
+  .placeholder-section .vasto-icon {
+    font-size: 2.5rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+  
+    --vasto-icon-size: 2.5rem;}
+
   .alert-container {
     margin-top: 1rem;
   }
@@ -622,6 +650,12 @@
     .device-icon i {
       font-size: 1.25rem;
     }
+
+
+    .device-icon .vasto-icon {
+      font-size: 1.25rem;
+    
+    --vasto-icon-size: 1.25rem;}
 
     .device-details {
       flex-direction: column;

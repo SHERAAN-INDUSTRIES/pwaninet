@@ -4,7 +4,7 @@
             hx-post="{% url 'users:toggle_follow' recruit.username %}?source=onboarding"
             hx-target="#onboarding-follow-btn-{{ recruit.id }}"
             hx-swap="outerHTML">
-        <i class="bi bi-check2"></i> Following
+        <i aria-hidden="true" data-lucide="check" class="vasto-icon"></i> Following
     </button>
 {% else %}
     <button class="btn btn-sm btn-primary rounded-pill px-3 fw-bold onboarding-follow-btn"
@@ -12,6 +12,6 @@
             hx-post="{% url 'users:toggle_follow' recruit.username %}?source=onboarding"
             hx-target="#onboarding-follow-btn-{{ recruit.id }}"
             hx-swap="outerHTML">
-        <i class="bi bi-person-plus-fill"></i> Follow
+        <i aria-hidden="true" data-lucide="user-round-plus" class="vasto-icon"></i> Follow
     </button>
 {% endif %}

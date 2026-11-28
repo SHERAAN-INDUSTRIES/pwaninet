@@ -22,7 +22,7 @@
   <div class="d-flex align-items-center gap-3 min-w-0">
     <div class="rounded-circle bg-primary bg-opacity-10 text-primary p-2 d-flex align-items-center justify-content-center flex-shrink-0"
          style="width: 44px; height: 44px;">
-      <i class="bi bi-stars fs-4"></i>
+      <i aria-hidden="true" data-lucide="sparkles" class="vasto-icon fs-4"></i>
     </div>
     <div>
       <h6 class="mb-1 fw-bold banner-title">You're all set, {{ request.user.first_name|default:request.user.username }}! 🎉</h6>
@@ -38,7 +38,7 @@
     <button type="button"
             class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-xs"
             onclick="startTourFromBanner()">
-      <i class="bi bi-play-circle-fill me-1"></i> Take Tour
+      <i aria-hidden="true" data-lucide="circle-play" class="vasto-icon vasto-icon--filled me-1"></i> Take Tour
     </button>
   </div>
 </div>

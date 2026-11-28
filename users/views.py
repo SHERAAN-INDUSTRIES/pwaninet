@@ -239,19 +239,16 @@ class PwaniLoginView(LoginView):
         # Phase 3: if user has 2FA enabled, do NOT log them in yet.
         # Stash their pk in the session and redirect to the 2FA challenge page.
         if two_factor_service.is_two_factor_enabled(user):
-            self.request.session.pop('_google_pending_link', None)
-            self.request.session.pop('_google_pending_link_sub', None)
-            self.request.session['_2fa_pending_user_id'] = user.pk
-            self.request.session['_2fa_pending_ts'] = int(_time.time())
-            self.request.session['_2fa_backend'] = getattr(user, 'backend', 'users.backends.CaseInsensitiveAuthBackend')
+            from users.services import auth_challenge
+            self.request.session.pop('registered_username', None)
             next_url = (self.request.POST.get('next', '') or self.request.GET.get('next', '')
                         or self.get_success_url())
-            self.request.session['_2fa_next'] = (
-                _safe_login_next(self.request, next_url) or reverse('posts:home')
+            auth_challenge.stash_pending(
+                self.request, user,
+                next_url=_safe_login_next(self.request, next_url) or reverse('posts:home'),
+                device_id=self.request.POST.get('device_id'),
+                backend=getattr(user, 'backend', None),
             )
-            device_id = self.request.POST.get('device_id')
-            if device_id:
-                self.request.session['_2fa_device_id'] = device_id
             logger.info(
                 f"[SECURITY-2FA] CHALLENGE: Redirecting user '{user.username}' to 2FA challenge (IP={ip})"
             )
@@ -292,7 +289,8 @@ def login_2fa_challenge_view(request):
     """
     Second-factor challenge shown after credentials are verified for a 2FA-enrolled user.
 
-    Session keys managed:
+    Session keys managed by users.services.auth_challenge (shared with the
+    JSON auth API — do not duplicate the key names here):
       _2fa_pending_user_id  – pk of the verified-but-not-yet-logged-in user
       _2fa_pending_ts       – unix timestamp when the pending session was created
       _2fa_next             – URL to redirect to after successful 2FA
@@ -302,26 +300,23 @@ def login_2fa_challenge_view(request):
     POST → validate code, complete login on success, or re-render with error on failure.
     """
     import time as _time
+    from users.services import auth_challenge
+
+    state = auth_challenge.pending_state(request)
 
     # ── Guard: must have a pending 2FA session ────────────────────────────────
-    pending_user_id = request.session.get('_2fa_pending_user_id')
-    pending_ts = request.session.get('_2fa_pending_ts', 0)
-
-    if not pending_user_id:
+    if state is None:
         messages.error(request, 'Your session has expired. Please log in again.')
         return redirect('login')
 
-    if int(_time.time()) - pending_ts > _2FA_CHALLENGE_TIMEOUT:
+    if state == 'expired':
         next_url = _safe_login_next(request, request.session.get('_2fa_next', ''))
-        _clear_2fa_pending(request)
         messages.error(request, 'Your authentication session expired. Please log in again.')
         return redirect(_login_url_with_next(request, next_url))
 
-    try:
-        pending_user = User.objects.get(pk=pending_user_id)
-    except User.DoesNotExist:
+    pending_user = auth_challenge.load_pending_user(request, state)
+    if pending_user is None:
         next_url = _safe_login_next(request, request.session.get('_2fa_next', ''))
-        _clear_2fa_pending(request)
         return redirect(_login_url_with_next(request, next_url))
 
     ip = get_client_ip(request)
@@ -332,42 +327,28 @@ def login_2fa_challenge_view(request):
         })
 
     # ── POST: validate the submitted code ─────────────────────────────────────
-    from users.services import two_factor_service, recovery_code_service
-
     code = request.POST.get('code', '').strip()
-    attempts = request.session.get('_2fa_attempts', 0)
 
     # Rate-limit
-    if attempts >= _2FA_MAX_ATTEMPTS:
-        next_url = _safe_login_next(request, request.session.get('_2fa_next', ''))
-        _clear_2fa_pending(request)
-        request.session.pop('_google_pending_link', None)
-        request.session.pop('_google_pending_link_sub', None)
+    if auth_challenge.attempts_exceeded(state):
+        next_url = _safe_login_next(request, state['next'])
+        auth_challenge.clear_pending(request)
         msg = (
-            f"[SECURITY-2FA] LOCKOUT: 2FA challenge exceeded {_2FA_MAX_ATTEMPTS} attempts "
+            f"[SECURITY-2FA] LOCKOUT: 2FA challenge exceeded {auth_challenge.MAX_ATTEMPTS} attempts "
             f"for user '{pending_user.username}' from IP={ip}"
         )
         logger.warning(msg)
         messages.error(request, 'Too many incorrect attempts. Please log in again.')
         return redirect(_login_url_with_next(request, next_url))
 
-    # Try TOTP first, then recovery code
-    used_recovery_code = False
-    if two_factor_service.verify_totp(pending_user, code):
-        verified = True
-    elif recovery_code_service.consume_recovery_code(pending_user, code):
-        verified = True
-        used_recovery_code = True
-    else:
-        verified = False
+    verified, used_recovery_code = auth_challenge.verify_code(pending_user, code)
 
     if not verified:
-        attempts += 1
-        request.session['_2fa_attempts'] = attempts
-        remaining = _2FA_MAX_ATTEMPTS - attempts
+        attempts = auth_challenge.register_failed_attempt(request, state)
+        remaining = auth_challenge.MAX_ATTEMPTS - attempts
         logger.warning(
             f"[SECURITY-2FA] FAILED: Invalid 2FA code for user '{pending_user.username}' "
-            f"from IP={ip} (attempt {attempts}/{_2FA_MAX_ATTEMPTS})"
+            f"from IP={ip} (attempt {attempts}/{auth_challenge.MAX_ATTEMPTS})"
         )
         return render(request, 'registration/login_2fa.html', {
             'username': pending_user.username,
@@ -376,40 +357,12 @@ def login_2fa_challenge_view(request):
         })
 
     # ── Success: complete the login ───────────────────────────────────────────
-    next_url = _safe_login_next(request, request.session.get('_2fa_next', ''))
-    device_id = request.POST.get('device_id') or request.session.get('_2fa_device_id')
-    backend = request.session.get('_2fa_backend', 'users.backends.CaseInsensitiveAuthBackend')
-    if device_id:
-        request.device_id = device_id
-
-    _clear_2fa_pending(request)
-
-    from django.contrib.auth import login as auth_login
-    auth_login(request, pending_user, backend=backend)
-
-    # Complete a deferred Google-account link (stored before the 2FA challenge).
-    pending_link = request.session.pop('_google_pending_link', None)
-    request.session.pop('_google_pending_link_sub', None)
-    if pending_link and pending_link.get('sub'):
-        try:
-            from users.models import GoogleAccount
-
-            GoogleAccount.objects.get_or_create(
-                sub=pending_link['sub'],
-                defaults={
-                    'user': pending_user,
-                    'email': pending_link.get('email', ''),
-                    'email_verified': bool(pending_link.get('email_verified', False)),
-                    'hosted_domain': pending_link.get('hosted_domain', ''),
-                    'link_method': pending_link.get('link_method', 'explicit_link'),
-                },
-            )
-            logger.info(
-                f"[AUTH-GOOGLE] LINKED: Google sub={pending_link['sub'][:8]}... to user "
-                f"'{pending_user.username}' after 2FA"
-            )
-        except Exception as exc:
-            logger.error(f"[AUTH-GOOGLE] Deferred link failed for '{pending_user.username}': {exc}")
+    next_url = _safe_login_next(request, state['next'])
+    _, warnings = auth_challenge.complete_login(
+        request, pending_user, state, used_recovery_code=used_recovery_code
+    )
+    for warning in warnings:
+        messages.warning(request, warning)
 
     logger.info(
         f"[AUTH-LOGIN] SUCCESS: User '{pending_user.username}' (id={pending_user.pk}) "
@@ -417,75 +370,57 @@ def login_2fa_challenge_view(request):
         + (" [RECOVERY CODE]" if used_recovery_code else "")
     )
 
-    if used_recovery_code:
-        remaining_codes = recovery_code_service.get_remaining_recovery_codes_count(pending_user)
-        if remaining_codes == 0:
-            messages.warning(
-                request,
-                'You used your last recovery code. Please generate new recovery codes immediately to avoid being locked out.'
-            )
-        else:
-            messages.warning(
-                request,
-                f'You signed in with a recovery code ({remaining_codes} remaining). '
-                'Generate new codes now if you have lost access to your authenticator app.'
-            )
-
     return redirect(next_url or 'posts:home')
 
 
 def _clear_2fa_pending(request):
     """Remove all pending 2FA challenge keys from the session."""
-    for key in ('_2fa_pending_user_id', '_2fa_pending_ts', '_2fa_next', '_2fa_attempts', '_2fa_device_id', '_2fa_backend'):
-        request.session.pop(key, None)
+    from users.services import auth_challenge
+    auth_challenge.clear_pending(request)
 
 
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Phase 4: 2FA & Single-Use Recovery Code Account Recovery / Password Reset
 # ──────────────────────────────────────────────────────────────────────────────
-
-_PW_RECOVERY_TIMEOUT = 900       # 15 minutes for 2FA step (allows seamless app switching)
-_PW_RESET_GRANT_TIMEOUT = 900    # 15 minutes for setting new password
-_PW_RECOVERY_MAX_ATTEMPTS = 5    # Max incorrect 2FA codes
+# State machine and session-key contract live in users.services.recovery_flow
+# (shared with the JSON auth API). Timeout/attempt constants:
+#   recovery_flow.RECOVERY_TIMEOUT / GRANT_TIMEOUT / MAX_ATTEMPTS
 
 
 def password_recovery_identify_view(request):
     """
-    Step 1 of Account Recovery: Look up user by username and check for active 2FA.
-    Does NOT require or use email. Auto-resumes in-progress recovery if app reloaded.
+    Step 1 of Account Recovery: begin a 2FA/recovery-code challenge.
+
+    Enumeration-resistant (WP2.2): every non-empty username produces the same
+    challenge session and the same redirect — the response never reveals
+    whether the account exists or has 2FA enabled. Ineligible challenges can
+    never produce a reset grant (see users.services.recovery_flow).
     """
+    from users.services import recovery_flow
+
     if request.user.is_authenticated:
         return redirect('posts:home')
 
     if request.method == 'GET':
         if request.GET.get('fresh') == '1':
-            _clear_pw_recovery_pending(request)
-            _clear_pw_reset_grant(request)
+            recovery_flow.clear_all(request)
         else:
-            import time as _time
-            grant_user_id = request.session.get('_pw_reset_grant_user_id')
-            grant_ts = request.session.get('_pw_reset_grant_ts', 0)
-            if grant_user_id and (int(_time.time()) - grant_ts <= _PW_RESET_GRANT_TIMEOUT):
+            grant_user = recovery_flow.grant_state(request)
+            if grant_user is not None:
                 return redirect('users:password_recovery_set_new')
 
-            pending_user_id = request.session.get('_pw_recovery_user_id')
-            pending_ts = request.session.get('_pw_recovery_ts', 0)
-            if pending_user_id and (int(_time.time()) - pending_ts <= _PW_RECOVERY_TIMEOUT):
+            state = recovery_flow.pending_state(request)
+            if state not in (None, 'expired'):
                 return redirect('users:password_recovery_verify')
 
         return render(request, 'registration/password_recovery_identify.html')
 
     ip = get_client_ip(request)
-    cache_key = f"vasto:ratelimit:pwidentify:{ip}"
-    attempts = cache.get(cache_key, 0)
-    if attempts >= 10:
-        logger.warning(f"[SECURITY-RATELIMIT] BLOCKED: Password recovery lookup rate limit exceeded for IP={ip}")
+    if recovery_flow.identify_rate_limited(request):
         return render(request, 'registration/password_recovery_identify.html', {
             'error': _('Too many recovery attempts. Please wait 5 minutes before trying again.'),
         }, status=429)
-
-    cache.set(cache_key, attempts + 1, timeout=300)
 
     username = request.POST.get('username', '').strip()
     if not username:
@@ -493,114 +428,61 @@ def password_recovery_identify_view(request):
             'error': _('Please enter your username.'),
         })
 
-    from users.services import two_factor_service
-
-    target_user = User.objects.filter(username__iexact=username).first()
-    if not target_user:
-        logger.warning(f"[SECURITY-RECOVERY] FAILED: Recovery requested for non-existent username='{username}' from IP={ip}")
-        return render(request, 'registration/password_recovery_identify.html', {
-            'attempted_username': username,
-            'error': _('No account found with that username. Please verify and try again.'),
-        })
-
-    if not two_factor_service.is_two_factor_enabled(target_user):
-        logger.warning(f"[SECURITY-RECOVERY] BLOCKED: Recovery requested for unenrolled user '{target_user.username}' from IP={ip}")
-        return render(request, 'registration/password_recovery_identify.html', {
-            'attempted_username': username,
-            'error': _('Two-Factor Authentication is not enabled for this account. Self-service recovery requires 2FA or a recovery code. Please contact support.'),
-        })
-
-    # Stash pending recovery in session
-    import time as _time
-    _clear_pw_recovery_pending(request)
-    _clear_pw_reset_grant(request)
-
-    request.session['_pw_recovery_user_id'] = target_user.pk
-    request.session['_pw_recovery_ts'] = int(_time.time())
-    request.session['_pw_recovery_attempts'] = 0
-
-    logger.info(f"[SECURITY-RECOVERY] INITIATED: 2FA password recovery initiated for user '{target_user.username}' from IP={ip}")
+    recovery_flow.begin_recovery(request, username)
     return redirect('users:password_recovery_verify')
 
 
 def password_recovery_verify_view(request):
     """
-    Step 2 of Account Recovery: Verify identity via 6-digit TOTP code or single-use recovery code.
+    Step 2 of Account Recovery: verify identity via 6-digit TOTP code or single-use recovery code.
     """
+    from users.services import recovery_flow
+
     if request.user.is_authenticated:
         return redirect('posts:home')
 
-    import time as _time
-
     if request.method == 'GET' and request.GET.get('fresh') != '1':
-        grant_user_id = request.session.get('_pw_reset_grant_user_id')
-        grant_ts = request.session.get('_pw_reset_grant_ts', 0)
-        if grant_user_id and (int(_time.time()) - grant_ts <= _PW_RESET_GRANT_TIMEOUT):
+        grant_user = recovery_flow.grant_state(request)
+        if grant_user is not None:
             return redirect('users:password_recovery_set_new')
 
-    pending_user_id = request.session.get('_pw_recovery_user_id')
-    pending_ts = request.session.get('_pw_recovery_ts', 0)
-
-    if not pending_user_id or (int(_time.time()) - pending_ts > _PW_RECOVERY_TIMEOUT):
-        _clear_pw_recovery_pending(request)
+    state = recovery_flow.pending_state(request)
+    if state is None or state == 'expired':
         messages.error(request, _('Your recovery session expired. Please start over.'))
         return redirect('users:password_reset')
 
-    try:
-        pending_user = User.objects.get(pk=pending_user_id)
-    except User.DoesNotExist:
-        _clear_pw_recovery_pending(request)
-        return redirect('users:password_reset')
+    display_name = state['display'] or 'your account'
 
     if request.method == 'GET':
         return render(request, 'registration/password_recovery_verify.html', {
-            'username': pending_user.username,
+            'username': display_name,
         })
 
     ip = get_client_ip(request)
-    attempts = request.session.get('_pw_recovery_attempts', 0)
-    if attempts >= _PW_RECOVERY_MAX_ATTEMPTS:
-        _clear_pw_recovery_pending(request)
-        logger.warning(f"[SECURITY-RECOVERY] LOCKOUT: Recovery challenge exceeded {_PW_RECOVERY_MAX_ATTEMPTS} attempts for user '{pending_user.username}' from IP={ip}")
+    if recovery_flow.attempts_exceeded(state):
+        recovery_flow.clear_recovery_pending(request)
+        logger.warning(f"[SECURITY-RECOVERY] LOCKOUT: Recovery challenge exceeded {recovery_flow.MAX_ATTEMPTS} attempts from IP={ip}")
         messages.error(request, _('Too many incorrect verification attempts. Please start over.'))
         return redirect('users:password_reset')
 
     code = request.POST.get('code', '').strip()
-    from users.services import two_factor_service, recovery_code_service
+    outcome = recovery_flow.verify_code(request, state, code)
 
-    used_recovery_code = False
-    if two_factor_service.verify_totp(pending_user, code):
-        verified = True
-    elif recovery_code_service.consume_recovery_code(pending_user, code):
-        verified = True
-        used_recovery_code = True
-    else:
-        verified = False
-
-    if not verified:
-        attempts += 1
-        request.session['_pw_recovery_attempts'] = attempts
-        remaining = _PW_RECOVERY_MAX_ATTEMPTS - attempts
-        logger.warning(f"[SECURITY-RECOVERY] FAILED: Invalid 2FA/recovery code for user '{pending_user.username}' from IP={ip} (attempt {attempts}/{_PW_RECOVERY_MAX_ATTEMPTS})")
+    if outcome == 'locked':
+        messages.error(request, _('Too many incorrect verification attempts. Please start over.'))
+        return redirect('users:password_reset')
+    if outcome == 'expired':
+        messages.error(request, _('Your recovery session expired. Please start over.'))
+        return redirect('users:password_reset')
+    if outcome != 'verified':
+        # verify_code incremented _pw_recovery_attempts exactly once.
+        remaining = recovery_flow.MAX_ATTEMPTS - (state['attempts'] + 1)
         return render(request, 'registration/password_recovery_verify.html', {
-            'username': pending_user.username,
+            'username': display_name,
             'error': _('Invalid verification code. Please check and try again.'),
             'remaining_attempts': remaining,
         })
 
-    # Identity Verified! Issue single-use reset grant
-    import secrets
-    _clear_pw_recovery_pending(request)
-    grant_token = secrets.token_urlsafe(32)
-
-    request.session['_pw_reset_grant_user_id'] = pending_user.pk
-    request.session['_pw_reset_grant_ts'] = int(_time.time())
-    request.session['_pw_reset_grant_token'] = grant_token
-
-    logger.info(
-        f"[SECURITY-RECOVERY] VERIFIED: User '{pending_user.username}' verified identity via "
-        f"{'Recovery Code' if used_recovery_code else 'TOTP'} from IP={ip}. Reset grant issued."
-    )
     return redirect('users:password_recovery_set_new')
 
 
@@ -608,24 +490,14 @@ def password_recovery_set_new_view(request):
     """
     Step 3 of Account Recovery: Set new password after verified 2FA / Recovery Code challenge.
     """
+    from users.services import recovery_flow
+
     if request.user.is_authenticated:
         return redirect('posts:home')
 
-    import time as _time
-
-    grant_user_id = request.session.get('_pw_reset_grant_user_id')
-    grant_ts = request.session.get('_pw_reset_grant_ts', 0)
-    grant_token = request.session.get('_pw_reset_grant_token')
-
-    if not grant_user_id or not grant_token or (int(_time.time()) - grant_ts > _PW_RESET_GRANT_TIMEOUT):
-        _clear_pw_reset_grant(request)
+    user = recovery_flow.grant_state(request)
+    if user is None:
         messages.error(request, _('Your password reset authorization has expired. Please start over.'))
-        return redirect('users:password_reset')
-
-    try:
-        user = User.objects.get(pk=grant_user_id)
-    except User.DoesNotExist:
-        _clear_pw_reset_grant(request)
         return redirect('users:password_reset')
 
     if request.method == 'GET':
@@ -636,47 +508,24 @@ def password_recovery_set_new_view(request):
     new_password = request.POST.get('new_password', '')
     confirm_password = request.POST.get('confirm_password', '')
 
-    errors = []
-    if not new_password:
-        errors.append(_('Please enter a new password.'))
-    elif new_password != confirm_password:
-        errors.append(_('The two password fields did not match.'))
-    else:
-        from django.contrib.auth.password_validation import validate_password
-        from django.core.exceptions import ValidationError
-        try:
-            validate_password(new_password, user=user)
-        except ValidationError as e:
-            errors.extend(e.messages)
-
+    errors = recovery_flow.complete_password_reset(
+        request, user, new_password, confirm_password=confirm_password
+    )
+    # complete_password_reset consumes the grant only on success; keep the
+    # grant alive across validation errors so the user can retry.
     if errors:
+        # Re-issue grant state cleared? complete_password_reset only clears on
+        # success, so the grant survives — re-render with errors.
         return render(request, 'registration/password_recovery_set_new.html', {
             'username': user.username,
             'errors': errors,
         })
 
-    # Update password
-    user.set_password(new_password)
-    user.save(update_fields=['password'])
-
-    _clear_pw_reset_grant(request)
     ip = get_client_ip(request)
     logger.info(f"[SECURITY-RECOVERY] SUCCESS: Password successfully reset for user '{user.username}' from IP={ip}")
 
     messages.success(request, _('Your password has been reset successfully. Please log in with your new password.'))
     return redirect('login')
-
-
-def _clear_pw_recovery_pending(request):
-    for key in ('_pw_recovery_user_id', '_pw_recovery_ts', '_pw_recovery_attempts'):
-        request.session.pop(key, None)
-
-
-def _clear_pw_reset_grant(request):
-    for key in ('_pw_reset_grant_user_id', '_pw_reset_grant_ts', '_pw_reset_grant_token'):
-        request.session.pop(key, None)
-
-
 
 
 def load_academic_levels(request):
@@ -776,74 +625,27 @@ def save_institution_setup(request):
         return redirect('users:onboarding')
 
     user = request.user
-    institution = form.cleaned_data.get('institution')
-    programme = form.cleaned_data.get('programme')
-    academic_level = form.cleaned_data.get('academic_level')
-
-    institution_changed = user.institution_id != (institution.pk if institution else None)
-    programme_changed = user.programme_id != (programme.pk if programme else None)
-
-    user.institution = institution
-    user.programme = programme
-    user.academic_level = academic_level
-    from django.core.exceptions import ValidationError
-    try:
-        user.full_clean(exclude=['password'])
-    except ValidationError as exc:
+    from users.services import onboarding_service
+    setup_errors = onboarding_service.apply_institution_setup(user, form)
+    if setup_errors:
         if request.headers.get('HX-Request'):
             ctx = {
                 'setup_form': form,
                 'setup_saved': False,
-                'setup_errors': exc.message_dict,
+                'setup_errors': setup_errors,
             }
             ctx.update(_setup_extra_context())
             return render(request, 'users/onboarding/partials/step_institution.html', ctx, status=400)
         messages.error(request, "Selected academic combination is invalid. Please review and try again.")
         return redirect('users:onboarding')
-    fields_to_update = ['institution', 'programme', 'academic_level']
-    if not user.bio:
-        user.bio = user.generate_smart_bio()
-        fields_to_update.append('bio')
-    
-    if programme:
-        try:
-            from courses.models import Course, Year
-            matching_course = Course.objects.filter(name__iexact=programme.name).first()
-            if matching_course:
-                user.course = matching_course
-                fields_to_update.append('course')
-                if academic_level:
-                    matching_year = Year.objects.filter(course=matching_course, level=academic_level.level).first()
-                    if matching_year:
-                        user.year = matching_year
-                        fields_to_update.append('year')
-        except Exception:
-            pass
-    elif institution_changed and not programme:
-        user.course = None
-        user.year = None
-        fields_to_update.extend(['course', 'year'])
-
-    user.save(update_fields=list(set(fields_to_update)))
-
-    if programme_changed or (institution_changed and not programme):
-        try:
-            from documents.academic.models import StudentUnitEnrollment
-            from documents.academic.services import StudentAcademicEnrollmentService
-            StudentUnitEnrollment.objects.filter(
-                user=user, source='auto_programme', is_active=True).update(is_active=False)
-            if programme:
-                StudentAcademicEnrollmentService.sync_student_units(user, force_resync=True)
-        except Exception:
-            pass
 
     if request.headers.get('HX-Request'):
         from users.forms import InstitutionSetupForm as _SetupForm
         ctx = {
             'setup_form': _SetupForm(initial={
-                'institution': institution,
-                'programme': programme,
-                'academic_level': academic_level,
+                'institution': form.cleaned_data.get('institution'),
+                'programme': form.cleaned_data.get('programme'),
+                'academic_level': form.cleaned_data.get('academic_level'),
             }),
             'setup_saved': True,
         }
@@ -1081,15 +883,13 @@ def _google_complete_login(request, target_user, link_record=None):
         request.device_id = device_id
 
     if two_factor_service.is_two_factor_enabled(target_user):
-        request.session['_2fa_pending_user_id'] = target_user.pk
-        request.session['_2fa_pending_ts'] = int(_time.time())
-        request.session['_2fa_backend'] = _GOOGLE_AUTH_BACKEND
-        request.session['_2fa_next'] = _google_safe_next(request, data) or reverse('posts:home')
-        if device_id:
-            request.session['_2fa_device_id'] = device_id
-        if link_record is not None:
-            request.session['_google_pending_link_sub'] = link_record['sub']
-            request.session['_google_pending_link'] = link_record
+        from users.services import auth_challenge
+        auth_challenge.stash_pending(
+            request, target_user,
+            next_url=_google_safe_next(request, data) or reverse('posts:home'),
+            device_id=device_id, backend=_GOOGLE_AUTH_BACKEND,
+            google_link=link_record,
+        )
         logger.info(
             f"[SECURITY-2FA] CHALLENGE: Redirecting Google user '{target_user.username}' to 2FA challenge"
         )
@@ -1294,30 +1094,32 @@ def google_link_view(request):
 
 def _stash_google_2fa_challenge(request, target_user, next_url, device_id=None, link_record=None):
     """Shared 2FA-challenge stash for Google logins (JSON and redirect flows)."""
-    import time as _time
+    from users.services import auth_challenge
 
-    request.session['_2fa_pending_user_id'] = target_user.pk
-    request.session['_2fa_pending_ts'] = int(_time.time())
-    request.session['_2fa_backend'] = _GOOGLE_AUTH_BACKEND
-    request.session['_2fa_next'] = next_url or reverse('posts:home')
-    if device_id:
-        request.session['_2fa_device_id'] = device_id
-    if link_record is not None:
-        request.session['_google_pending_link_sub'] = link_record['sub']
-        request.session['_google_pending_link'] = link_record
+    auth_challenge.stash_pending(
+        request, target_user, next_url=next_url, device_id=device_id,
+        backend=_GOOGLE_AUTH_BACKEND, google_link=link_record,
+    )
     logger.info(
         f"[SECURITY-2FA] CHALLENGE: Redirecting Google user '{target_user.username}' to 2FA challenge"
     )
 
 
-def _google_complete_login_redirect(request, target_user, link_record=None):
+def _google_complete_login_redirect(request, target_user, link_record=None, next_url=None):
     """Redirect-flow twin of _google_complete_login: same session/2FA/onboarding
     semantics, but full-page redirects instead of JSON (Google posts back
-    cross-site, so there is no AJAX context to answer)."""
+    cross-site, so there is no AJAX context to answer).
+
+    `next_url` should be the continuation already resolved by the caller
+    (e.g. the signed GIS state handle); it is re-validated here so an
+    unsafe value can never become an open redirect.
+    """
     from django.contrib.auth import login as auth_login
     from users.services import two_factor_service
 
-    next_url = _google_safe_next(request) or reverse('posts:home')
+    if next_url is None:
+        next_url = _google_safe_next(request)
+    next_url = _safe_login_next(request, next_url) or reverse('posts:home')
     if two_factor_service.is_two_factor_enabled(target_user):
         _stash_google_2fa_challenge(request, target_user, next_url,
                                     link_record=link_record)
@@ -1407,7 +1209,7 @@ def google_redirect_view(request):
         existing_link.last_login_at = _timezone.now()
         existing_link.save(update_fields=['last_login_at'])
         logger.info(f"[AUTH-GOOGLE] SUCCESS: User '{linked_user.username}' signed in with Google (redirect)")
-        return _google_complete_login_redirect(request, linked_user)
+        return _google_complete_login_redirect(request, linked_user, next_url=next_url)
 
     if google_email:
         email_owner = User.objects.filter(email__iexact=google_email).first()
@@ -1429,7 +1231,7 @@ def google_redirect_view(request):
     outcome, google_user = _create_google_user_account(claims, sub, google_email)
     if outcome == 'sub_exists':
         link = GoogleAccount.objects.select_related('user').filter(sub=sub).first()
-        return _google_complete_login_redirect(request, link.user)
+        return _google_complete_login_redirect(request, link.user, next_url=next_url)
     if outcome == 'email_collision':
         owner = User.objects.filter(email__iexact=google_email).first()
         google_auth_service.stash_pending_google(request, claims)
@@ -1458,7 +1260,7 @@ def google_redirect_view(request):
     logger.info(f"[AUTH-GOOGLE] SUCCESS: Created user '{new_user.username}' (id={new_user.id}) via Google (redirect)")
     if new_user.email_verified is False and bool(claims.get('email_verified', False)):
         User.objects.filter(pk=new_user.pk).update(email_verified=True)
-    return _google_complete_login_redirect(request, new_user)
+    return _google_complete_login_redirect(request, new_user, next_url=next_url)
 
 
 @login_required
@@ -3235,23 +3037,12 @@ def batch_follow_view(request):
         except Exception:
             pass
 
+    from users.services import onboarding_service
     if not user_ids:
         # Default: follow all top suggestions
-        suggestions = UnifiedRecommendationEngine.get_recommended_users(
-            request.user, limit=12, use_cache=False, context='onboarding'
-        )
-        user_ids = [u.id for u in suggestions]
+        user_ids = onboarding_service.default_batch_follow_ids(request.user)
 
-    user_ids = [int(uid) for uid in user_ids if str(uid).isdigit() and int(uid) != request.user.id]
-
-    new_follows = []
-    for uid in user_ids:
-        follow, created = Follow.objects.get_or_create(follower=request.user, followed_id=uid)
-        if created:
-            new_follows.append(follow)
-            invalidate_unread_count_cache(uid)
-
-    UnifiedRecommendationEngine.invalidate_all_user_caches(request.user.id)
+    new_follows_count = onboarding_service.batch_follow_users(request.user, user_ids)
 
     if request.headers.get('HX-Request'):
         data = UnifiedRecommendationEngine.get_onboarding_data(request.user)
@@ -3264,7 +3055,7 @@ def batch_follow_view(request):
             'all_followed': True,
         })
 
-    return JsonResponse({'status': 'success', 'followed_count': len(new_follows)})
+    return JsonResponse({'status': 'success', 'followed_count': new_follows_count})
 
 
 @login_required
@@ -3274,15 +3065,8 @@ def complete_onboarding_view(request):
     Mark onboarding as complete, set session flag for feed welcome banner,
     and redirect user to their populated home feed.
     """
-    from recommendations.services.engine import UnifiedRecommendationEngine
-    from django.core.cache import cache
-    request.user.has_completed_onboarding = True
-    request.user.save(update_fields=['has_completed_onboarding'])
-
-    UnifiedRecommendationEngine.invalidate_all_user_caches(request.user.id)
-    cache.delete(f'feed:user_suggestions:{request.user.id}')
-    cache.delete(f'feed:following_ids:{request.user.id}')
-    cache.delete(f'feed:suggested_groups:{request.user.id}')
+    from users.services import onboarding_service
+    onboarding_service.complete_onboarding(request.user)
 
     request.session['just_onboarded'] = True
     messages.success(request, "Welcome to vasto! You're connected with your campus network.")
@@ -3326,69 +3110,26 @@ def switch_account_view(request, user_id):
 
     # Propagate device_id onto request object so signals use it accurately
     request.device_id = device_id
-    hashed_device_id = hash_device_id(device_id)
 
-    # Verify the target account is associated with this device
+    from users.services.session_service import (
+        DeviceSwitchError, perform_device_account_switch, set_session_cookie,
+    )
     try:
-        device_account = DeviceAccount.objects.get(
-            user_id=user_id,
-            device_id=hashed_device_id
+        target_user, target_session = perform_device_account_switch(
+            request, user_id, device_id
         )
-        target_user = device_account.user
-    except DeviceAccount.DoesNotExist:
-        messages.error(request, 'Account not found on this device.')
+    except DeviceSwitchError as exc:
+        messages.error(
+            request,
+            'Unable to identify device. Please refresh the page.'
+            if exc.code == 'no_device' else 'Account not found on this device.'
+        )
         target_url = reverse('posts:home')
         if request.headers.get('HX-Request'):
             response = HttpResponse(status=200)
             response['HX-Redirect'] = target_url
             return response
         return redirect('posts:home')
-
-    import time
-    from django.utils import timezone
-    from django.utils.http import http_date
-    from django.conf import settings
-    from django.contrib.sessions.backends.db import SessionStore
-    from django.contrib.auth import SESSION_KEY, BACKEND_SESSION_KEY, HASH_SESSION_KEY
-
-    # 1. Save current user's session in DeviceAccount so it stays persistent on this device
-    if request.user.is_authenticated and hasattr(request, 'session') and request.session.session_key:
-        current_da = DeviceAccount.objects.filter(
-            user=request.user,
-            device_id=hashed_device_id
-        ).first()
-        if current_da:
-            current_da.session_key = request.session.session_key
-            current_da.last_used = timezone.now()
-            current_da.save(update_fields=['session_key', 'last_used'])
-
-    # 2. Check if target user has an existing valid session in django_session
-    target_session = None
-    if device_account.session_key:
-        store = SessionStore(session_key=device_account.session_key)
-        if store.exists(device_account.session_key):
-            session_data = store.load()
-            if session_data.get(SESSION_KEY) == str(target_user.pk):
-                target_session = store
-
-    # 3. If no existing valid session, create a new session directly for target_user
-    if not target_session:
-        target_session = SessionStore()
-        target_session[SESSION_KEY] = target_user._meta.pk.value_to_string(target_user)
-        target_session[BACKEND_SESSION_KEY] = 'django.contrib.auth.backends.ModelBackend'
-        target_session[HASH_SESSION_KEY] = target_user.get_session_auth_hash()
-        target_session.save()
-
-    # 4. Update the target device account with the persistent session key
-    target_session.modified = True
-    target_session.save()
-    device_account.session_key = target_session.session_key
-    device_account.last_used = timezone.now()
-    device_account.save(update_fields=['session_key', 'last_used'])
-
-    # 5. Attach target user and target session to request
-    request.user = target_user
-    request.session = target_session
 
     messages.success(request, f'Switched to {target_user.get_full_name() or target_user.username}')
 
@@ -3407,21 +3148,7 @@ def switch_account_view(request, user_id):
         response = redirect(target_url)
 
     # 6. Explicitly set session cookie on response to switch the browser session directly
-    max_age = target_session.get_expiry_age()
-    expires_time = time.time() + max_age
-    response.set_cookie(
-        settings.SESSION_COOKIE_NAME,
-        target_session.session_key,
-        max_age=max_age,
-        expires=http_date(expires_time),
-        domain=settings.SESSION_COOKIE_DOMAIN,
-        path=settings.SESSION_COOKIE_PATH,
-        secure=settings.SESSION_COOKIE_SECURE or None,
-        httponly=settings.SESSION_COOKIE_HTTPONLY or None,
-        samesite=settings.SESSION_COOKIE_SAMESITE,
-    )
-
-    return response
+    return set_session_cookie(response, target_session)
 
 
 
@@ -3469,7 +3196,8 @@ def get_device_accounts_view(request):
     accounts_data = []
     for da in device_accounts:
         try:
-            pic_url = da.user.profile_pic.url if (da.user.profile_pic and hasattr(da.user.profile_pic, 'url')) else '/static/images/default_pic1.jpg'
+            from pwaninet.default_assets import resolve_avatar
+            pic_url = resolve_avatar(da.user, bundled_default=False)['url']
             accounts_data.append({
                 'id': da.user.id,
                 'username': da.user.username,
@@ -3560,13 +3288,15 @@ def view_profile_photo_fullscreen(request, username, photo_type):
 
     # Determine which photo to show
     if photo_type == 'profile':
-        photo_url = profile_user.profile_pic.url
+        from pwaninet.default_assets import resolve_avatar
+        photo_url = resolve_avatar(profile_user, bundled_default=False)['url']
         photo_title = f"{profile_user.get_full_name}'s Profile Photo"
     elif photo_type == 'cover':
         if not profile_user.cover_photo:
             messages.error(request, 'This user does not have a cover photo.')
             return redirect('users:profile', username=username)
-        photo_url = profile_user.cover_photo.url
+        from pwaninet.default_assets import resolve_cover
+        photo_url = resolve_cover(profile_user.cover_photo, profile_user, 'profile-cover', bundled_default=False)['url']
         photo_title = f"{profile_user.get_full_name}'s Cover Photo"
     else:
         messages.error(request, 'Invalid photo type.')
@@ -3833,6 +3563,10 @@ class UserViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['patch'])
     def update_theme(self, request):
         """Update theme preference"""
+        from pwaninet.api_bootstrap import _auth_gate
+        denied = _auth_gate(request)
+        if denied is not None:
+            return denied
         theme = request.data.get('theme_preference')
         if theme not in ['light', 'dark', 'system']:
             return Response(
@@ -3851,6 +3585,10 @@ class UserViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['patch'])
     def update_audio_preference(self, request):
         """Update audio preference"""
+        from pwaninet.api_bootstrap import _auth_gate
+        denied = _auth_gate(request)
+        if denied is not None:
+            return denied
         audio_pref = request.data.get('audio_preference')
         if audio_pref not in ['muted', 'unmuted']:
             return Response(

@@ -26,7 +26,15 @@ def clear_session_on_logout(sender, request, user, **kwargs):
     """
     if request and hasattr(request, 'session') and request.session.session_key:
         from .services.session_service import revoke_session
-        revoke_session(request.session.session_key, user=user)
+        session_key = request.session.session_key
+        revoke_session(session_key, user=user)
+        # Notify open tabs holding this session key so they drop to login
+        # immediately (parity with revoke_all/sign-out-everywhere flows).
+        try:
+            from .services.device_alert_service import dispatch_force_logout
+            dispatch_force_logout(user.pk, [session_key])
+        except Exception:
+            pass
     elif user and request:
         device_id = get_or_create_device_id(request)
         if device_id:

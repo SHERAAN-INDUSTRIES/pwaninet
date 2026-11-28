@@ -1,5 +1,4 @@
 from rest_framework import serializers
-from django.conf import settings
 from drf_spectacular.utils import extend_schema_serializer
 from .models import User, Follow, DeviceAccount, CollaborationStatus, Pinch
 from courses.models import Course, Year
@@ -28,6 +27,11 @@ class UserSerializer(serializers.ModelSerializer):
     is_following = serializers.SerializerMethodField()
     course = CourseSerializer(read_only=True)
     year = YearSerializer(read_only=True)
+    # VPERF-01C: image fields emit the shared resolved URL (versioned
+    # authorized transport or bundled/static default) — never raw
+    # field.url, which points at unreachable CDN prefixes.
+    profile_pic = serializers.SerializerMethodField()
+    cover_photo = serializers.SerializerMethodField()
     profile_pic_url = serializers.SerializerMethodField()
     cover_photo_url = serializers.SerializerMethodField()
     profile_completion_percentage = serializers.SerializerMethodField()
@@ -65,16 +69,19 @@ class UserSerializer(serializers.ModelSerializer):
             ).exists()
         return False
 
+    def get_profile_pic(self, obj):
+        from pwaninet.default_assets import resolve_avatar
+        return resolve_avatar(obj, bundled_default=False)['url']
+
+    def get_cover_photo(self, obj):
+        from pwaninet.default_assets import resolve_cover
+        return resolve_cover(obj.cover_photo, obj, 'profile-cover', bundled_default=False)['url']
+
     def get_profile_pic_url(self, obj):
-        if obj.profile_pic and hasattr(obj.profile_pic, 'url'):
-            return obj.profile_pic.url
-        return f"{settings.STATIC_URL}images/default_pic1.jpg"
+        return self.get_profile_pic(obj)
 
     def get_cover_photo_url(self, obj):
-        if obj.cover_photo and hasattr(obj.cover_photo, 'url'):
-            return obj.cover_photo.url
-        return f"{settings.STATIC_URL}images/default-cover.jpg"
-
+        return self.get_cover_photo(obj)
 
     def get_profile_completion_percentage(self, obj):
         return obj.profile_completion_percentage
@@ -86,6 +93,7 @@ class UserPublicSerializer(serializers.ModelSerializer):
     is_following = serializers.SerializerMethodField()
     course = CourseSerializer(read_only=True)
     year = YearSerializer(read_only=True)
+    profile_pic = serializers.SerializerMethodField()
     profile_pic_url = serializers.SerializerMethodField()
     school_name = serializers.CharField(source='course.school.name', read_only=True)
 
@@ -115,10 +123,12 @@ class UserPublicSerializer(serializers.ModelSerializer):
             ).exists()
         return False
 
+    def get_profile_pic(self, obj):
+        from pwaninet.default_assets import resolve_avatar
+        return resolve_avatar(obj, bundled_default=False)['url']
+
     def get_profile_pic_url(self, obj):
-        if obj.profile_pic and hasattr(obj.profile_pic, 'url'):
-            return obj.profile_pic.url
-        return f"{settings.STATIC_URL}images/default_pic1.jpg"
+        return self.get_profile_pic(obj)
 
 
 

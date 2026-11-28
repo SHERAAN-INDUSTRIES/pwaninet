@@ -2,7 +2,7 @@
 
 <div class="page-header">
   <a href="{% url 'users:settings_privacy' %}" class="back-link" hx-get="{% url 'users:settings_privacy' %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-    <i class="bi bi-arrow-left"></i> {% trans "Back to Privacy & Security" %}
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Privacy & Security" %}
   </a>
   <h1 class="page-title">{% trans "Hidden Authors" %}</h1>
   <p class="page-subtitle">{% trans "Manage authors whose posts are hidden from your feed" %}</p>
@@ -11,7 +11,7 @@
 <div class="settings-list-container">
   <div class="settings-list-header">
     <div class="settings-list-header-icon">
-      <i class="bi bi-eye-slash"></i>
+      <i aria-hidden="true" data-lucide="eye-off" class="vasto-icon"></i>
     </div>
     <div class="settings-list-header-content">
       <div class="settings-list-header-title">{% trans "Hidden Authors" %}</div>
@@ -29,7 +29,7 @@
           <img src="{{ hidden.hidden_author.profile_pic.url }}" alt="{{ hidden.hidden_author.username }}" class="avatar-img">
           {% else %}
           <div class="avatar-placeholder">
-            <i class="bi bi-person"></i>
+            <i aria-hidden="true" data-lucide="user" class="vasto-icon"></i>
           </div>
           {% endif %}
         </div>
@@ -43,7 +43,7 @@
                   hx-target="closest .hidden-author-row"
                   hx-swap="outerHTML"
                   aria-label="{% trans 'Show posts from' %} {{ hidden.hidden_author.username }}">
-            <i class="bi bi-eye"></i> {% trans "Show Posts" %}
+            <i aria-hidden="true" data-lucide="eye" class="vasto-icon"></i> {% trans "Show Posts" %}
           </button>
         </div>
       </div>
@@ -51,7 +51,7 @@
     </div>
     {% else %}
     <div class="placeholder-section">
-      <i class="bi bi-eye-slash"></i>
+      <i aria-hidden="true" data-lucide="eye-off" class="vasto-icon"></i>
       <p>{% trans "You aren't hiding posts from anyone." %}</p>
     </div>
     {% endif %}
@@ -102,6 +102,13 @@
     font-size: 1.25rem;
     color: white;
   }
+
+
+  .settings-list-header-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: white;
+  
+    --vasto-icon-size: 1.25rem;}
 
   .settings-list-header-content {
     flex: 1;
@@ -174,6 +181,13 @@
     color: var(--brand);
   }
 
+
+  .avatar-placeholder .vasto-icon {
+    font-size: 1.5rem;
+    color: var(--brand);
+  
+    --vasto-icon-size: 1.5rem;}
+
   .user-info {
     flex: 1;
     min-width: 0;
@@ -227,6 +241,14 @@
     margin-bottom: 1rem;
     opacity: 0.5;
   }
+
+
+  .placeholder-section .vasto-icon {
+    font-size: 2.5rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+  
+    --vasto-icon-size: 2.5rem;}
 
   .alert-container {
     margin-top: 1rem;

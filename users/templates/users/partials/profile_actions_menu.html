@@ -7,7 +7,7 @@
             data-bs-toggle="dropdown"
             aria-expanded="false"
             aria-label="{% trans 'Profile options' %}">
-        <i class="bi bi-three-dots-vertical"></i>
+        <i aria-hidden="true" data-lucide="ellipsis-vertical" class="vasto-icon"></i>
     </button>
     <ul class="dropdown-menu dropdown-menu-end shadow border-0">
         <li>
@@ -15,7 +15,7 @@
                   onsubmit="return confirm('{% trans 'Block this student? They will not be able to view your profile or posts.' %}')">
                 {% csrf_token %}
                 <button type="submit" class="dropdown-item text-danger">
-                    <i class="bi bi-person-fill-slash me-2" aria-hidden="true"></i>{% trans "Block student" %}
+                    <i aria-hidden="true" data-lucide="user-round-x" class="vasto-icon me-2" aria-hidden="true"></i>{% trans "Block student" %}
                 </button>
             </form>
         </li>

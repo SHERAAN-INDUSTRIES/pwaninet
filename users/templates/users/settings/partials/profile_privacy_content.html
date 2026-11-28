@@ -2,7 +2,7 @@
 
 <div class="page-header">
   <a href="{% url 'users:settings_privacy' %}" class="back-link" hx-get="{% url 'users:settings_privacy' %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-    <i class="bi bi-arrow-left"></i> {% trans "Back to Privacy & Security" %}
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Privacy & Security" %}
   </a>
   <h1 class="page-title">{% trans "Profile Privacy" %}</h1>
   <p class="page-subtitle">{% trans "Control who can view your profile information" %}</p>
@@ -11,7 +11,7 @@
 <div class="settings-list-container">
   <div class="settings-list-header">
     <div class="settings-list-header-icon">
-      <i class="bi bi-eye-slash"></i>
+      <i aria-hidden="true" data-lucide="eye-off" class="vasto-icon"></i>
     </div>
     <div class="settings-list-header-content">
       <div class="settings-list-header-title">{% trans "Profile Visibility" %}</div>
@@ -44,7 +44,7 @@
             </div>
           </div>
           <div class="privacy-option-check">
-            <i class="bi bi-check-circle"></i>
+            <i aria-hidden="true" data-lucide="circle-check" class="vasto-icon"></i>
           </div>
         </label>
         {% endfor %}
@@ -103,6 +103,13 @@
     font-size: 1.25rem;
     color: white;
   }
+
+
+  .settings-list-header-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: white;
+  
+    --vasto-icon-size: 1.25rem;}
 
   .settings-list-header-content {
     flex: 1;
@@ -199,6 +206,13 @@
     font-size: 1.5rem;
     color: var(--brand);
   }
+
+
+  .privacy-option-check .vasto-icon {
+    font-size: 1.5rem;
+    color: var(--brand);
+  
+    --vasto-icon-size: 1.5rem;}
 
   .form-actions {
     margin-top: 1.5rem;

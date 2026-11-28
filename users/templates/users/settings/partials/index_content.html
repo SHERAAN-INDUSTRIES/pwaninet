@@ -2,7 +2,7 @@
 
 <div class="page-header">
   <a href="{% url 'users:profile' request.user.username %}" class="back-link" hx-get="{% url 'users:profile' request.user.username %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-    <i class="bi bi-arrow-left"></i> {% trans "Back to Profile" %}
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Profile" %}
   </a>
   <h1 class="page-title">{% trans "Settings" %}</h1>
   <p class="page-subtitle">{% trans "Manage your account preferences and application settings" %}</p>
@@ -10,25 +10,25 @@
 
 <div class="settings-list-container">
   {% if request.user.is_staff %}
-  {% include 'users/settings/components/settings_category_item.html' with url_name='admin_dashboard:dashboard_home' icon_class='bi-shield-lock-fill text-primary' title='Admin Panel' subtitle='Manage platform & feedback' is_htmx=True %}
-  {% include 'users/settings/components/settings_category_item.html' with url_name='admin:index' icon_class='bi-database-fill-gear text-warning' title='Django Admin' subtitle='Manage database models, users & admin records' is_htmx=False %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='admin_dashboard:dashboard_home' icon='shield-lock' icon_filled=True icon_extra_class='text-primary' title='Admin Panel' subtitle='Manage platform & feedback' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='admin:index' icon='database' icon_filled=True icon_extra_class='text-warning' title='Django Admin' subtitle='Manage database models, users & admin records' is_htmx=False %}
   {% endif %}
   
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_profile' icon_class='bi-person' title='Profile Settings' subtitle='Manage your profile, username, bio...' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_profile' icon='user' title='Profile Settings' subtitle='Manage your profile, username, bio...' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_academic' icon_class='bi-mortarboard' title='Academic & Institution' subtitle='University, programme, year of study...' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_academic' icon='graduation-cap' title='Academic & Institution' subtitle='University, programme, year of study...' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_appearance' icon_class='bi-palette' title='Appearance' subtitle='Theme, dark mode, language...' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_appearance' icon='palette' title='Appearance' subtitle='Theme, dark mode, language...' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_notifications' icon_class='bi-bell' title='Notifications' subtitle='Push notifications, mentions...' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_notifications' icon='bell' title='Notifications' subtitle='Push notifications, mentions...' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_privacy' icon_class='bi-shield-lock' title='Privacy & Security' subtitle='Password, sessions, blocked users...' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_privacy' icon='shield-check' title='Privacy & Security' subtitle='Password, sessions, blocked users...' is_htmx=True %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='posts:offline_media_viewer' icon_class='bi-cloud-arrow-down' title='Downloaded Media & Storage' subtitle='Offline videos, music, photos, documents, and storage...' is_htmx=False %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='posts:offline_media_viewer' icon='cloud-download' title='Downloaded Media & Storage' subtitle='Offline videos, music, photos, documents, and storage...' is_htmx=False %}
 
   {% include 'admin_dashboard/partials/feedback_composer.html' with category_choices=feedback_category_choices %}
 
-  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_about' icon_class='bi-info-circle' title='About vasto' subtitle='Version, support, licenses...' is_htmx=True %}
+  {% include 'users/settings/components/settings_category_item.html' with url_name='users:settings_about' icon='info' title='About vasto' subtitle='Version, support, licenses...' is_htmx=True %}
 </div>
 
 <!-- Mobile App Download Card (hidden inside native container) -->
@@ -46,7 +46,7 @@
         {% trans "Install the official native Android app for faster performance, smoother animations, and instant background push notifications." %}
       </p>
       <div class="settings-app-download-meta">
-        <span id="settings-apk-version-label"><i class="bi bi-check2-circle text-primary me-1"></i>{% trans "Latest Version" %} {{ latest_app_version|default:app_version|default:"1.0.0" }}</span>
+        <span id="settings-apk-version-label"><i aria-hidden="true" data-lucide="circle-check" class="vasto-icon text-primary me-1"></i>{% trans "Latest Version" %} {{ latest_app_version|default:app_version|default:"1.0.0" }}</span>
         <span>•</span>
         <span>{% trans "Direct APK Download" %}</span>
       </div>
@@ -54,19 +54,19 @@
     <div class="settings-app-download-action d-flex flex-wrap gap-2">
       <!-- Dedicated Downloads Page -->
       <a href="{% url 'downloads' %}" class="btn btn-outline-primary btn-sm d-inline-flex align-items-center" hx-get="{% url 'downloads' %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true">
-        <i class="bi bi-grid-fill me-1"></i> {% trans "All Options" %}
+        <i aria-hidden="true" data-lucide="grid-2x2" class="vasto-icon vasto-icon--filled me-1"></i> {% trans "All Options" %}
       </a>
       <!-- Mobile: Direct APK Download Link (targets hidden iframe for zero page reload) -->
       <a href="{% url 'download_android_apk' %}" target="vasto-download-target" data-apk-download="true" class="btn btn-primary btn-sm d-inline-flex d-md-none align-items-center" download="vasto.apk" hx-boost="false">
-        <i class="bi bi-download me-1"></i> {% trans "Download APK" %}
+        <i aria-hidden="true" data-lucide="download" class="vasto-icon me-1"></i> {% trans "Download APK" %}
       </a>
       <!-- Desktop: Install on your phone Modal Trigger -->
       <button type="button" class="btn btn-primary btn-sm d-none d-md-inline-flex align-items-center" data-bs-toggle="modal" data-bs-target="#qrInstallModal" onclick="if (typeof window.renderDesktopQRCode === 'function') window.renderDesktopQRCode();">
-        <i class="bi bi-qr-code-scan me-1"></i> {% trans "Install on your phone" %}
+        <i aria-hidden="true" data-lucide="scan-qr-code" class="vasto-icon me-1"></i> {% trans "Install on your phone" %}
       </button>
       <!-- Share App with Friends (Opens Bottom Sheet with encrypted download link) -->
       <button type="button" class="btn btn-outline-primary btn-sm d-inline-flex align-items-center" data-bs-toggle="modal" data-bs-target="#globalShareModal" data-share-mode="app_download" data-share-url="{{ invite_data.app_download.url|default:global_app_invite_url }}" data-share-text="{{ invite_data.app_download.text }}" title="{% trans 'Share App with Friends' %}">
-        <i class="bi bi-share me-1"></i> {% trans "Share App" %}
+        <i aria-hidden="true" data-lucide="share" class="vasto-icon me-1"></i> {% trans "Share App" %}
       </button>
     </div>
   </div>
@@ -87,20 +87,20 @@
         {% trans "Running the official native Android app." %}
       </p>
       <div class="settings-app-download-meta">
-        <span><i class="bi bi-phone text-primary me-1"></i>{% trans "Installed" %} <span id="native-installed-version">v{{ app_version|default:"1.0.0" }}</span></span>
+        <span><i aria-hidden="true" data-lucide="phone" class="vasto-icon text-primary me-1"></i>{% trans "Installed" %} <span id="native-installed-version">v{{ app_version|default:"1.0.0" }}</span></span>
         <span>•</span>
-        <span id="native-latest-version-meta"><i class="bi bi-cloud-arrow-down text-primary me-1"></i>{% trans "Latest" %} v{{ latest_app_version|default:app_version|default:"1.0.0" }}</span>
+        <span id="native-latest-version-meta"><i aria-hidden="true" data-lucide="cloud-download" class="vasto-icon text-primary me-1"></i>{% trans "Latest" %} v{{ latest_app_version|default:app_version|default:"1.0.0" }}</span>
       </div>
     </div>
     <div class="settings-app-download-action d-flex flex-wrap gap-2" id="native-app-update-action">
       <a href="{% url 'downloads' %}?native_update=1#downloads-actions" id="native-app-download-update-btn" class="btn btn-primary btn-sm d-none align-items-center" hx-boost="false">
-        <i class="bi bi-arrow-up-circle me-1"></i> {% trans "Update App" %}
+        <i aria-hidden="true" data-lucide="circle-arrow-up" class="vasto-icon me-1"></i> {% trans "Update App" %}
       </a>
       <button type="button" class="btn btn-outline-primary btn-sm d-inline-flex align-items-center" id="native-app-check-update-btn" onclick="if (typeof window.checkNativeAppUpdates === 'function') window.checkNativeAppUpdates(true);">
-        <i class="bi bi-arrow-clockwise me-1"></i> {% trans "Check for Updates" %}
+        <i aria-hidden="true" data-lucide="rotate-cw" class="vasto-icon me-1"></i> {% trans "Check for Updates" %}
       </button>
       <button type="button" class="btn btn-primary btn-sm d-inline-flex align-items-center" data-bs-toggle="modal" data-bs-target="#globalShareModal" data-share-mode="app_download" data-share-url="{{ invite_data.app_download.url|default:global_app_invite_url }}" data-share-text="{{ invite_data.app_download.text }}" title="{% trans 'Share App with Friends' %}">
-        <i class="bi bi-share me-1"></i> {% trans "Share App" %}
+        <i aria-hidden="true" data-lucide="share" class="vasto-icon me-1"></i> {% trans "Share App" %}
       </button>
     </div>
   </div>
@@ -110,7 +110,7 @@
 <div class="settings-app-download-card apk-download-card mb-3" id="settings-invite-friends-card" style="border-left: 4px solid var(--primary, #2563eb);">
   <div class="settings-app-download-inner">
     <div class="settings-app-download-icon d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; border-radius: 12px; background: rgba(37, 99, 235, 0.1); color: var(--primary, #2563eb);">
-      <i class="bi bi-person-plus-fill fs-4"></i>
+      <i aria-hidden="true" data-lucide="user-round-plus" class="vasto-icon vasto-icon--filled fs-4"></i>
     </div>
     <div class="settings-app-download-content">
       <div class="settings-app-download-title">
@@ -122,15 +122,15 @@
       </p>
       {% if invite_data.platform_invite %}
       <div class="settings-app-download-meta">
-        <span><i class="bi bi-cursor-fill text-primary me-1"></i>{{ invite_data.platform_invite.clicks|default:"0" }} {% trans "clicks" %}</span>
+        <span><i aria-hidden="true" data-lucide="mouse-pointer-click" class="vasto-icon vasto-icon--filled text-primary me-1"></i>{{ invite_data.platform_invite.clicks|default:"0" }} {% trans "clicks" %}</span>
         <span>•</span>
-        <span><i class="bi bi-people-fill text-success me-1"></i>{{ invite_data.platform_invite.conversions|default:"0" }} {% trans "joined" %}</span>
+        <span><i aria-hidden="true" data-lucide="users" class="vasto-icon vasto-icon--filled text-success me-1"></i>{{ invite_data.platform_invite.conversions|default:"0" }} {% trans "joined" %}</span>
       </div>
       {% endif %}
     </div>
     <div class="settings-app-download-action">
       <button type="button" class="btn btn-primary btn-sm d-inline-flex align-items-center" data-bs-toggle="modal" data-bs-target="#globalShareModal" data-share-mode="platform_invite" data-share-url="{{ invite_data.platform_invite.url|default:global_platform_invite_url }}" data-share-text="{{ invite_data.platform_invite.text }}" title="{% trans 'Invite Friends to vasto' %}">
-        <i class="bi bi-send-fill me-1"></i> {% trans "Invite Friends" %}
+        <i aria-hidden="true" data-lucide="send" class="vasto-icon vasto-icon--filled me-1"></i> {% trans "Invite Friends" %}
       </button>
     </div>
   </div>
@@ -160,11 +160,11 @@
         if (tag) {
           const apkLabel = document.getElementById('settings-apk-version-label');
           if (apkLabel) {
-            apkLabel.innerHTML = '<i class="bi bi-check2-circle text-primary me-1"></i>{% trans "Latest Version" %} ' + tag;
+            apkLabel.innerHTML = '<i aria-hidden="true" data-lucide="circle-check" class="vasto-icon text-primary me-1"></i>{% trans "Latest Version" %} ' + tag;
           }
           const nativeMeta = document.getElementById('native-latest-version-meta');
           if (nativeMeta) {
-            nativeMeta.innerHTML = '<i class="bi bi-cloud-arrow-down text-primary me-1"></i>{% trans "Latest" %} v' + tag;
+            nativeMeta.innerHTML = '<i aria-hidden="true" data-lucide="cloud-download" class="vasto-icon text-primary me-1"></i>{% trans "Latest" %} v' + tag;
           }
           if (typeof window.checkNativeAppUpdates === 'function' && typeof window.isRunningInNativeApp === 'function' && window.isRunningInNativeApp()) {
             window.checkNativeAppUpdates(false);
@@ -241,6 +241,13 @@
     color: var(--brand);
   }
 
+
+  .settings-category-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: var(--brand);
+  
+    --vasto-icon-size: 1.25rem;}
+
   .settings-category-content {
     flex: 1;
     min-width: 0;
@@ -268,6 +275,12 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-category-chevron .vasto-icon {
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   @media (max-width: 768px) {
     .settings-category-item {
       padding: 0.875rem 1rem;
@@ -282,6 +295,12 @@
     .settings-category-icon i {
       font-size: 1.1rem;
     }
+
+
+    .settings-category-icon .vasto-icon {
+      font-size: 1.1rem;
+    
+    --vasto-icon-size: 1.1rem;}
 
     .settings-category-title {
       font-size: 0.95rem;

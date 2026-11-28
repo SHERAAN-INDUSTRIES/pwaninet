@@ -2,7 +2,7 @@
 
 <div class="page-header">
   <a href="{% url 'users:settings_privacy' %}" class="back-link" hx-get="{% url 'users:settings_privacy' %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-    <i class="bi bi-arrow-left"></i> {% trans "Back to Privacy & Security" %}
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Privacy & Security" %}
   </a>
   <h1 class="page-title">{% trans "Post Privacy" %}</h1>
   <p class="page-subtitle">{% trans "Control the default audience for your posts" %}</p>
@@ -11,7 +11,7 @@
 <div class="settings-list-container">
   <div class="settings-list-header">
     <div class="settings-list-header-icon">
-      <i class="bi bi-lock"></i>
+      <i aria-hidden="true" data-lucide="lock" class="vasto-icon"></i>
     </div>
     <div class="settings-list-header-content">
       <div class="settings-list-header-title">{% trans "Default Post Visibility" %}</div>
@@ -44,7 +44,7 @@
             </div>
           </div>
           <div class="privacy-option-check">
-            <i class="bi bi-check-circle"></i>
+            <i aria-hidden="true" data-lucide="circle-check" class="vasto-icon"></i>
           </div>
         </label>
         {% endfor %}
@@ -62,7 +62,7 @@
 <div class="settings-list-container">
   <div class="settings-list-body">
     <div class="info-note">
-      <i class="bi bi-info-circle"></i>
+      <i aria-hidden="true" data-lucide="info" class="vasto-icon"></i>
       <p>{% trans "This setting only affects new posts. Existing posts will keep their current visibility unless you change them individually." %}</p>
     </div>
   </div>
@@ -112,6 +112,13 @@
     font-size: 1.25rem;
     color: white;
   }
+
+
+  .settings-list-header-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: white;
+  
+    --vasto-icon-size: 1.25rem;}
 
   .settings-list-header-content {
     flex: 1;
@@ -209,6 +216,13 @@
     color: var(--brand);
   }
 
+
+  .privacy-option-check .vasto-icon {
+    font-size: 1.5rem;
+    color: var(--brand);
+  
+    --vasto-icon-size: 1.5rem;}
+
   .form-actions {
     margin-top: 1.5rem;
   }
@@ -247,6 +261,15 @@
     flex-shrink: 0;
     margin-top: 0.125rem;
   }
+
+
+  .info-note .vasto-icon {
+    font-size: 1.25rem;
+    color: var(--brand);
+    flex-shrink: 0;
+    margin-top: 0.125rem;
+  
+    --vasto-icon-size: 1.25rem;}
 
   .info-note p {
     font-size: 0.9rem;
@@ -306,6 +329,11 @@
     }
 
     .info-note i {
+      margin-top: 0;
+    }
+
+
+    .info-note .vasto-icon {
       margin-top: 0;
     }
   }

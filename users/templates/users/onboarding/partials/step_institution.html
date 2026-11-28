@@ -5,7 +5,7 @@
 
   {% if setup_saved %}
   <div class="alert alert-success py-2 px-3 small rounded-3" role="alert">
-    <i class="bi bi-check-circle me-1"></i>Academic setup saved! Your smart bio is active: <strong>"{{ user.get_display_bio }}"</strong>
+    <i aria-hidden="true" data-lucide="circle-check" class="vasto-icon me-1"></i>Academic setup saved! Your smart bio is active: <strong>"{{ user.get_display_bio }}"</strong>
   </div>
   {% endif %}
   {% if setup_errors %}

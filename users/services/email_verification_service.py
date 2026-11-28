@@ -6,24 +6,32 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
 
-def send_verification_email(user):
+def send_verification_email(user, request=None):
     """
     Send email verification email to user.
-    
+
     This is a non-blocking verification - users can still login without verification.
     Verification is primarily for future account recovery and trust features.
+
+    `request` is optional: when supplied the verification URL is built from the
+    actual request origin (correct scheme/host behind proxies); otherwise the
+    legacy ALLOWED_HOSTS fallback is used.
     """
     if user.email_verified:
         # Already verified, don't send another email
         return False
-    
+
     # Generate verification token
     token = default_token_generator.make_token(user)
     uid = urlsafe_base64_encode(force_bytes(user.pk))
-    
+
     # Build verification URL
-    # In production, this should use the actual domain from settings
-    verification_url = f"http://{settings.ALLOWED_HOSTS[0] if settings.ALLOWED_HOSTS else 'localhost:8000'}/users/verify-email/{uid}/{token}/"
+    verify_path = f"/users/verify-email/{uid}/{token}/"
+    if request is not None:
+        verification_url = request.build_absolute_uri(verify_path)
+    else:
+        # In production, this should use the actual domain from settings
+        verification_url = f"http://{settings.ALLOWED_HOSTS[0] if settings.ALLOWED_HOSTS else 'localhost:8000'}{verify_path}"
     
     # Render email content
     context = {

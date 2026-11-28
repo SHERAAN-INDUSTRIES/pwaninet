@@ -378,12 +378,12 @@
 </a>
 <div class="dropdown auth-theme-control">
     <button class="btn btn-link" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Choose color theme" title="Choose color theme">
-        <i class="bi bi-circle-half" aria-hidden="true"></i>
+        <i aria-hidden="true" data-lucide="contrast" class="vasto-icon"></i>
     </button>
     <ul class="dropdown-menu dropdown-menu-end">
-        <li><button class="dropdown-item" type="button" onclick="setTheme('light')"><i class="bi bi-sun me-2"></i>Light</button></li>
-        <li><button class="dropdown-item" type="button" onclick="setTheme('dark')"><i class="bi bi-moon me-2"></i>Dark</button></li>
-        <li><button class="dropdown-item" type="button" onclick="setTheme('system')"><i class="bi bi-display me-2"></i>System</button></li>
+        <li><button class="dropdown-item" type="button" onclick="setTheme('light')"><i aria-hidden="true" data-lucide="sun" class="vasto-icon me-2"></i>Light</button></li>
+        <li><button class="dropdown-item" type="button" onclick="setTheme('dark')"><i aria-hidden="true" data-lucide="moon" class="vasto-icon me-2"></i>Dark</button></li>
+        <li><button class="dropdown-item" type="button" onclick="setTheme('system')"><i aria-hidden="true" data-lucide="monitor" class="vasto-icon me-2"></i>System</button></li>
     </ul>
 </div>
 <main class="container auth-page">
@@ -399,7 +399,7 @@
 
                         {% if inviter_username %}
                         <div class="alert alert-primary d-flex align-items-center gap-2 py-2 px-3 mb-3 rounded-3 shadow-sm border-0 bg-primary bg-opacity-10 text-primary" style="font-size: 13px;">
-                            <i class="bi bi-person-check-fill fs-5 text-primary flex-shrink-0"></i>
+                            <i aria-hidden="true" data-lucide="user-check" class="vasto-icon vasto-icon--filled fs-5 text-primary flex-shrink-0"></i>
                             <div>
                                 <strong class="d-block">You were invited by @{{ inviter_username }}!</strong>
                                 <span class="small opacity-75">Create your account to connect directly with their course groups and campus network.</span>
@@ -413,11 +413,11 @@
                                 {% for message in messages %}
                                     <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show d-flex align-items-center" role="alert">
                                         {% if message.tags == 'error' %}
-                                            <i class="bi bi-exclamation-triangle-fill me-2 fs-5 flex-shrink-0 text-danger"></i>
+                                            <i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon vasto-icon--filled me-2 fs-5 flex-shrink-0 text-danger"></i>
                                         {% elif message.tags == 'success' %}
-                                            <i class="bi bi-check-circle-fill me-2 fs-5 flex-shrink-0 text-success"></i>
+                                            <i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled me-2 fs-5 flex-shrink-0 text-success"></i>
                                         {% else %}
-                                            <i class="bi bi-info-circle-fill me-2 fs-5 flex-shrink-0 text-primary"></i>
+                                            <i aria-hidden="true" data-lucide="info" class="vasto-icon vasto-icon--filled me-2 fs-5 flex-shrink-0 text-primary"></i>
                                         {% endif %}
                                         <div class="small">{{ message }}</div>
                                         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
@@ -428,7 +428,7 @@
 
                         {% if form.non_field_errors %}
                             <div class="alert alert-danger d-flex align-items-start mb-3" role="alert">
-                                <i class="bi bi-exclamation-octagon-fill me-2 fs-5 flex-shrink-0 text-danger mt-1"></i>
+                                <i aria-hidden="true" data-lucide="octagon-alert" class="vasto-icon vasto-icon--filled me-2 fs-5 flex-shrink-0 text-danger mt-1"></i>
                                 <div class="small">
                                     {% for error in form.non_field_errors %}
                                         <div>{{ error }}</div>
@@ -437,7 +437,7 @@
                             </div>
                         {% elif form.errors %}
                             <div class="alert alert-danger d-flex align-items-center mb-3" role="alert">
-                                <i class="bi bi-exclamation-circle-fill me-2 fs-5 flex-shrink-0 text-danger"></i>
+                                <i aria-hidden="true" data-lucide="circle-alert" class="vasto-icon vasto-icon--filled me-2 fs-5 flex-shrink-0 text-danger"></i>
                                 <div class="small">Please fix the errors below to create your account.</div>
                             </div>
                         {% endif %}
@@ -458,7 +458,7 @@
                                         <div class="password-input-wrapper">
                                             {{ field }}
                                             <button type="button" class="password-toggle-btn" aria-label="Show {{ field.label|lower }}" aria-pressed="false" data-field="{{ field.name }}">
-                                                <i class="bi bi-eye"></i>
+                                                <i aria-hidden="true" data-lucide="eye" class="vasto-icon"></i>
                                             </button>
                                         </div>
                                     {% else %}
@@ -467,7 +467,7 @@
                                     {% if field.errors %}
                                         <div class="text-danger x-small mt-1 fw-semibold">
                                             {% for error in field.errors %}
-                                                <div><i class="bi bi-x-circle me-1"></i>{{ error }}</div>
+                                                <div><i aria-hidden="true" data-lucide="circle-x" class="vasto-icon me-1"></i>{{ error }}</div>
                                             {% endfor %}
                                         </div>
                                     {% endif %}
@@ -546,15 +546,18 @@
         btn.addEventListener('click', function() {
             const fieldName = this.getAttribute('data-field');
             const passwordField = document.getElementById('id_' + fieldName);
-            const icon = this.querySelector('i');
+            const icon = this.querySelector('[data-lucide]');
             
             if (passwordField) {
                 const type = passwordField.getAttribute('type') === 'password' ? 'text' : 'password';
                 passwordField.setAttribute('type', type);
                 btn.setAttribute('aria-pressed', String(type === 'text'));
                 btn.setAttribute('aria-label', type === 'text' ? 'Hide password' : 'Show password');
-                icon.classList.toggle('bi-eye');
-                icon.classList.toggle('bi-eye-slash');
+                if (icon && window.VastoIcons) {
+                    VastoIcons.setIcon(icon, type === 'text' ? 'eye-off' : 'eye');
+                } else if (icon) {
+                    icon.setAttribute('data-lucide', type === 'text' ? 'eye-off' : 'eye');
+                }
             }
         });
 

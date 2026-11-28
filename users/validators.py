@@ -27,7 +27,8 @@ class CustomOAuth2Validator(OAuth2Validator):
         profile_picture = getattr(request.user, 'profile_pic', None)
         if profile_picture:
             try:
-                picture_url = profile_picture.url
+                from pwaninet.default_assets import resolve_avatar
+                picture_url = resolve_avatar(request.user, bundled_default=False)['url']
                 picture_parts = urlsplit(picture_url)
                 if picture_parts.scheme in ('http', 'https') and picture_parts.netloc:
                     claims['picture'] = picture_url

@@ -9,7 +9,7 @@
      hx-push-url="true"
      hx-history="true"
      class="back-link">
-    <i class="bi bi-arrow-left"></i> {% trans "Back to Settings" %}
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Settings" %}
   </a>
   <h1 class="page-title">{% trans "Profile Settings" %}</h1>
   <p class="page-subtitle">{% trans "Manage your profile information and preferences" %}</p>
@@ -18,14 +18,14 @@
 <div class="settings-list-container">
   <div class="settings-list-item expandable" data-target="profile-info">
     <div class="settings-list-icon">
-      <i class="bi bi-person"></i>
+      <i aria-hidden="true" data-lucide="user" class="vasto-icon"></i>
     </div>
     <div class="settings-list-content">
       <div class="settings-list-title">{% trans "Profile Information" %}</div>
       <div class="settings-list-subtitle">{% trans "Username, display name, bio, avatar" %}</div>
     </div>
     <div class="settings-list-chevron">
-      <i class="bi bi-chevron-right"></i>
+      <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
     </div>
   </div>
 
@@ -61,7 +61,7 @@
                   <input type="file" name="{{ field.name }}" id="{{ field.auto_id }}" accept="image/*" style="display: none;">
                   <label for="{{ field.auto_id }}" style="cursor: pointer; display: block;">
                     <div class="file-upload-icon">
-                      <i class="bi bi-image"></i>
+                      <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i>
                     </div>
                     <div class="file-upload-text">Click to upload new photo</div>
                   </label>
@@ -71,7 +71,7 @@
                   <input type="file" name="{{ field.name }}" id="{{ field.auto_id }}" accept="image/*" style="display: none;">
                   <label for="{{ field.auto_id }}" style="cursor: pointer; display: block;">
                     <div class="file-upload-icon">
-                      <i class="bi bi-image"></i>
+                      <i aria-hidden="true" data-lucide="image" class="vasto-icon"></i>
                     </div>
                     <div class="file-upload-text">Click to upload cover photo</div>
                   </label>
@@ -79,7 +79,7 @@
               {% elif field.name == 'skills' %}
                 {{ field }}
                 <div class="field-help">
-                  <i class="bi bi-info-circle me-1"></i>
+                  <i aria-hidden="true" data-lucide="info" class="vasto-icon me-1"></i>
                   Enter one skill per line. Example:<br>
                   <code style="background: var(--brand-light); padding: 2px 6px; border-radius: 4px;">Python</code><br>
                   <code style="background: var(--brand-light); padding: 2px 6px; border-radius: 4px;">JavaScript</code><br>
@@ -88,7 +88,7 @@
               {% elif field.name == 'projects' %}
                 {{ field }}
                 <div class="field-help">
-                  <i class="bi bi-info-circle me-1"></i>
+                  <i aria-hidden="true" data-lucide="info" class="vasto-icon me-1"></i>
                   Format: <code style="background: var(--brand-light); padding: 2px 6px; border-radius: 4px;">Title|Description|Link</code> (one per line)<br>
                   Example:<br>
                   <code style="background: var(--brand-light); padding: 2px 6px; border-radius: 4px; display: block; margin: 4px 0;">My Portfolio|Personal website|https://mysite.com</code>
@@ -97,7 +97,7 @@
               {% elif field.name == 'interests' %}
                 {{ field }}
                 <div class="field-help">
-                  <i class="bi bi-info-circle me-1"></i>
+                  <i aria-hidden="true" data-lucide="info" class="vasto-icon me-1"></i>
                   Separate interests with commas. Example: <code style="background: var(--brand-light); padding: 2px 6px; border-radius: 4px;">AI, Web Development, Music, Photography</code>
                 </div>
               {% else %}
@@ -110,20 +110,20 @@
               
               {% for error in field.errors %}
                 <div class="field-error">
-                  <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ error }}
+                  <i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon vasto-icon--filled me-1"></i> {{ error }}
                 </div>
               {% endfor %}
             </div>
           {% endfor %}
         {% else %}
           <div class="alert alert-danger border-0 shadow-sm rounded-3" style="background: #fff1f1; color: #dc2626; font-size: 0.85rem; font-weight: 600;">
-            <i class="bi bi-shield-slash-fill me-2"></i> SYSTEM ERROR: Interface response timeout.
+            <i aria-hidden="true" data-lucide="shield-off" class="vasto-icon vasto-icon--filled me-2"></i> SYSTEM ERROR: Interface response timeout.
           </div>
         {% endif %}
 
         <div class="d-grid gap-3 mt-4">
           <button type="submit" class="btn-base btn-primary-brand">
-            <i class="bi bi-check-circle-fill"></i> Save Changes
+            <i aria-hidden="true" data-lucide="circle-check-big" class="vasto-icon vasto-icon--filled"></i> Save Changes
           </button>
         </div>
       </form>
@@ -137,7 +137,7 @@
      hx-push-url="true"
      class="settings-list-item text-decoration-none" style="color: inherit;">
     <div class="settings-list-icon text-primary">
-      <i class="bi bi-mortarboard"></i>
+      <i aria-hidden="true" data-lucide="graduation-cap" class="vasto-icon"></i>
     </div>
     <div class="settings-list-content">
       <div class="settings-list-title">{% trans "Academic & Institution" %}</div>
@@ -150,27 +150,27 @@
       </div>
     </div>
     <div class="settings-list-chevron">
-      <i class="bi bi-chevron-right"></i>
+      <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
     </div>
   </a>
 
   <div class="settings-list-item expandable" data-target="linked-accounts">
     <div class="settings-list-icon">
-      <i class="bi bi-link-45deg"></i>
+      <i aria-hidden="true" data-lucide="link" class="vasto-icon"></i>
     </div>
     <div class="settings-list-content">
       <div class="settings-list-title">{% trans "Linked Accounts" %}</div>
       <div class="settings-list-subtitle">{% trans "Connected accounts and services" %}</div>
     </div>
     <div class="settings-list-chevron">
-      <i class="bi bi-chevron-right"></i>
+      <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
     </div>
   </div>
 
   <div class="settings-expandable-content" id="linked-accounts">
     <div class="settings-expandable-body">
       <div class="placeholder-section">
-        <i class="bi bi-link-45deg"></i>
+        <i aria-hidden="true" data-lucide="link" class="vasto-icon"></i>
         <p>{% trans "Linked accounts coming soon..." %}</p>
       </div>
     </div>
@@ -178,7 +178,7 @@
 
   <section class="settings-list-container border-danger mt-4" aria-labelledby="delete-account-title">
     <div class="settings-list-header bg-danger bg-opacity-10">
-      <div class="settings-list-header-icon bg-danger"><i class="bi bi-exclamation-triangle"></i></div>
+      <div class="settings-list-header-icon bg-danger"><i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon"></i></div>
       <div class="settings-list-header-content">
         <h2 class="settings-list-header-title text-danger mb-1" id="delete-account-title">{% trans "Delete account" %}</h2>
         <div class="settings-list-header-subtitle">{% trans "Choose whether your posts and uploads should also be deleted or kept without your profile details." %}</div>
@@ -230,7 +230,17 @@
     transition: transform 0.3s ease;
   }
 
+
+  .settings-list-item.expandable .settings-list-chevron .vasto-icon {
+    transition: transform 0.3s ease;
+  }
+
   .settings-list-item.expandable.expanded .settings-list-chevron i {
+    transform: rotate(90deg);
+  }
+
+
+  .settings-list-item.expandable.expanded .settings-list-chevron .vasto-icon {
     transform: rotate(90deg);
   }
 
@@ -249,6 +259,13 @@
     font-size: 1.25rem;
     color: var(--brand);
   }
+
+
+  .settings-list-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: var(--brand);
+  
+    --vasto-icon-size: 1.25rem;}
 
   .settings-list-content {
     flex: 1;
@@ -277,6 +294,12 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-list-chevron .vasto-icon {
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   .settings-expandable-content {
     max-height: 0;
     overflow: hidden;
@@ -303,6 +326,14 @@
     margin-bottom: 1rem;
     opacity: 0.5;
   }
+
+
+  .placeholder-section .vasto-icon {
+    font-size: 2.5rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+  
+    --vasto-icon-size: 2.5rem;}
 
   .field-label {
     display: block;

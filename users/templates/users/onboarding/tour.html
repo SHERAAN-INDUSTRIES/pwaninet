@@ -164,7 +164,7 @@
     <div class="d-flex align-items-start gap-3 mt-2">
       <div class="rounded-circle bg-primary bg-opacity-10 text-primary p-2 d-flex align-items-center justify-content-center flex-shrink-0"
            style="width: 42px; height: 42px;" id="tourStepIconBox">
-        <i class="bi bi-compass-fill fs-4" id="tourStepIcon"></i>
+        <i id="tourStepIcon" aria-hidden="true" data-lucide="compass" class="vasto-icon vasto-icon--filled fs-4"></i>
       </div>
       <div class="flex-grow-1 min-w-0">
         <h6 class="fw-bold mb-1" id="tourStepTitle" style="font-size: 1rem;">Campus Feed & Search</h6>
@@ -176,7 +176,7 @@
 
     <!-- Pro Tip Callout -->
     <div class="tour-tip-box" id="tourStepTipContainer">
-      <strong class="text-primary me-1"><i class="bi bi-lightbulb-fill"></i> Tip:</strong>
+      <strong class="text-primary me-1"><i aria-hidden="true" data-lucide="lightbulb" class="vasto-icon vasto-icon--filled"></i> Tip:</strong>
       <span id="tourStepTip">Use the search bar above to look up classmates or unit codes.</span>
     </div>
 
@@ -195,13 +195,13 @@
                 class="btn btn-sm btn-link text-muted text-decoration-none px-2 py-1 fw-semibold"
                 id="tourPrevBtn"
                 onclick="window.prevTourStep()">
-          <i class="bi bi-arrow-left"></i> Back
+          <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> Back
         </button>
         <button type="button"
                 class="btn btn-sm btn-primary rounded-pill px-3 py-1 fw-bold shadow-xs d-flex align-items-center gap-1"
                 id="tourNextBtn"
                 onclick="window.nextTourStep()">
-          <span>Next</span> <i class="bi bi-arrow-right"></i>
+          <span>Next</span> <i aria-hidden="true" data-lucide="arrow-right" class="vasto-icon"></i>
         </button>
       </div>
     </div>
@@ -217,14 +217,14 @@
   const TOUR_STEPS = [
     {
       title: "Campus Feed & Search",
-      icon: "bi-search",
+      icon: "search",
       body: "Your home feed displays real-time posts, questions, and course updates from your classmates and academic groups. Use the search bar anytime to find friends, notes, or groups.",
       tip: "Search for unit codes like CSC101 or classmate names to find discussions instantly.",
       targets: ['.search-header', '.search-inner', '#main-content-area']
     },
     {
       title: "Academic Groups & Cohorts",
-      icon: "bi-people-fill",
+      icon: "users",
       body: "Tap the Groups icon to explore course cohorts, revision squads, and campus societies. You are automatically enrolled in your official class group based on your year and degree!",
       tip: "Check your group chats for exam tips, timetable updates, and shared study materials.",
       targets: [
@@ -237,7 +237,7 @@
     },
     {
       title: "Profile & Document Repository",
-      icon: "bi-person-circle",
+      icon: "circle-user-round",
       body: "Tap your profile avatar anytime to view your degree details, edit your bio, and access the Document Repository for lecture notes, past papers, and study materials.",
       tip: "Your profile is also where you can customize notification preferences, switch themes, and manage your account.",
       targets: [
@@ -249,7 +249,7 @@
     },
     {
       title: "Ask & Share (Create Post)",
-      icon: "bi-plus-circle-fill",
+      icon: "circle-plus",
       body: "Got an assignment question or campus update? Tap the Post button to share with your classmates. You can attach images, PDFs, links, and poll the community.",
       tip: "Tag your specific course group so classmates in the same unit get notified right away.",
       targets: [
@@ -261,7 +261,7 @@
     },
     {
       title: "Notifications & Alerts",
-      icon: "bi-bell-fill",
+      icon: "bell",
       body: "Keep track of assignment replies, likes, mentions, and course announcements right here in Notifications. You're ready to make the most of vasto!",
       tip: "Check your notification settings in your profile to customize alert sounds and push updates.",
       targets: [
@@ -341,7 +341,15 @@
     if (body) body.textContent = step.body;
     if (tip) tip.textContent = step.tip;
     if (icon) {
-      icon.className = `bi ${step.icon} fs-4`;
+      if (window.VastoIcons) {
+        const rendered = VastoIcons.setIcon(icon, step.icon);
+        const target = rendered || icon;
+        target.classList.remove('vasto-icon--filled');
+        target.classList.add('fs-4');
+      } else {
+        icon.setAttribute('data-lucide', step.icon);
+        icon.classList.add('vasto-icon', 'fs-4');
+      }
     }
 
     // Prev button state
@@ -352,11 +360,11 @@
     // Next button state
     if (nextBtn) {
       if (index === TOUR_STEPS.length - 1) {
-        nextBtn.innerHTML = '<span>Finish</span> <i class="bi bi-check2-circle"></i>';
+        nextBtn.innerHTML = '<span>Finish</span> <i aria-hidden="true" data-lucide="circle-check" class="vasto-icon"></i>';
         nextBtn.classList.remove('btn-primary');
         nextBtn.classList.add('btn-success');
       } else {
-        nextBtn.innerHTML = '<span>Next</span> <i class="bi bi-arrow-right"></i>';
+        nextBtn.innerHTML = '<span>Next</span> <i aria-hidden="true" data-lucide="arrow-right" class="vasto-icon"></i>';
         nextBtn.classList.remove('btn-success');
         nextBtn.classList.add('btn-primary');
       }

@@ -14,7 +14,7 @@
         class="btn btn-outline-primary w-100 rounded-pill fw-bold mb-2 start-conversation start-conversation-btn profile-message-btn"
         data-user-id="{{ profile_user.id }}"
         {% if existing_conversation_id %}data-conversation-id="{{ existing_conversation_id }}"{% endif %}>
-    <i class="bi bi-chat-dots me-1"></i> Message
+    <i aria-hidden="true" data-lucide="message-circle" class="vasto-icon me-1"></i> Message
 </button>
 <script>
 (function() {

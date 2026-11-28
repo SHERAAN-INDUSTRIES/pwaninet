@@ -181,6 +181,10 @@ class User(AbstractUser):
         storage=ProfilePictureStorage(),
     )
     cover_photo = models.ImageField(upload_to='covers/', blank=True, null=True)
+    # VPERF-01: logical ID of the bundled default cover (see
+    # pwaninet/default_assets.py). Assigned once, lazily; a valid custom
+    # cover_photo always takes precedence.
+    default_cover_id = models.CharField(max_length=64, blank=True, null=True, db_index=True)
     bio = models.TextField(max_length=500, blank=True)
     
     # Extended profile fields

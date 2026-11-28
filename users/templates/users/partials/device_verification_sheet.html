@@ -18,6 +18,9 @@
       border-radius: 10px; padding: 10px 12px; font-size: .93rem; color: #22303c;
     }
     .dv-row i { color: #5b6470; width: 18px; text-align: center; }
+
+    .dv-row .vasto-icon { color: #5b6470; width: 18px; text-align: center; }
+    .dv-row .vasto-icon { --vasto-icon-size: 18px; color: #5b6470; }
     .dv-note { font-size: .8rem; color: #6b7684; margin: 0 0 14px; }
     .dv-actions { display: grid; gap: 10px; }
     .dv-btn {
@@ -33,9 +36,13 @@
     .dv-btn-ghost { background: transparent; color: #5b6470; font-weight: 500; padding: 8px; }
     .dv-status { text-align: center; padding: 18px 8px; }
     .dv-status i { font-size: 2rem; }
-    .dv-status.approved i { color: var(--dv-green); }
-    .dv-status.rejected i { color: var(--dv-danger); }
-    .dv-status.neutral i { color: #98a2ae; }
+
+    .dv-status .vasto-icon { font-size: 2rem; 
+    --vasto-icon-size: 2rem;}
+    .dv-status .vasto-icon { --vasto-icon-size: 2rem; }
+    .dv-status.approved i, .dv-status.approved .vasto-icon { color: var(--dv-green); }
+    .dv-status.rejected i, .dv-status.rejected .vasto-icon { color: var(--dv-danger); }
+    .dv-status.neutral i, .dv-status.neutral .vasto-icon { color: #98a2ae; }
     .dv-hidden { display: none !important; }
     .dv-spin { animation: dvspin 1s linear infinite; display: inline-block; }
     @keyframes dvspin { to { transform: rotate(360deg); } }
@@ -52,39 +59,39 @@
 
         <div class="dv-rows">
           <div class="dv-row">
-            <i class="bi bi-phone"></i>
+            <i aria-hidden="true" data-lucide="phone" class="vasto-icon"></i>
             <span>{{ device_label }}</span>
           </div>
           <div class="dv-row">
-            <i class="bi bi-geo-alt"></i>
+            <i aria-hidden="true" data-lucide="map-pin" class="vasto-icon"></i>
             <span>{{ location_label }}{% if location_label != 'Unknown location' %} ({% trans "approx." %}){% endif %}</span>
           </div>
           <div class="dv-row">
-            <i class="bi bi-clock"></i>
+            <i aria-hidden="true" data-lucide="clock" class="vasto-icon"></i>
             <span>{{ verification.created_at|date:"D d M Y, H:i" }}{% if verification.ip_address %} · IP {{ verification.ip_address }}{% endif %}</span>
           </div>
         </div>
 
         {% if own_device %}
           <div class="dv-status neutral">
-            <i class="bi bi-shield-lock"></i>
+            <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon"></i>
             <p class="dv-sub">{% trans "Open this alert from a device you already trust to confirm or block." %}</p>
           </div>
         {% elif not can_act %}
           <div class="dv-status neutral">
-            <i class="bi bi-shield-lock"></i>
+            <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon"></i>
             <p class="dv-sub">{% trans "For your security, confirm this sign-in from one of your trusted devices." %}</p>
           </div>
         {% else %}
           <p class="dv-note">
-            <i class="bi bi-shield-check"></i> {% trans "A sign-in is not a password leak — two-factor auth still protects your account." %}
+            <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon"></i> {% trans "A sign-in is not a password leak — two-factor auth still protects your account." %}
           </p>
           <div class="dv-actions">
             <button type="button" class="dv-btn dv-btn-primary" id="dv-approve-btn">
-              <i class="bi bi-hand-thumbs-up"></i> {% trans "Yes, it was me" %}
+              <i aria-hidden="true" data-lucide="thumbs-up" class="vasto-icon"></i> {% trans "Yes, it was me" %}
             </button>
             <button type="button" class="dv-btn dv-btn-danger" id="dv-deny-btn">
-              <i class="bi bi-hand-thumbs-down"></i> {% trans "It wasn't me" %}
+              <i aria-hidden="true" data-lucide="thumbs-down" class="vasto-icon"></i> {% trans "It wasn't me" %}
             </button>
           </div>
         {% endif %}
@@ -96,15 +103,15 @@
         <p class="dv-sub">{% trans "Choose how far to go. You can unblock later in Settings → Devices." %}</p>
         <div class="dv-actions">
           <button type="button" class="dv-btn dv-btn-danger" id="dv-deny-block-btn">
-            <i class="bi bi-x-circle"></i>
+            <i aria-hidden="true" data-lucide="circle-x" class="vasto-icon"></i>
             <span>{% trans "Block device" %}<span class="d-block small fw-normal">{% trans "Sign out on that device and block its ID" %}</span></span>
           </button>
           <button type="button" class="dv-btn dv-btn-danger-fill" id="dv-deny-nuke-btn">
-            <i class="bi bi-shield-exclamation"></i>
+            <i aria-hidden="true" data-lucide="shield-alert" class="vasto-icon"></i>
             <span>{% trans "Block device + secure my account" %}<span class="d-block small fw-normal">{% trans "Sign you out everywhere trusted devices stay, and require a password reset" %}</span></span>
           </button>
           <button type="button" class="dv-btn dv-btn-ghost" id="dv-back-btn">
-            <i class="bi bi-arrow-left"></i> {% trans "Back" %}
+            <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back" %}
           </button>
         </div>
       </div>
@@ -112,7 +119,7 @@
       {# ---- State C: approved (shown after response) ---- #}
       <div id="dv-state-c" hidden>
         <div class="dv-status approved">
-          <i class="bi bi-shield-check"></i>
+          <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon"></i>
           <h2 class="dv-title">{% trans "Device trusted" %}</h2>
           <p class="dv-sub">{% trans "You won't get alerts for this device anymore." %}</p>
         </div>
@@ -122,7 +129,7 @@
       {# ---- State D: rejected (shown after response) ---- #}
       <div id="dv-state-d" hidden>
         <div class="dv-status rejected">
-          <i class="bi bi-shield-exclamation"></i>
+          <i aria-hidden="true" data-lucide="shield-alert" class="vasto-icon"></i>
           <h2 class="dv-title" id="dv-reject-title">{% trans "Device blocked" %}</h2>
           <p class="dv-sub" id="dv-reject-message">{% trans "We signed it out and blocked it from your account." %}</p>
         </div>
@@ -147,7 +154,7 @@
         function busy(btn) {
           btn.dataset.label = btn.innerHTML;
           btn.disabled = true;
-          btn.innerHTML = '<i class="bi bi-arrow-repeat dv-spin"></i>';
+          btn.innerHTML = '<i aria-hidden="true" data-lucide="refresh-cw" class="vasto-icon dv-spin"></i>';
         }
         function reset(btn) { if (btn.dataset.label) { btn.innerHTML = btn.dataset.label; btn.disabled = false; } }
 
@@ -226,19 +233,19 @@
       {# ---- Not pending: server-rendered final states ---- #}
       {% if verification.status == 'approved' %}
         <div class="dv-status approved">
-          <i class="bi bi-shield-check"></i>
+          <i aria-hidden="true" data-lucide="shield-check" class="vasto-icon"></i>
           <h2 class="dv-title">{% trans "Device trusted" %}</h2>
           <p class="dv-sub">{% trans "This sign-in was confirmed — you won't get alerts for this device." %}</p>
         </div>
       {% elif verification.status == 'rejected' %}
         <div class="dv-status rejected">
-          <i class="bi bi-shield-exclamation"></i>
+          <i aria-hidden="true" data-lucide="shield-alert" class="vasto-icon"></i>
           <h2 class="dv-title">{% trans "Device blocked" %}</h2>
           <p class="dv-sub">{% trans "We signed it out and blocked it from your account." %}</p>
         </div>
       {% elif verification.status == 'expired' %}
         <div class="dv-status neutral">
-          <i class="bi bi-clock-history"></i>
+          <i aria-hidden="true" data-lucide="history" class="vasto-icon"></i>
           <h2 class="dv-title">{% trans "Alert expired" %}</h2>
           <p class="dv-sub">{% trans "This sign-in was not confirmed within 24 hours. Nothing harmful happened — reply to a new alert if you see this device again." %}</p>
         </div>

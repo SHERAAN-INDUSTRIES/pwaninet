@@ -31,10 +31,10 @@
             
             <!-- Badges -->
             {% if user.global_role == 'VERIFIED' %}
-                <i class="bi bi-patch-check-fill text-primary small flex-shrink-0" title="Verified"></i>
+                <i aria-hidden="true" data-lucide="badge-check" class="vasto-icon text-primary small flex-shrink-0" title="Verified"></i>
             {% endif %}
             {% if user.global_role == 'PRESIDENT' or user.global_role == 'DELEGATE' %}
-                <i class="bi bi-star-fill text-warning small flex-shrink-0" title="Leadership"></i>
+                <i aria-hidden="true" data-lucide="star" class="vasto-icon text-warning small flex-shrink-0" title="Leadership"></i>
             {% endif %}
         </div>
         
@@ -72,7 +72,7 @@
                     hx-swap="outerHTML"
                     id="pinch-btn-{{ user.username }}"
                     title="Pinch">
-                <i class="bi bi-hand-index-thumb"></i>
+                <i aria-hidden="true" data-lucide="pointer" class="vasto-icon"></i>
             </button>
         {% endif %}
     </div>

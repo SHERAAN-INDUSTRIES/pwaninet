@@ -3,7 +3,7 @@
 <div id="appearance-settings-container">
   <div class="page-header">
     <a href="{% url 'users:settings' %}" class="back-link" hx-get="{% url 'users:settings' %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-      <i class="bi bi-arrow-left"></i> {% trans "Back to Settings" %}
+      <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Settings" %}
     </a>
     <h1 class="page-title">{% trans "Appearance" %}</h1>
     <p class="page-subtitle">{% trans "Customize how vasto looks and feels" %}</p>
@@ -12,14 +12,14 @@
   <div class="settings-list-container">
     <div class="settings-list-item expandable" data-target="theme">
       <div class="settings-list-icon">
-        <i class="bi bi-palette"></i>
+        <i aria-hidden="true" data-lucide="palette" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">{% trans "Theme" %}</div>
         <div class="settings-list-subtitle">{% trans "Light, dark, system preference" %}</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </div>
 
@@ -58,14 +58,14 @@
 
     <div class="settings-list-item expandable" data-target="language">
       <div class="settings-list-icon">
-        <i class="bi bi-translate"></i>
+        <i aria-hidden="true" data-lucide="languages" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">{% trans "Language" %}</div>
         <div class="settings-list-subtitle">{% trans "Select your preferred language" %}</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </div>
 
@@ -96,14 +96,14 @@
 
     <div class="settings-list-item expandable" data-target="typography">
       <div class="settings-list-icon">
-        <i class="bi bi-type"></i>
+        <i aria-hidden="true" data-lucide="type" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">{% trans "Typography" %}</div>
         <div class="settings-list-subtitle">{% trans "Font size and readability options" %}</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </div>
 
@@ -150,14 +150,14 @@
 
     <div class="settings-list-item expandable" data-target="font-family">
       <div class="settings-list-icon">
-        <i class="bi bi-fonts"></i>
+        <i aria-hidden="true" data-lucide="a-large-small" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">{% trans "Font Family" %}</div>
         <div class="settings-list-subtitle">{% trans "Choose your preferred font style" %}</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </div>
 
@@ -316,14 +316,14 @@
 
     <div class="settings-list-item expandable" data-target="font-style">
       <div class="settings-list-icon">
-        <i class="bi bi-text-italic"></i>
+        <i aria-hidden="true" data-lucide="italic" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">{% trans "Font Style" %}</div>
         <div class="settings-list-subtitle">{% trans "Normal or italic text style" %}</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </div>
 
@@ -355,14 +355,14 @@
     <!-- Mobile Navigation Position (Strictly visible only on mobile viewports) -->
     <div class="settings-list-item expandable mobile-nav-setting-item d-md-none" data-target="mobile-nav-position">
       <div class="settings-list-icon">
-        <i class="bi bi-phone"></i>
+        <i aria-hidden="true" data-lucide="phone" class="vasto-icon"></i>
       </div>
       <div class="settings-list-content">
         <div class="settings-list-title">{% trans "Mobile Navigation Position" %}</div>
         <div class="settings-list-subtitle">{% trans "Bottom dock or full-width top bar" %}</div>
       </div>
       <div class="settings-list-chevron">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
       </div>
     </div>
 
@@ -446,7 +446,17 @@
     transition: transform 0.3s ease;
   }
 
+
+  .settings-list-item.expandable .settings-list-chevron .vasto-icon {
+    transition: transform 0.3s ease;
+  }
+
   .settings-list-item.expandable.expanded .settings-list-chevron i {
+    transform: rotate(90deg);
+  }
+
+
+  .settings-list-item.expandable.expanded .settings-list-chevron .vasto-icon {
     transform: rotate(90deg);
   }
 
@@ -465,6 +475,13 @@
     font-size: 1.25rem;
     color: var(--brand);
   }
+
+
+  .settings-list-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: var(--brand);
+  
+    --vasto-icon-size: 1.25rem;}
 
   .settings-list-content {
     flex: 1;
@@ -493,6 +510,12 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-list-chevron .vasto-icon {
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   .settings-expandable-content {
     max-height: 0;
     overflow: hidden;
@@ -519,6 +542,14 @@
     margin-bottom: 1rem;
     opacity: 0.5;
   }
+
+
+  .placeholder-section .vasto-icon {
+    font-size: 2.5rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+  
+    --vasto-icon-size: 2.5rem;}
 
   .preference-form {
     margin: 0;

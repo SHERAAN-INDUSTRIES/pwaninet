@@ -60,7 +60,7 @@
     <div class="mb-4">
       <div class="d-flex align-items-center gap-2 mb-2">
         <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-2 py-1 small">
-          <i class="bi bi-patch-check-fill me-1"></i>Official Cohort
+          <i aria-hidden="true" data-lucide="badge-check" class="vasto-icon vasto-icon--filled me-1"></i>Official Cohort
         </span>
         <span class="text-muted small">Automatically enrolled based on your programme</span>
       </div>
@@ -72,18 +72,18 @@
               <div class="d-flex align-items-start gap-3 min-w-0">
                 <div class="rounded-circle bg-white text-success d-flex align-items-center justify-content-center shadow-xs flex-shrink-0 official-cohort-icon"
                      style="width: 52px; height: 52px; font-size: 1.4rem;">
-                  <i class="bi bi-mortarboard-fill"></i>
+                  <i aria-hidden="true" data-lucide="graduation-cap" class="vasto-icon vasto-icon--filled"></i>
                 </div>
                 <div class="flex-grow-1 min-w-0">
                   <div class="d-flex align-items-center justify-content-between gap-2 mb-1 group-heading">
                     <h6 class="fw-bold mb-0 text-truncate cohort-name" style="font-size: 0.95rem;">{{ group.name }}</h6>
                     <span class="badge bg-success rounded-pill px-2 py-1 small flex-shrink-0" style="font-size: 0.72rem;">
-                      <i class="bi bi-check2"></i> Enrolled
+                      <i aria-hidden="true" data-lucide="check" class="vasto-icon"></i> Enrolled
                     </span>
                   </div>
                   <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
                     <span class="text-muted small" style="font-size: 0.75rem;">
-                      <i class="bi bi-people-fill me-1 text-success"></i>{{ group.memberships.count }} classmate{{ group.memberships.count|pluralize }}
+                      <i aria-hidden="true" data-lucide="users" class="vasto-icon vasto-icon--filled me-1 text-success"></i>{{ group.memberships.count }} classmate{{ group.memberships.count|pluralize }}
                     </span>
                   </div>
                   <p class="text-muted small mb-0 mt-1" style="font-size: 0.82rem; line-height: 1.35;">
@@ -118,7 +118,7 @@
                 {% else %}
                   <div class="rounded-4 bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center fw-bold shadow-xs flex-shrink-0"
                        style="width: 52px; height: 52px; font-size: 1.3rem;">
-                    <i class="bi bi-people-fill"></i>
+                    <i aria-hidden="true" data-lucide="users" class="vasto-icon vasto-icon--filled"></i>
                   </div>
                 {% endif %}
 
@@ -130,7 +130,7 @@
                         <button class="btn btn-sm btn-outline-success rounded-pill px-3 py-1 fw-bold"
                                 id="onboarding-group-btn-{{ group.id }}"
                                 disabled>
-                          <i class="bi bi-check2"></i> Joined
+                          <i aria-hidden="true" data-lucide="check" class="vasto-icon"></i> Joined
                         </button>
                       {% else %}
                         <button class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 fw-bold"
@@ -138,7 +138,7 @@
                                 hx-post="{% url 'groups:toggle_membership' group.id %}?source=onboarding"
                                 hx-target="#onboarding-group-btn-{{ group.id }}"
                                 hx-swap="outerHTML">
-                          <i class="bi bi-plus-lg"></i> Join
+                          <i aria-hidden="true" data-lucide="plus" class="vasto-icon"></i> Join
                         </button>
                       {% endif %}
                     </div>
@@ -149,7 +149,7 @@
                       {{ group.recommendation_reason }}
                     </span>
                     <span class="text-muted small" style="font-size: 0.75rem;">
-                      <i class="bi bi-people-fill me-1"></i>{{ group.member_count|default:0 }} member{{ group.member_count|pluralize }}
+                      <i aria-hidden="true" data-lucide="users" class="vasto-icon vasto-icon--filled me-1"></i>{{ group.member_count|default:0 }} member{{ group.member_count|pluralize }}
                     </span>
                   </div>
 
@@ -166,7 +166,7 @@
       </div>
     {% else %}
       <div class="text-center py-4 px-3">
-        <i class="bi bi-people text-muted display-6"></i>
+        <i aria-hidden="true" data-lucide="users" class="vasto-icon text-muted display-6"></i>
         <h6 class="fw-bold mt-2 mb-1">You're all set!</h6>
         <p class="text-muted small mb-0">You're enrolled in your primary cohort. Continue to the feed to explore more.</p>
       </div>

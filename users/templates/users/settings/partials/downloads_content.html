@@ -8,7 +8,7 @@
      hx-push-url="true"
      hx-history="true"
      class="back-link">
-    <i class="bi bi-arrow-left"></i> {% trans "Back to Storage" %}
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Storage" %}
   </a>
   <h1 class="page-title">{% trans "Downloads" %}</h1>
   <p class="page-subtitle">{% trans "Manage your downloaded files" %}</p>
@@ -51,7 +51,7 @@
     <div class="tab-pane fade show active" id="all-content" role="tabpanel">
       <div id="all-downloads-list" class="downloads-list">
         <div class="text-center text-muted py-5">
-          <i class="bi bi-download fs-1 mb-3 d-block"></i>
+          <i aria-hidden="true" data-lucide="download" class="vasto-icon fs-1 mb-3 d-block"></i>
           <p>No downloads yet</p>
           <small>Downloaded files will appear here</small>
         </div>
@@ -62,7 +62,7 @@
     <div class="tab-pane fade" id="images-content" role="tabpanel">
       <div id="images-downloads-list" class="downloads-list">
         <div class="text-center text-muted py-5">
-          <i class="bi bi-image fs-1 mb-3 d-block"></i>
+          <i aria-hidden="true" data-lucide="image" class="vasto-icon fs-1 mb-3 d-block"></i>
           <p>No downloaded images</p>
         </div>
       </div>
@@ -72,7 +72,7 @@
     <div class="tab-pane fade" id="videos-content" role="tabpanel">
       <div id="videos-downloads-list" class="downloads-list">
         <div class="text-center text-muted py-5">
-          <i class="bi bi-camera-video fs-1 mb-3 d-block"></i>
+          <i aria-hidden="true" data-lucide="video" class="vasto-icon fs-1 mb-3 d-block"></i>
           <p>No downloaded videos</p>
         </div>
       </div>
@@ -82,7 +82,7 @@
     <div class="tab-pane fade" id="documents-content" role="tabpanel">
       <div id="documents-downloads-list" class="downloads-list">
         <div class="text-center text-muted py-5">
-          <i class="bi bi-file-earmark fs-1 mb-3 d-block"></i>
+          <i aria-hidden="true" data-lucide="file" class="vasto-icon fs-1 mb-3 d-block"></i>
           <p>No downloaded documents</p>
         </div>
       </div>
@@ -222,11 +222,13 @@
 
     if (filteredDownloads.length === 0) {
       container.innerHTML = getEmptyState(currentCategory);
+      if (window.VastoIcons) VastoIcons.render(container);
       return;
     }
 
     const formatBytes = storageManager.formatBytes.bind(storageManager);
     container.innerHTML = filteredDownloads.map(download => renderDownloadItem(download, formatBytes)).join('');
+    if (window.VastoIcons) VastoIcons.render(container);
 
     container.querySelectorAll('.dropdown-toggle').forEach(toggle => {
       new bootstrap.Dropdown(toggle);
@@ -243,7 +245,7 @@
           ${thumbnail ?
             `<img src="${thumbnail}" class="rounded-2" style="width: 64px; height: 64px; object-fit: cover;">` :
             `<div class="bg-light rounded-2 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
-              <i class="${icon} text-muted fs-3"></i>
+              <i aria-hidden="true" data-lucide="${icon}" class="vasto-icon text-muted fs-3"></i>
             </div>`
           }
         </div>
@@ -255,30 +257,30 @@
         </div>
         <div class="dropdown">
           <button class="btn btn-sm border-0 text-muted" data-bs-toggle="dropdown">
-            <i class="bi bi-three-dots-vertical fs-5"></i>
+            <i aria-hidden="true" data-lucide="ellipsis-vertical" class="vasto-icon fs-5"></i>
           </button>
           <ul class="dropdown-menu dropdown-menu-end">
             <li>
               <button class="dropdown-item" onclick="window.downloadsUI.open('${download.id}')">
-                <i class="bi bi-box-arrow-up-right me-2"></i> Open
+                <i aria-hidden="true" data-lucide="external-link" class="vasto-icon me-2"></i> Open
               </button>
             </li>
             ${download.category === 'video' ? `
             <li>
               <button class="dropdown-item" onclick="window.downloadsUI.play('${download.id}')">
-                <i class="bi bi-play-fill me-2"></i> Play
+                <i aria-hidden="true" data-lucide="play" class="vasto-icon vasto-icon--filled me-2"></i> Play
               </button>
             </li>
             ` : ''}
             <li>
               <button class="dropdown-item" onclick="window.downloadsUI.share('${download.id}')">
-                <i class="bi bi-share me-2"></i> Share
+                <i aria-hidden="true" data-lucide="share" class="vasto-icon me-2"></i> Share
               </button>
             </li>
             <li><hr class="dropdown-divider"></li>
             <li>
               <button class="dropdown-item text-danger" onclick="window.downloadsUI.delete('${download.id}')">
-                <i class="bi bi-trash me-2"></i> Delete
+                <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon me-2"></i> Delete
               </button>
             </li>
           </ul>
@@ -289,15 +291,15 @@
 
   function getEmptyState(category) {
     const states = {
-      all: { icon: 'bi-download', title: 'No downloads yet', subtitle: 'Downloaded files will appear here' },
-      images: { icon: 'bi-image', title: 'No downloaded images', subtitle: 'Your downloaded images will appear here' },
-      videos: { icon: 'bi-camera-video', title: 'No downloaded videos', subtitle: 'Your downloaded videos will appear here' },
-      documents: { icon: 'bi-file-earmark', title: 'No downloaded documents', subtitle: 'Your downloaded documents will appear here' }
+      all: { icon: 'download', title: 'No downloads yet', subtitle: 'Downloaded files will appear here' },
+      images: { icon: 'image', title: 'No downloaded images', subtitle: 'Your downloaded images will appear here' },
+      videos: { icon: 'video', title: 'No downloaded videos', subtitle: 'Your downloaded videos will appear here' },
+      documents: { icon: 'file', title: 'No downloaded documents', subtitle: 'Your downloaded documents will appear here' }
     };
     const state = states[category] || states.all;
     return `
       <div class="text-center text-muted py-5">
-        <i class="${state.icon} fs-1 mb-3 d-block"></i>
+        <i aria-hidden="true" data-lucide="${state.icon}" class="vasto-icon fs-1 mb-3 d-block"></i>
         <p>${state.title}</p>
         <small>${state.subtitle}</small>
       </div>
@@ -305,8 +307,8 @@
   }
 
   function getCategoryIcon(category) {
-    const icons = { image: 'bi bi-image', video: 'bi bi-camera-video', document: 'bi bi-file-earmark', audio: 'bi bi-music-note' };
-    return icons[category] || 'bi bi-file';
+    const icons = { image: 'image', video: 'video', document: 'file', audio: 'music' };
+    return icons[category] || 'file';
   }
 
   function updateStatistics() {

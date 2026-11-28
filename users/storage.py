@@ -6,6 +6,10 @@ from django.utils.deconstruct import deconstructible
 
 
 DEFAULT_AVATAR_NAME = 'profile_pic/default_pic1.jpg'
+# VPERF-01: static/images/default_pic1.jpg now contains the optimized silver
+# default avatar from the React asset pipeline (Dev_assets source). The .jpg
+# name is kept so stored names, MIME detection and legacy templates are
+# unaffected.
 DEFAULT_AVATAR_STATIC_NAME = 'images/default_pic1.jpg'
 
 

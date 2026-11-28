@@ -9,7 +9,7 @@
      hx-push-url="true"
      hx-history="true"
      class="back-link">
-    <i class="bi bi-arrow-left"></i> {% trans "Back to Settings" %}
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Settings" %}
   </a>
   <h1 class="page-title">{% trans "Storage" %}</h1>
   <p class="page-subtitle">{% trans "Manage your storage and cached data" %}</p>
@@ -18,21 +18,21 @@
 <div class="settings-list-container">
   <div class="settings-list-item expandable" data-target="storage-usage">
     <div class="settings-list-icon">
-      <i class="bi bi-database"></i>
+      <i aria-hidden="true" data-lucide="database" class="vasto-icon"></i>
     </div>
     <div class="settings-list-content">
       <div class="settings-list-title">{% trans "Storage Usage" %}</div>
       <div class="settings-list-subtitle">{% trans "View your storage usage and manage space" %}</div>
     </div>
     <div class="settings-list-chevron">
-      <i class="bi bi-chevron-right"></i>
+      <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
     </div>
   </div>
 
   <div class="settings-expandable-content" id="storage-usage">
     <div class="settings-expandable-body" id="storage-usage-content">
       <div class="placeholder-section">
-        <i class="bi bi-database"></i>
+        <i aria-hidden="true" data-lucide="database" class="vasto-icon"></i>
         <p>Loading storage usage...</p>
       </div>
     </div>
@@ -40,21 +40,21 @@
 
   <div class="settings-list-item expandable" data-target="downloads">
     <div class="settings-list-icon">
-      <i class="bi bi-download"></i>
+      <i aria-hidden="true" data-lucide="download" class="vasto-icon"></i>
     </div>
     <div class="settings-list-content">
       <div class="settings-list-title">Downloads</div>
       <div class="settings-list-subtitle">Manage downloaded content and offline data</div>
     </div>
     <div class="settings-list-chevron">
-      <i class="bi bi-chevron-right"></i>
+      <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
     </div>
   </div>
   
   <div class="settings-expandable-content" id="downloads">
     <div class="settings-expandable-body" id="downloads-content">
       <div class="placeholder-section">
-        <i class="bi bi-download"></i>
+        <i aria-hidden="true" data-lucide="download" class="vasto-icon"></i>
         <p>Loading downloads...</p>
       </div>
     </div>
@@ -62,21 +62,21 @@
 
   <div class="settings-list-item expandable" data-target="clear-cache">
     <div class="settings-list-icon">
-      <i class="bi bi-trash"></i>
+      <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon"></i>
     </div>
     <div class="settings-list-content">
       <div class="settings-list-title">Clear Cache</div>
       <div class="settings-list-subtitle">Free up space by clearing cached data</div>
     </div>
     <div class="settings-list-chevron">
-      <i class="bi bi-chevron-right"></i>
+      <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
     </div>
   </div>
   
   <div class="settings-expandable-content" id="clear-cache">
     <div class="settings-expandable-body" id="cache-content">
       <div class="placeholder-section">
-        <i class="bi bi-trash"></i>
+        <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon"></i>
         <p>Loading cache management...</p>
       </div>
     </div>
@@ -84,21 +84,21 @@
 
   <div class="settings-list-item expandable" data-target="temporary-data">
     <div class="settings-list-icon">
-      <i class="bi bi-clock-history"></i>
+      <i aria-hidden="true" data-lucide="history" class="vasto-icon"></i>
     </div>
     <div class="settings-list-content">
       <div class="settings-list-title">Temporary Data</div>
       <div class="settings-list-subtitle">Clear upload queue, drafts, and sync data</div>
     </div>
     <div class="settings-list-chevron">
-      <i class="bi bi-chevron-right"></i>
+      <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
     </div>
   </div>
 
   <div class="settings-expandable-content" id="temporary-data">
     <div class="settings-expandable-body" id="temporary-content">
       <div class="placeholder-section">
-        <i class="bi bi-clock-history"></i>
+        <i aria-hidden="true" data-lucide="history" class="vasto-icon"></i>
         <p>Loading temporary data...</p>
       </div>
     </div>
@@ -106,21 +106,21 @@
 
   <div class="settings-list-item expandable" data-target="offline-content">
     <div class="settings-list-icon">
-      <i class="bi bi-wifi-off"></i>
+      <i aria-hidden="true" data-lucide="wifi-off" class="vasto-icon"></i>
     </div>
     <div class="settings-list-content">
       <div class="settings-list-title">Offline Content</div>
       <div class="settings-list-subtitle">Manage offline content for access without internet</div>
     </div>
     <div class="settings-list-chevron">
-      <i class="bi bi-chevron-right"></i>
+      <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
     </div>
   </div>
 
   <div class="settings-expandable-content" id="offline-content">
     <div class="settings-expandable-body" id="offline-content-body">
       <div class="placeholder-section">
-        <i class="bi bi-wifi-off"></i>
+        <i aria-hidden="true" data-lucide="wifi-off" class="vasto-icon"></i>
         <p>No offline content</p>
       </div>
     </div>
@@ -157,7 +157,17 @@
     transition: transform 0.3s ease;
   }
 
+
+  .settings-list-item.expandable .settings-list-chevron .vasto-icon {
+    transition: transform 0.3s ease;
+  }
+
   .settings-list-item.expandable.expanded .settings-list-chevron i {
+    transform: rotate(90deg);
+  }
+
+
+  .settings-list-item.expandable.expanded .settings-list-chevron .vasto-icon {
     transform: rotate(90deg);
   }
 
@@ -176,6 +186,13 @@
     font-size: 1.25rem;
     color: var(--brand);
   }
+
+
+  .settings-list-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: var(--brand);
+  
+    --vasto-icon-size: 1.25rem;}
 
   .settings-list-content {
     flex: 1;
@@ -204,6 +221,12 @@
     font-size: 1.1rem;
   }
 
+
+  .settings-list-chevron .vasto-icon {
+    font-size: 1.1rem;
+  
+    --vasto-icon-size: 1.1rem;}
+
   .settings-expandable-content {
     max-height: 0;
     overflow: hidden;
@@ -230,6 +253,14 @@
     margin-bottom: 1rem;
     opacity: 0.5;
   }
+
+
+  .placeholder-section .vasto-icon {
+    font-size: 2.5rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+  
+    --vasto-icon-size: 2.5rem;}
 </style>
 
 <script>
@@ -335,7 +366,7 @@
         console.error('Error loading storage content:', error);
         const container = document.getElementById(targetId + '-content') || document.getElementById(targetId);
         if (container) {
-          container.innerHTML = `<div class="placeholder-section"><i class="bi bi-exclamation-triangle"></i><p>Error: ${error.message}</p></div>`;
+          container.innerHTML = `<div class="placeholder-section"><i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon"></i><p>Error: ${error.message}</p></div>`;
         }
       }
     }

@@ -18,7 +18,7 @@
     {% endif %}
 {% else %}
     <div class="people-empty text-center py-5">
-        <i class="bi bi-{{ empty_icon|default:'people' }} text-muted display-6"></i>
+        <i aria-hidden="true" data-lucide="{{ empty_icon|default:'users' }}" class="vasto-icon text-muted display-6"></i>
         <p class="text-muted small mt-3 mb-0">{{ empty_message }}</p>
     </div>
 {% endif %}

@@ -3,7 +3,7 @@
 <div id="notification-preferences-container">
   <div class="page-header">
     <a href="{% url 'users:settings' %}" class="back-link" hx-get="{% url 'users:settings' %}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-      <i class="bi bi-arrow-left"></i> {% trans "Back to Settings" %}
+      <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> {% trans "Back to Settings" %}
     </a>
     <h1 class="page-title">{% trans "Notifications" %}</h1>
     <p class="page-subtitle">{% trans "Choose which notifications you want to receive" %}</p>
@@ -14,7 +14,7 @@
     {% for message in messages %}
       <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert" style="display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1.25rem; border-radius: var(--radius-md); background: {% if message.tags == 'error' %}#fee2e2; color: #991b1b; border: 1px solid #ef4444;{% else %}#d1fae5; color: #065f46; border: 1px solid #10b981;{% endif %}">
         <div style="display: flex; align-items: center; gap: 0.5rem; font-weight: 500;">
-          <i class="bi {% if message.tags == 'error' %}bi-exclamation-triangle-fill{% else %}bi-check-circle-fill{% endif %}"></i>
+          {% if message.tags == 'error' %}<i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon vasto-icon--filled"></i>{% else %}<i aria-hidden="true" data-lucide="circle-check" class="vasto-icon vasto-icon--filled"></i>{% endif %}
           <span>{{ message }}</span>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{% trans 'Close' %}" style="background: none; border: none; font-size: 1.25rem; cursor: pointer; color: inherit; opacity: 0.6; line-height: 1;"></button>
@@ -26,7 +26,7 @@
   <div class="settings-list-container">
     <div class="settings-list-header">
       <div class="settings-list-header-icon">
-        <i class="bi bi-bell"></i>
+        <i aria-hidden="true" data-lucide="bell" class="vasto-icon"></i>
       </div>
       <div class="settings-list-header-content">
         <div class="settings-list-header-title">{% trans "Notification Preferences" %}</div>
@@ -76,6 +76,13 @@
     font-size: 1.25rem;
     color: white;
   }
+
+
+  .settings-list-header-icon .vasto-icon {
+    font-size: 1.25rem;
+    color: white;
+  
+    --vasto-icon-size: 1.25rem;}
 
   .settings-list-header-content {
     flex: 1;

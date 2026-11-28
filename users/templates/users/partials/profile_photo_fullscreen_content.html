@@ -99,6 +99,10 @@
     gap: 16px;
   }
 
+  .action-btn .vasto-icon {
+    --vasto-icon-size: 1em;
+  }
+
   .action-btn {
     background: rgba(255, 255, 255, 0.2);
     border: none;
@@ -194,8 +198,9 @@
     background: rgba(255, 255, 255, 0.1);
   }
 
-  .menu-item i {
-    font-size: 18px;
+  .menu-item i,
+  .menu-item .vasto-icon {
+    --vasto-icon-size: 18px;
     width: 20px;
     text-align: center;
   }
@@ -229,7 +234,7 @@
      hx-push-url="true"
      hx-history="true"
      aria-label="Close fullscreen photo view">
-    <i class="bi bi-x-lg"></i>
+    <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
   </a>
 
   <img src="{{ photo_url }}" class="fullscreen-image" alt="{{ photo_title }}" id="fullscreenImage">
@@ -248,20 +253,20 @@
   <div class="bottom-action-bar">
     <div class="action-buttons">
       <button class="action-btn like-btn {% if is_liked %}liked{% endif %}" data-photo-type="{{ photo_type }}" data-username="{{ profile_user.username }}" aria-label="Like photo">
-        <i class="bi bi-heart{% if is_liked %}-fill{% endif %}"></i>
+        <i aria-hidden="true" data-lucide="heart" class="vasto-icon{% if is_liked %} vasto-icon--filled{% endif %}"></i>
         <span class="like-count">{{ like_count }}</span>
       </button>
     </div>
     <div class="three-dot-menu">
       <button class="action-btn menu-btn" aria-label="More options">
-        <i class="bi bi-three-dots"></i>
+        <i aria-hidden="true" data-lucide="ellipsis" class="vasto-icon"></i>
       </button>
       <div class="menu-dropdown">
         <a href="#" class="menu-item download-btn" data-image-url="{{ photo_url }}" data-filename="{{ profile_user.username }}_{{ photo_type }}.jpg">
-          <i class="bi bi-download"></i> Download
+          <i aria-hidden="true" data-lucide="download" class="vasto-icon"></i> Download
         </a>
         <a href="#" class="menu-item danger report-btn">
-          <i class="bi bi-flag"></i> Report
+          <i aria-hidden="true" data-lucide="flag" class="vasto-icon"></i> Report
         </a>
       </div>
     </div>
@@ -344,9 +349,8 @@
           if (response.ok) {
             const data = await response.json();
             this.classList.toggle('liked');
-            const icon = this.querySelector('i');
-            icon.classList.toggle('bi-heart');
-            icon.classList.toggle('bi-heart-fill');
+            const icon = this.querySelector('[data-lucide]');
+            if (icon) icon.classList.toggle('vasto-icon--filled');
             const countSpan = this.querySelector('.like-count');
             countSpan.textContent = data.likes_count;
           }

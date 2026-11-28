@@ -44,7 +44,7 @@
                 <form action="{% url 'users:logout' %}" method="POST" class="m-0 w-100">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-outline-secondary w-100">
-                        <i class="bi bi-plus-circle me-2"></i>Add New Account
+                        <i aria-hidden="true" data-lucide="circle-plus" class="vasto-icon me-2"></i>Add New Account
                     </button>
                 </form>
             </div>
@@ -209,7 +209,7 @@
                                        data-user-id="${account.id}" 
                                        data-username="${account.username}" 
                                        title="Remove from device">
-                                   <i class="bi bi-x-circle"></i>
+                                   <i aria-hidden="true" data-lucide="circle-x" class="vasto-icon"></i>
                                </button>`
                             : ''
                         }
@@ -218,7 +218,7 @@
             } else {
                 container.innerHTML = `
                     <div class="text-center py-4">
-                        <i class="bi bi-person-circle display-4 text-muted mb-3"></i>
+                        <i aria-hidden="true" data-lucide="circle-user-round" class="vasto-icon display-4 text-muted mb-3"></i>
                         <p class="text-muted mb-1">No other accounts on this device</p>
                         <p class="text-muted small">Log out and log in with another account to add it here</p>
                     </div>
@@ -228,11 +228,11 @@
             console.error('[Account Switcher] Error loading accounts:', error);
             container.innerHTML = `
                 <div class="text-center py-4 text-danger">
-                    <i class="bi bi-exclamation-circle display-4 mb-3"></i>
+                    <i aria-hidden="true" data-lucide="circle-alert" class="vasto-icon display-4 mb-3"></i>
                     <p class="mb-1 fw-semibold">Failed to load accounts</p>
                     <p class="small text-muted mb-3">${error.message || 'Unknown error'}</p>
                     <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 retry-load-accounts-btn">
-                        <i class="bi bi-arrow-clockwise me-1"></i>Retry
+                        <i aria-hidden="true" data-lucide="rotate-cw" class="vasto-icon me-1"></i>Retry
                     </button>
                 </div>
             `;
