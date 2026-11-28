@@ -12,7 +12,7 @@
        style="display: inline-flex; align-items: center; gap: 8px; 
               color: var(--text-secondary); text-decoration: none; 
               font-weight: 500; font-size: 0.9rem;">
-        <i class="bi bi-arrow-left"></i>
+        <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i>
         Back to Repository
     </a>
 </div>
@@ -39,7 +39,7 @@
     {% if not document.is_available %}
         <div class="alert alert-secondary d-flex align-items-center gap-3 mb-4" role="alert" 
              style="border-radius: 12px; background: rgba(108, 117, 125, 0.1); border: 1px solid rgba(108, 117, 125, 0.3); color: var(--text-dark);">
-            <i class="bi bi-eye-slash-fill text-secondary fs-4"></i>
+            <i aria-hidden="true" data-lucide="eye-off" class="vasto-icon vasto-icon--filled text-secondary fs-4"></i>
             <div>
                 <strong>Document is Marked Unavailable.</strong> This document is currently hidden from public search, category listings, and general student downloads.
             </div>
@@ -56,7 +56,7 @@
                    class="btn btn-outline-primary w-100 rounded-pill fw-semibold py-2 d-flex align-items-center justify-content-center gap-2"
                    data-bypass-htmx="true" hx-boost="false"
                    onclick="return openDocumentInPwanimate(event, this)">
-                    <i class="bi bi-chat-square-heart"></i>
+                    <i aria-hidden="true" data-lucide="message-square-heart" class="vasto-icon"></i>
                     <span>Ask Spark about this document</span>
                 </a>
             </div>
@@ -78,7 +78,7 @@
                          style="aspect-ratio: 16/10; background: linear-gradient(135deg, var(--primary-light) 0%, var(--primary) 100%); 
                                 display: flex; align-items: center; justify-content: center;">
                         <div style="text-align: center; color: white;">
-                            <i class="bi bi-file-earmark-text" style="font-size: 4rem; margin-bottom: 16px;"></i>
+                            <i style="font-size: 4rem; margin-bottom: 16px;" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                             <p style="font-size: 1.1rem; font-weight: 500;">Document Preview</p>
                             <p style="font-size: 0.9rem; opacity: 0.8;">File not available</p>
                         </div>
@@ -90,7 +90,7 @@
                  style="aspect-ratio: 16/10; background: linear-gradient(135deg, var(--primary-light) 0%, var(--primary) 100%); 
                         display: flex; align-items: center; justify-content: center;">
                 <div style="text-align: center; color: white;">
-                    <i class="bi bi-file-earmark-text" style="font-size: 4rem; margin-bottom: 16px;"></i>
+                    <i style="font-size: 4rem; margin-bottom: 16px;" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                     <p style="font-size: 1.1rem; font-weight: 500;">Document Preview</p>
                     <p style="font-size: 0.9rem; opacity: 0.8;">No file available</p>
                 </div>
@@ -191,10 +191,10 @@
                                 aria-expanded="false"
                                 style="padding: 12px 18px; border-radius: 12px; font-weight: 600;">
                             <span class="d-flex align-items-center gap-2">
-                                <i class="bi bi-gear-wide-connected"></i>
+                                <i aria-hidden="true" data-lucide="settings-2" class="vasto-icon"></i>
                                 Manage Document
                             </span>
-                            <i class="bi bi-chevron-down fs-6"></i>
+                            <i aria-hidden="true" data-lucide="chevron-down" class="vasto-icon fs-6"></i>
                         </button>
                         <ul class="dropdown-menu w-100 shadow border-0" style="border-radius: 12px; padding: 8px; z-index: 1050;">
                             <li>
@@ -203,7 +203,7 @@
                                         hx-target="#document-modal-container"
                                         hx-swap="innerHTML"
                                         style="border-radius: 8px; font-weight: 500;">
-                                    <i class="bi bi-pencil text-primary"></i>
+                                    <i aria-hidden="true" data-lucide="pencil" class="vasto-icon text-primary"></i>
                                     Edit Details
                                 </button>
                             </li>
@@ -213,7 +213,7 @@
                                         hx-target="#document-modal-container"
                                         hx-swap="innerHTML"
                                         style="border-radius: 8px; font-weight: 500;">
-                                    <i class="bi bi-cloud-arrow-up text-info"></i>
+                                    <i aria-hidden="true" data-lucide="cloud-upload" class="vasto-icon text-info"></i>
                                     Upload New Version
                                 </button>
                             </li>
@@ -225,10 +225,10 @@
                                     <button type="submit" class="dropdown-item d-flex align-items-center gap-2 py-2"
                                             style="border-radius: 8px; font-weight: 500;">
                                         {% if document.is_available %}
-                                            <i class="bi bi-eye-slash text-warning"></i>
+                                            <i aria-hidden="true" data-lucide="eye-off" class="vasto-icon text-warning"></i>
                                             Mark Unavailable
                                         {% else %}
-                                            <i class="bi bi-eye text-success"></i>
+                                            <i aria-hidden="true" data-lucide="eye" class="vasto-icon text-success"></i>
                                             Make Available
                                         {% endif %}
                                     </button>
@@ -241,7 +241,7 @@
                                         hx-target="#document-modal-container"
                                         hx-swap="innerHTML"
                                         style="border-radius: 8px; font-weight: 500;">
-                                    <i class="bi bi-trash"></i>
+                                    <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon"></i>
                                     Delete Document
                                 </button>
                             </li>
@@ -262,14 +262,14 @@
                            onclick="trackAndDownload(event, '{{ document.share_id }}', {{ first_file.id }})"
                            class="btn btn-primary" 
                            style="padding: 14px 24px; border-radius: 12px; font-weight: 600; font-size: 1rem; text-decoration: none; display: inline-block; text-align: center;">
-                            <i class="bi bi-download" style="margin-right: 8px;"></i>
+                            <i style="margin-right: 8px;" aria-hidden="true" data-lucide="download" class="vasto-icon"></i>
                             Download ({{ first_file.size_mb|default:"N/A" }} MB)
                         </a>
                     {% endwith %}
                 {% else %}
                     <button class="btn btn-primary" 
                             style="padding: 14px 24px; border-radius: 12px; font-weight: 600; font-size: 1rem;">
-                        <i class="bi bi-download" style="margin-right: 8px;"></i>
+                        <i style="margin-right: 8px;" aria-hidden="true" data-lucide="download" class="vasto-icon"></i>
                         Download
                     </button>
                 {% endif %}
@@ -282,18 +282,18 @@
                     {% else %}
                         <button class="btn btn-outline-secondary" 
                                 style="flex: 1; padding: 12px; border-radius: 12px; font-weight: 500;">
-                            <i class="bi bi-bookmark"></i>
+                            <i aria-hidden="true" data-lucide="bookmark" class="vasto-icon"></i>
                         </button>
                     {% endif %}
                     
                     <button class="btn btn-outline-secondary share-dropdown-toggle" 
                             style="flex: 1; padding: 12px; border-radius: 12px; font-weight: 500;"
                             onclick="toggleShareDropdown()">
-                        <i class="bi bi-share"></i>
+                        <i aria-hidden="true" data-lucide="share" class="vasto-icon"></i>
                     </button>
                     <button class="btn btn-outline-secondary" 
                             style="flex: 1; padding: 12px; border-radius: 12px; font-weight: 500;">
-                        <i class="bi bi-flag"></i>
+                        <i aria-hidden="true" data-lucide="flag" class="vasto-icon"></i>
                     </button>
                 </div>
                 
@@ -301,16 +301,16 @@
                 <div id="share-dropdown" class="share-dropdown" style="display: none; position: relative; margin-top: 8px;">
                     <div style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
                         <button onclick="copyLink('{{ document.share_id }}')" style="width: 100%; padding: 10px; border: none; background: none; text-align: left; cursor: pointer; border-radius: 8px; display: flex; align-items: center; gap: 8px;">
-                            <i class="bi bi-link-45deg"></i>
+                            <i aria-hidden="true" data-lucide="link" class="vasto-icon"></i>
                             <span>Copy Link</span>
                         </button>
                         {% if request.user.is_authenticated %}
                             <button onclick="shareToProfile('{{ document.share_id }}')" style="width: 100%; padding: 10px; border: none; background: none; text-align: left; cursor: pointer; border-radius: 8px; display: flex; align-items: center; gap: 8px; margin-top: 4px;">
-                                <i class="bi bi-person"></i>
+                                <i aria-hidden="true" data-lucide="user" class="vasto-icon"></i>
                                 <span>Share to Profile</span>
                             </button>
                             <button onclick="shareToGroup('{{ document.share_id }}')" style="width: 100%; padding: 10px; border: none; background: none; text-align: left; cursor: pointer; border-radius: 8px; display: flex; align-items: center; gap: 8px; margin-top: 4px;">
-                                <i class="bi bi-people"></i>
+                                <i aria-hidden="true" data-lucide="users" class="vasto-icon"></i>
                                 <span>Share to Group</span>
                             </button>
                         {% endif %}
@@ -323,7 +323,7 @@
                         <div class="modal-content" style="border-radius: 16px; border: 1px solid var(--border); background: var(--card-bg);">
                             <div class="modal-header" style="border-bottom: 1px solid var(--border); padding: 16px 20px;">
                                 <h5 class="modal-title" id="shareToGroupModalLabel" style="font-weight: 600; font-size: 1.1rem; color: var(--text-dark); margin: 0;">
-                                    <i class="bi bi-people me-2" style="color: var(--primary);"></i>Share to Group
+                                    <i style="color: var(--primary);" aria-hidden="true" data-lucide="users" class="vasto-icon me-2"></i>Share to Group
                                 </h5>
                                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                             </div>
@@ -334,7 +334,7 @@
                                 </div>
                                 <div id="shareToGroupList" style="display: none; display: flex; flex-direction: column; gap: 8px;"></div>
                                 <div id="shareToGroupEmpty" style="display: none;" class="text-center py-4">
-                                    <i class="bi bi-people text-muted" style="font-size: 2.5rem;"></i>
+                                    <i style="font-size: 2.5rem;" aria-hidden="true" data-lucide="users" class="vasto-icon text-muted"></i>
                                     <p class="mt-2 text-muted" style="font-size: 0.95rem;">You haven't joined any groups yet.</p>
                                 </div>
                             </div>
@@ -400,7 +400,7 @@
                 <div class="doc-versions" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border);">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                         <h4 style="font-size: 0.95rem; font-weight: 600; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 6px;">
-                            <i class="bi bi-clock-history text-primary"></i>
+                            <i aria-hidden="true" data-lucide="history" class="vasto-icon text-primary"></i>
                             Version History ({{ versions.count }})
                         </h4>
                         {% if can_manage %}
@@ -446,7 +446,7 @@
                                                 data-filename="{{ document.title }}_v{{ ver.version_number }}.{{ vfile.extension }}"
                                                 data-thumbnail="{% if vfile.preview_url %}{{ vfile.preview_url }}{% elif vfile.preview_path %}/media/{{ vfile.preview_path }}{% elif vfile.thumbnail_path %}/media/{{ vfile.thumbnail_path }}{% endif %}"
                                                 class="text-primary text-decoration-none" style="font-size: 0.75rem; font-weight: 500;">
-                                                <i class="bi bi-download me-1"></i>Download
+                                                <i aria-hidden="true" data-lucide="download" class="vasto-icon me-1"></i>Download
                                             </a>
                                         </div>
                                     {% endif %}
@@ -529,13 +529,13 @@
                         viewerContainer.innerHTML = `
                             <div class="viewer-error" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 70vh; min-height: 280px; gap: 14px; text-align: center; padding: 24px;">
                                 <div style="width: 56px; height: 56px; border-radius: 50%; background: rgba(220, 53, 69, 0.1); display: flex; align-items: center; justify-content: center;">
-                                    <i class="bi bi-exclamation-triangle" style="font-size: 1.75rem; color: var(--error, #dc3545);"></i>
+                                    <i style="font-size: 1.75rem; color: var(--error, #dc3545);" aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon"></i>
                                 </div>
                                 <h3 style="font-size: 1.15rem; font-weight: 600; color: var(--text-dark, #212529); margin: 0;">Preview Unavailable</h3>
                                 <p style="color: var(--text-secondary, #6c757d); font-size: 0.9rem; max-width: 420px; line-height: 1.5; margin: 0;">The document viewer script is taking longer than usual to load. Click Reload Document to retry.</p>
                                 <div style="display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 4px;">
                                     <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2 viewer-retry-btn" id="viewer-script-retry-btn" style="cursor: pointer; font-weight: 600;" onclick="window.reloadDocumentDetailViewer()">
-                                        <i class="bi bi-arrow-clockwise"></i> Reload Document
+                                        <i aria-hidden="true" data-lucide="rotate-cw" class="vasto-icon"></i> Reload Document
                                     </button>
                                 </div>
                             </div>
@@ -690,7 +690,7 @@ function copyLink(documentId) {
         method: 'POST',
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
-            'X-CSRFToken': getCookie('csrftoken')
+            'X-CSRFToken': (getCookie('csrftoken') || getCookie('pwaninet_local_csrftoken'))
         },
         body: 'share_type=copy_link'
     }).then(response => response.json())
@@ -710,7 +710,7 @@ function shareToProfile(documentId) {
         method: 'POST',
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
-            'X-CSRFToken': getCookie('csrftoken')
+            'X-CSRFToken': (getCookie('csrftoken') || getCookie('pwaninet_local_csrftoken'))
         },
         body: 'share_type=profile'
     }).then(response => response.json())
@@ -797,7 +797,7 @@ function executeGroupShare(documentId, groupId, buttonEl) {
         method: 'POST',
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
-            'X-CSRFToken': getCookie('csrftoken')
+            'X-CSRFToken': (getCookie('csrftoken') || getCookie('pwaninet_local_csrftoken'))
         },
         body: 'share_type=group&group_id=' + groupId
     }).then(response => response.json())
@@ -1363,6 +1363,12 @@ document.addEventListener('click', function(event) {
         font-size: calc(0.9rem / var(--font-scale, 1)) !important;
     }
 
+
+    .viewer-btn .vasto-icon {
+        font-size: calc(0.9rem / var(--font-scale, 1)) !important;
+    
+    --vasto-icon-size: calc(0.9rem / var(--font-scale, 1)) !important;}
+
     .viewer-page-indicator,
     #viewer-zoom-indicator {
         font-size: calc(0.8rem / var(--font-scale, 1)) !important;
@@ -1455,6 +1461,12 @@ document.addEventListener('click', function(event) {
     .viewer-btn i {
         font-size: calc(0.8rem / var(--font-scale, 1)) !important;
     }
+
+
+    .viewer-btn .vasto-icon {
+        font-size: calc(0.8rem / var(--font-scale, 1)) !important;
+    
+    --vasto-icon-size: calc(0.8rem / var(--font-scale, 1)) !important;}
 }
 
 @media (max-width: 375px) {

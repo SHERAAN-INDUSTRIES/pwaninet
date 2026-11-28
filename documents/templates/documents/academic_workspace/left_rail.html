@@ -12,31 +12,31 @@
   <div class="vdw-rail-head">
     <div class="vdw-rail-head-row">
       <a href="/" class="vdw-back-vasto" data-bypass-htmx="true" hx-boost="false" title="Back to vasto">
-        <i class="bi bi-arrow-left"></i> vasto
+        <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> vasto
       </a>
       <button type="button" class="vdw-collapse-btn" onclick="vdwToggleLeft()" title="Collapse rail">
-        <i class="bi bi-chevron-left"></i>
+        <i aria-hidden="true" data-lucide="chevron-left" class="vasto-icon"></i>
       </button>
     </div>
     <div class="vdw-theme-group" role="group" aria-label="Theme">
       <button type="button" class="vdw-theme-btn" data-vdw-theme="light" onclick="setTheme('light');vdwSyncThemeBtns();" title="Light">
-        <i class="bi bi-sun"></i>
+        <i aria-hidden="true" data-lucide="sun" class="vasto-icon"></i>
       </button>
       <button type="button" class="vdw-theme-btn" data-vdw-theme="dark" onclick="setTheme('dark');vdwSyncThemeBtns();" title="Dark">
-        <i class="bi bi-moon"></i>
+        <i aria-hidden="true" data-lucide="moon" class="vasto-icon"></i>
       </button>
       <button type="button" class="vdw-theme-btn" data-vdw-theme="system" onclick="setTheme('system');vdwSyncThemeBtns();" title="System">
-        <i class="bi bi-circle-half"></i>
+        <i aria-hidden="true" data-lucide="contrast" class="vasto-icon"></i>
       </button>
     </div>
   </div>
 
   <div class="vdw-rail-actions">
     <button type="button" class="vdw-action-primary" onclick="vdwOpenAddSlot()" title="Add timetable slot">
-      <i class="bi bi-plus-lg"></i> Add Slot
+      <i aria-hidden="true" data-lucide="plus" class="vasto-icon"></i> Add Slot
     </button>
     <button type="button" class="vdw-action-outline" onclick="vdwOpenUpload()" title="Upload timetable image">
-      <i class="bi bi-camera"></i>
+      <i aria-hidden="true" data-lucide="camera" class="vasto-icon"></i>
     </button>
   </div>
 
@@ -45,52 +45,52 @@
     <button type="button" class="vdw-nav-link{% if active_section == 'timetable' %} active{% endif %}" data-vdw-nav="timetable"
             hx-get="{{ dash_url }}?section=timetable{% if selected_year_num %}&year={{ selected_year_num }}{% endif %}{% if selected_sem_num %}&semester={{ selected_sem_num }}{% endif %}"
             hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true">
-      <i class="bi bi-calendar-week"></i> <span>Timetable</span>
+      <i aria-hidden="true" data-lucide="calendar-days" class="vasto-icon"></i> <span>Timetable</span>
     </button>
     <button type="button" class="vdw-nav-link{% if active_section == 'overall' %} active{% endif %}" data-vdw-nav="overall"
             hx-get="{{ dash_url }}?section=overall{% if selected_year_num %}&year={{ selected_year_num }}{% endif %}{% if selected_sem_num %}&semester={{ selected_sem_num }}{% endif %}"
             hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true">
-      <i class="bi bi-speedometer2"></i> <span>Overall</span>
+      <i aria-hidden="true" data-lucide="gauge" class="vasto-icon"></i> <span>Overall</span>
     </button>
     <button type="button" class="vdw-nav-link{% if active_section == 'calendar' %} active{% endif %}" data-vdw-nav="calendar"
             hx-get="{{ dash_url }}?section=calendar{% if selected_year_num %}&year={{ selected_year_num }}{% endif %}{% if selected_sem_num %}&semester={{ selected_sem_num }}{% endif %}"
             hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true">
-      <i class="bi bi-calendar4-event"></i> <span>Calendar</span>
+      <i aria-hidden="true" data-lucide="calendar-check" class="vasto-icon"></i> <span>Calendar</span>
     </button>
     <button type="button" class="vdw-nav-link{% if active_section == 'assignments' %} active{% endif %}" data-vdw-nav="assignments"
             hx-get="{{ dash_url }}?section=assignments{% if selected_year_num %}&year={{ selected_year_num }}{% endif %}{% if selected_sem_num %}&semester={{ selected_sem_num }}{% endif %}"
             hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true">
-      <i class="bi bi-journal-check"></i> <span>Assignments</span>
+      <i aria-hidden="true" data-lucide="book-open-check" class="vasto-icon"></i> <span>Assignments</span>
     </button>
     <button type="button" class="vdw-nav-link{% if active_section == 'exams' %} active{% endif %}" data-vdw-nav="exams"
             hx-get="{{ dash_url }}?section=exams{% if selected_year_num %}&year={{ selected_year_num }}{% endif %}{% if selected_sem_num %}&semester={{ selected_sem_num }}{% endif %}"
             hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true">
-      <i class="bi bi-file-earmark-text"></i> <span>Exams</span>
+      <i aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i> <span>Exams</span>
     </button>
   </nav>
 
   <div class="vdw-rail-foot" style="padding:10px 14px;border-top:1px solid var(--border);font-size:.66rem;color:var(--text-secondary);flex-shrink:0;">
-    <i class="bi bi-mortarboard"></i> {{ academic_summary.programme_code|default:"vasto" }} · Year {{ academic_summary.academic_level_number|default:selected_year_num|default:"–" }}
+    <i aria-hidden="true" data-lucide="graduation-cap" class="vasto-icon"></i> {{ academic_summary.programme_code|default:"vasto" }} · Year {{ academic_summary.academic_level_number|default:selected_year_num|default:"–" }}
   </div>
 </div>
 
 {# ── Collapsed 56px strip (Spark style) ── #}
 <div class="vdw-rail-strip">
   <button type="button" class="vdw-strip-btn" onclick="vdwToggleLeft()" title="Expand rail">
-    <i class="bi bi-chevron-right"></i>
+    <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
   </button>
   <button type="button" class="vdw-strip-btn is-primary" onclick="vdwOpenAddSlot()" title="Add Slot">
-    <i class="bi bi-plus-lg"></i>
+    <i aria-hidden="true" data-lucide="plus" class="vasto-icon"></i>
   </button>
   <button type="button" class="vdw-strip-btn" onclick="vdwOpenUpload()" title="Upload timetable">
-    <i class="bi bi-camera"></i>
+    <i aria-hidden="true" data-lucide="camera" class="vasto-icon"></i>
   </button>
   <span class="vdw-strip-spacer"></span>
   <a href="/" class="vdw-strip-btn" data-bypass-htmx="true" hx-boost="false" title="Back to vasto">
-    <i class="bi bi-box-arrow-left"></i>
+    <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i>
   </a>
   <button type="button" class="vdw-strip-btn" data-vdw-strip-theme onclick="setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', false);vdwSyncThemeBtns();" title="Toggle dark mode">
-    <i class="bi bi-moon"></i>
+    <i aria-hidden="true" data-lucide="moon" class="vasto-icon"></i>
   </button>
 </div>
 

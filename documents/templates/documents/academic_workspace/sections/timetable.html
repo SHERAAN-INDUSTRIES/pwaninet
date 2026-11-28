@@ -17,13 +17,13 @@
 
   <div class="vdw-page-head">
     <div>
-      <h1><i class="bi bi-calendar-week"></i> Timetable</h1>
+      <h1><i aria-hidden="true" data-lucide="calendar-days" class="vasto-icon"></i> Timetable</h1>
       <p class="vdw-page-sub">
         {% if selected_programme %}{{ selected_programme.code|default:selected_programme.name }} · {% endif %}Year {{ selected_year_num|default:"–" }} · Semester {{ selected_sem_num|default:"–" }}
       </p>
     </div>
     <button type="button" class="vdw-btn" onclick="toggleAddSlotDrawer()">
-      <i class="bi bi-plus-lg"></i> Add Slot
+      <i aria-hidden="true" data-lucide="plus" class="vasto-icon"></i> Add Slot
     </button>
   </div>
 
@@ -50,7 +50,7 @@
     <div class="vdw-card">
       <div class="vdw-empty">
         <div class="vdw-empty-icon" style="color:#dc3545;background:rgba(220,53,69,.09);">
-          <i class="bi bi-x-octagon"></i>
+          <i aria-hidden="true" data-lucide="octagon-x" class="vasto-icon"></i>
         </div>
         <h3>Extraction failed</h3>
         <p>
@@ -58,7 +58,7 @@
           Spark AI could not read this timetable image. Try a clearer, well-lit screenshot of the full week.{% endif %}
         </p>
         <button type="button" class="vdw-btn vdw-btn-primary" style="margin-top:14px;" onclick="triggerTimetableUpload()">
-          <i class="bi bi-camera"></i> Upload a New Image
+          <i aria-hidden="true" data-lucide="camera" class="vasto-icon"></i> Upload a New Image
         </button>
       </div>
     </div>
@@ -95,15 +95,15 @@
               </select>
             </div>
             <div style="display:flex;gap:6px;align-items:end;">
-              <button type="submit" class="vdw-btn vdw-btn-primary" style="flex:1;"><i class="bi bi-check-lg"></i> Save</button>
-              <button type="button" class="vdw-btn" onclick="toggleAddSlotDrawer()"><i class="bi bi-x-lg"></i></button>
+              <button type="submit" class="vdw-btn vdw-btn-primary" style="flex:1;"><i aria-hidden="true" data-lucide="check" class="vasto-icon"></i> Save</button>
+              <button type="button" class="vdw-btn" onclick="toggleAddSlotDrawer()"><i aria-hidden="true" data-lucide="x" class="vasto-icon"></i></button>
             </div>
           </div>
         </form>
       </div>
 
       <div class="vdw-card-head">
-        <h2 class="vdw-card-title"><i class="bi bi-calendar3"></i> Weekly Timetable</h2>
+        <h2 class="vdw-card-title"><i aria-hidden="true" data-lucide="calendar" class="vasto-icon"></i> Weekly Timetable</h2>
         <div class="vdw-tt-meta">
           <span><b>{{ week_grid.slot_count }}</b> sessions</span>
           <span><b>{{ week_grid.contact_total_hours }}</b> contact hrs</span>
@@ -170,12 +170,12 @@
                         <div class="vdw-h-slot-meta">
                           {% if slot.lecturer %}
                             <span class="vdw-h-slot-lecturer" title="Lecturer: {{ slot.lecturer }}">
-                              <i class="bi bi-person-fill"></i> {{ slot.lecturer }}
+                              <i aria-hidden="true" data-lucide="user-round" class="vasto-icon"></i> {{ slot.lecturer }}
                             </span>
                           {% endif %}
                           {% if slot.venue %}
                             <span class="vdw-h-slot-venue" title="Venue: {{ slot.venue }}">
-                              <i class="bi bi-geo-alt-fill"></i> {{ slot.venue }}
+                              <i aria-hidden="true" data-lucide="map-pin" class="vasto-icon"></i> {{ slot.venue }}
                             </span>
                           {% endif %}
                         </div>
@@ -183,7 +183,7 @@
                         {# Delete slot action #}
                         <button type="button" class="vdw-slot-delete" title="Delete slot"
                                 onclick="deleteTimetableSlot('{{ active_timetable.id }}', '{{ slot.id }}')">
-                          <i class="bi bi-trash"></i>
+                          <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon"></i>
                         </button>
                       </div>
                     {% endfor %}
@@ -208,7 +208,7 @@
             <span><i style="--ubg: {{ item.tint.ubg }}; --ubg-dark: {{ item.tint.ubg_dark }};"></i> {{ item.code }}</span>
           {% endfor %}
         </div>
-        <span><i class="bi bi-magic"></i> Extracted by Spark AI · rev {{ active_timetable.revision_number|default:1 }}</span>
+        <span><i aria-hidden="true" data-lucide="wand-sparkles" class="vasto-icon"></i> Extracted by Spark AI · rev {{ active_timetable.revision_number|default:1 }}</span>
       </div>
     </div>
 
@@ -216,12 +216,12 @@
   {% elif active_timetable and active_timetable.is_active %}
     <div class="vdw-card">
       <div class="vdw-empty">
-        <div class="vdw-empty-icon"><i class="bi bi-inboxes"></i></div>
+        <div class="vdw-empty-icon"><i aria-hidden="true" data-lucide="inbox" class="vasto-icon"></i></div>
         <h3>Timetable extracted — but no sessions were found</h3>
         <p>Spark AI parsed the upload successfully but could not read any class rows. Add slots manually, or upload a clearer full-week image.</p>
         <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap;">
-          <button type="button" class="vdw-btn vdw-btn-primary" onclick="toggleAddSlotDrawer()"><i class="bi bi-plus-lg"></i> Add Slot</button>
-          <button type="button" class="vdw-btn" onclick="triggerTimetableUpload()"><i class="bi bi-camera"></i> Re-upload</button>
+          <button type="button" class="vdw-btn vdw-btn-primary" onclick="toggleAddSlotDrawer()"><i aria-hidden="true" data-lucide="plus" class="vasto-icon"></i> Add Slot</button>
+          <button type="button" class="vdw-btn" onclick="triggerTimetableUpload()"><i aria-hidden="true" data-lucide="camera" class="vasto-icon"></i> Re-upload</button>
         </div>
       </div>
     </div>
@@ -230,7 +230,7 @@
   {% else %}
     <div class="vdw-card">
       <div class="vdw-empty">
-        <div class="vdw-empty-icon" style="color:var(--primary);"><i class="bi bi-calendar3-range"></i></div>
+        <div class="vdw-empty-icon" style="color:var(--primary);"><i aria-hidden="true" data-lucide="calendar-range" class="vasto-icon"></i></div>
         <h3>No timetable yet{% if selected_programme %} for {{ selected_programme.code|default:selected_programme.name }}{% endif %} · Year {{ selected_year_num|default:"–" }} · Semester {{ selected_sem_num|default:"–" }}</h3>
         <p>
           Upload this cohort's timetable photo or screenshot — crop it in the built-in tool and
@@ -238,7 +238,7 @@
           Or use the year pills in Units &amp; Cohort to view another cohort's published timetable.
         </p>
         <button type="button" class="vdw-btn vdw-btn-primary" style="margin-top:14px;" onclick="triggerTimetableUpload()">
-          <i class="bi bi-camera"></i> Upload &amp; Crop Timetable
+          <i aria-hidden="true" data-lucide="camera" class="vasto-icon"></i> Upload &amp; Crop Timetable
         </button>
       </div>
     </div>

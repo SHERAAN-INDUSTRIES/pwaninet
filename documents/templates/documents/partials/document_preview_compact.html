@@ -14,7 +14,7 @@
                          loading="lazy"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center;">
-                        <i class="bi bi-file-earmark-text" style="font-size: 2rem; color: rgba(255,255,255,0.8);"></i>
+                        <i style="font-size: 2rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                     </div>
                 {% elif first_file and first_file.preview_path %}
                     <img src="/media/{{ first_file.preview_path }}" 
@@ -23,7 +23,7 @@
                          loading="lazy"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center;">
-                        <i class="bi bi-file-earmark-text" style="font-size: 2rem; color: rgba(255,255,255,0.8);"></i>
+                        <i style="font-size: 2rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                     </div>
                 {% elif first_file and first_file.thumbnail_path %}
                     <img src="/media/{{ first_file.thumbnail_path }}" 
@@ -32,10 +32,10 @@
                          loading="lazy"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center;">
-                        <i class="bi bi-file-earmark-text" style="font-size: 2rem; color: rgba(255,255,255,0.8);"></i>
+                        <i style="font-size: 2rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                     </div>
                 {% else %}
-                    <i class="bi bi-file-earmark-text" style="font-size: 2rem; color: rgba(255,255,255,0.8);"></i>
+                    <i style="font-size: 2rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                 {% endif %}
                 
                 <!-- File Type Badge -->
@@ -46,7 +46,7 @@
                 {% endif %}
             {% endwith %}
         {% else %}
-            <i class="bi bi-file-earmark-text" style="font-size: 2rem; color: rgba(255,255,255,0.8);"></i>
+            <i style="font-size: 2rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
             <span style="position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 600;">
                 PDF
             </span>
@@ -63,7 +63,7 @@
                 {% with first_file=document.latest_version.files.first %}
                     {% if first_file and first_file.page_count %}
                         <span class="text-muted" style="font-size: 0.75rem;">
-                            <i class="bi bi-file-earmark"></i> {{ first_file.page_count }} pages
+                            <i aria-hidden="true" data-lucide="file" class="vasto-icon"></i> {{ first_file.page_count }} pages
                         </span>
                     {% endif %}
                 {% endwith %}
@@ -74,10 +74,10 @@
         </h6>
         <div class="d-flex align-items-center gap-3 text-muted" style="font-size: 0.75rem;">
             {% if document.analytics %}
-                <span><i class="bi bi-eye"></i> {{ document.analytics.view_count|default:0 }}</span>
-                <span><i class="bi bi-download"></i> {{ document.analytics.download_count|default:0 }}</span>
+                <span><i aria-hidden="true" data-lucide="eye" class="vasto-icon"></i> {{ document.analytics.view_count|default:0 }}</span>
+                <span><i aria-hidden="true" data-lucide="download" class="vasto-icon"></i> {{ document.analytics.download_count|default:0 }}</span>
             {% endif %}
-            <span><i class="bi bi-star"></i> {% if document.analytics %}{{ document.analytics.positive_rating_count }}{% else %}0{% endif %}</span>
+            <span><i aria-hidden="true" data-lucide="star" class="vasto-icon"></i> {% if document.analytics %}{{ document.analytics.positive_rating_count }}{% else %}0{% endif %}</span>
         </div>
     </div>
 </div>

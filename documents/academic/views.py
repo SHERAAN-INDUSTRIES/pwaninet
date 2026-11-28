@@ -238,8 +238,8 @@ def _workspace_week_grid(active_timetable, summary):
 
 @login_required
 @require_GET
-def academic_dashboard(request):
-    """Student Academic & Units Dashboard (/documents/academic/dashboard/)."""
+def _build_dashboard_context(request):
+    """Shared context builder for the HTML dashboard and the React JSON API."""
     user = request.user
     summary = StudentAcademicEnrollmentService.get_student_academic_summary(user)
 
@@ -359,12 +359,97 @@ def academic_dashboard(request):
         'show_library_button': False,
         'show_upload_button': False,
     }
+    return context
+
+
+def academic_dashboard(request):
+    """Student Academic & Units Dashboard (/documents/academic/dashboard/)."""
+    context = _build_dashboard_context(request)
 
     if request.headers.get('HX-Request'):
         if request.GET.get('partial') == 'ctx_body':
             return render(request, 'documents/academic_workspace/ctx_body.html', context)
         return render(request, f'documents/academic_workspace/sections/{section}.html', context)
     return render(request, 'documents/academic_dashboard.html', context)
+
+
+def _serialize_timetable(timetable):
+    if not timetable:
+        return None
+    return {
+        'id': timetable.id,
+        'title': getattr(timetable, 'title', ''),
+        'status': getattr(timetable, 'status', ''),
+        'is_active': bool(getattr(timetable, 'is_active', False)),
+        'timetable_type': getattr(timetable, 'timetable_type', ''),
+        'revision_number': getattr(timetable, 'revision_number', 1),
+        'change_summary': getattr(timetable, 'change_summary', ''),
+        'updated_at': getattr(timetable, 'updated_at', None),
+        'error_message': getattr(timetable, 'error_message', '') or '',
+    }
+
+
+def build_academic_dashboard_payload(request):
+    """JSON-safe payload mirroring the academic dashboard template context.
+
+    Consumed by documents.api.AcademicDashboardView for the React client.
+    """
+    context = _build_dashboard_context(request)
+    summary = context['academic_summary']
+
+    def level_json(lvl):
+        return {'id': lvl.id, 'level': lvl.level, 'name': lvl.name} if lvl else None
+
+    def programme_json(prog):
+        if not prog:
+            return None
+        return {
+            'id': prog.id,
+            'code': prog.code,
+            'name': prog.name,
+            'duration_years': prog.duration_years or 4,
+            'department_name': getattr(getattr(prog, 'department', None), 'name', ''),
+        }
+
+    academic_summary = {
+        'programme_id': summary.get('programme_id'),
+        'programme_code': summary.get('programme_code'),
+        'programme_name': summary.get('programme_name'),
+        'duration_years': summary.get('duration_years'),
+        'department_name': summary.get('department_name'),
+        'school_name': summary.get('school_name'),
+        'faculty_name': summary.get('faculty_name'),
+        'academic_level_id': summary.get('academic_level_id'),
+        'academic_level_number': summary.get('academic_level_number'),
+        'academic_level_name': summary.get('academic_level_name'),
+        'semester_id': summary.get('semester_id'),
+        'semester_number': summary.get('semester_number'),
+        'semester_display': summary.get('semester_display'),
+        'academic_year_code': summary.get('academic_year_code'),
+        'enrolled_units': summary.get('enrolled_units') or [],
+        'enrolled_count': summary.get('enrolled_count'),
+    }
+
+    return {
+        'academic_summary': academic_summary,
+        'selected_programme': programme_json(context.get('selected_programme')),
+        'selected_level': level_json(context.get('selected_level_obj')),
+        'selected_year_num': context.get('selected_year_num'),
+        'selected_sem_num': context.get('selected_sem_num'),
+        'selected_sem1_count': context.get('selected_sem1_count'),
+        'selected_sem2_count': context.get('selected_sem2_count'),
+        'year_tabs': context.get('year_tabs') or [],
+        'context_units': context.get('context_units') or [],
+        'context_units_count': context.get('context_units_count', 0),
+        'academic_levels': [level_json(l) for l in (context.get('academic_levels') or [])],
+        'programmes': [programme_json(p) for p in (context.get('programmes') or [])],
+        'active_timetable': _serialize_timetable(context.get('active_timetable')),
+        'week_grid': context.get('week_grid'),
+        'today_rows': context.get('today_rows') or [],
+        'enrolled_doc_counts': context.get('enrolled_doc_counts') or {},
+        'active_section': context.get('active_section', 'timetable'),
+        'refresh_ctx': context.get('refresh_ctx', False),
+    }
 
 
 @login_required

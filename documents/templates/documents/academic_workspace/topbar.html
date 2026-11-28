@@ -16,16 +16,16 @@
     {# Desktop quick actions #}
     <span class="vdw-top-fn">
       <button type="button" class="vdw-icon-btn" onclick="setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark')" title="Toggle theme">
-        <i class="bi bi-circle-half"></i>
+        <i aria-hidden="true" data-lucide="contrast" class="vasto-icon"></i>
       </button>
     </span>
 
     {# Mobile controls #}
     <button type="button" class="vdw-icon-btn vdw-mob-ctl" id="vdwMobCtxBtn" title="Units &amp; Cohort" onclick="vdwToggleCtx()">
-      <i class="bi bi-collection"></i>
+      <i aria-hidden="true" data-lucide="library-big" class="vasto-icon"></i>
     </button>
     <button type="button" class="vdw-icon-btn vdw-mob-ctl" id="vdwMobThemeBtn" title="Theme" onclick="vdwThemeCycle()">
-      <i class="bi bi-circle-half"></i>
+      <i aria-hidden="true" data-lucide="contrast" class="vasto-icon"></i>
     </button>
 
     {# Avatar — real student profile photo (global app pattern) #}
@@ -33,7 +33,7 @@
       {% if request.user.profile_pic %}
         <img src="{{ request.user.profile_pic.url }}" class="vdw-avatar" alt="Profile">
       {% else %}
-        <span class="vdw-avatar vdw-avatar-fallback"><i class="bi bi-person-fill"></i></span>
+        <span class="vdw-avatar vdw-avatar-fallback"><i aria-hidden="true" data-lucide="user-round" class="vasto-icon"></i></span>
       {% endif %}
     </a>
   </div>

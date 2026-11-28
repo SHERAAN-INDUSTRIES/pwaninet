@@ -5,6 +5,6 @@
     hx-target="#bookmark-button-{{ document.share_id }}"
     hx-swap="outerHTML"
     style="flex: 1; padding: 12px; border-radius: 12px; font-weight: 500; {% if is_bookmarked %}background-color: var(--primary); color: white; border-color: var(--primary);{% endif %}">
-    <i class="bi bi-bookmark{% if is_bookmarked %}-fill{% endif %}"></i>
+    <i aria-hidden="true" data-lucide="bookmark" class="vasto-icon{% if is_bookmarked %} vasto-icon--filled{% endif %}"></i>
     <span class="bookmark-count">{{ bookmark_count }}</span>
 </button>

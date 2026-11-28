@@ -6,7 +6,7 @@
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="card-body p-3">
             <div class="d-flex align-items-center gap-2 mb-2">
-                <i class="bi bi-folder2-open text-primary fs-5"></i>
+                <i aria-hidden="true" data-lucide="folder-open" class="vasto-icon text-primary fs-5"></i>
                 <h6 class="fw-bold mb-0 text-dark">{% trans "Academic Repository" %}</h6>
             </div>
             <p class="small text-secondary mb-3" style="font-size: 0.82rem;">
@@ -21,7 +21,7 @@
                    hx-swap="innerHTML"
                    hx-push-url="true"
                    hx-history="true">
-                    <i class="bi bi-cloud-arrow-up-fill"></i>
+                    <i aria-hidden="true" data-lucide="cloud-upload" class="vasto-icon vasto-icon--filled"></i>
                     <span>{% trans "Upload Document" %}</span>
                 </a>
                 <a href="{% url 'documents:my_library' %}"
@@ -31,25 +31,25 @@
                    hx-swap="innerHTML"
                    hx-push-url="true"
                    hx-history="true">
-                    <i class="bi bi-journal-bookmark-fill"></i>
+                    <i aria-hidden="true" data-lucide="book-marked" class="vasto-icon vasto-icon--filled"></i>
                     <span>{% trans "My Library" %}</span>
                 </a>
                 <a href="{% url 'documents:academic:dashboard' %}"
                    data-bypass-htmx="true"
                    hx-boost="false"
                    class="btn btn-outline-secondary w-100 rounded-pill fw-semibold py-2 d-flex align-items-center justify-content-center gap-2">
-                    <i class="bi bi-mortarboard-fill"></i>
+                    <i aria-hidden="true" data-lucide="graduation-cap" class="vasto-icon vasto-icon--filled"></i>
                     <span>{% trans "Dashboard" %}</span>
                 </a>
                 {% else %}
                 <a href="{% url 'login' %}?next={% url 'documents:upload' %}"
                    class="btn btn-primary w-100 rounded-pill fw-semibold py-2 d-flex align-items-center justify-content-center gap-2 shadow-sm">
-                    <i class="bi bi-cloud-arrow-up-fill"></i>
+                    <i aria-hidden="true" data-lucide="cloud-upload" class="vasto-icon vasto-icon--filled"></i>
                     <span>{% trans "Upload Document" %}</span>
                 </a>
                 <a href="{% url 'login' %}?next={% url 'documents:my_library' %}"
                    class="btn btn-outline-primary w-100 rounded-pill fw-semibold py-2 d-flex align-items-center justify-content-center gap-2">
-                    <i class="bi bi-journal-bookmark-fill"></i>
+                    <i aria-hidden="true" data-lucide="book-marked" class="vasto-icon vasto-icon--filled"></i>
                     <span>{% trans "My Library" %}</span>
                 </a>
                 {% endif %}
@@ -62,7 +62,7 @@
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="card-header bg-transparent border-0 pt-3 px-3 pb-1 d-flex align-items-center justify-content-between">
             <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2" style="font-size: 0.92rem;">
-                <i class="bi bi-collection-fill text-primary"></i>
+                <i aria-hidden="true" data-lucide="library-big" class="vasto-icon vasto-icon--filled text-primary"></i>
                 {% trans "Library Shortcuts" %}
             </h6>
             <a href="{% url 'documents:my_library' %}"
@@ -82,10 +82,10 @@
                    data-bypass-htmx="true"
                    hx-boost="false">
                     <span class="small d-flex align-items-center gap-2">
-                        <i class="bi bi-mortarboard-fill text-primary"></i>
+                        <i aria-hidden="true" data-lucide="graduation-cap" class="vasto-icon vasto-icon--filled text-primary"></i>
                         <span>{% trans "Dashboard" %}</span>
                     </span>
-                    <i class="bi bi-chevron-right text-muted small"></i>
+                    <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon text-muted small"></i>
                 </a>
                 <a href="{% url 'documents:my_uploads' %}"
                    class="d-flex align-items-center justify-content-between p-2 rounded-3 text-decoration-none context-rail-item-hover text-dark"
@@ -95,10 +95,10 @@
                    hx-push-url="true"
                    hx-history="true">
                     <span class="small d-flex align-items-center gap-2">
-                        <i class="bi bi-upload text-primary"></i>
+                        <i aria-hidden="true" data-lucide="upload" class="vasto-icon text-primary"></i>
                         <span>{% trans "My Uploads" %}</span>
                     </span>
-                    <i class="bi bi-chevron-right text-muted small"></i>
+                    <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon text-muted small"></i>
                 </a>
                 <a href="{% url 'documents:my_bookmarks' %}"
                    class="d-flex align-items-center justify-content-between p-2 rounded-3 text-decoration-none context-rail-item-hover text-dark"
@@ -108,10 +108,10 @@
                    hx-push-url="true"
                    hx-history="true">
                     <span class="small d-flex align-items-center gap-2">
-                        <i class="bi bi-bookmark-fill text-warning"></i>
+                        <i aria-hidden="true" data-lucide="bookmark" class="vasto-icon vasto-icon--filled text-warning"></i>
                         <span>{% trans "Saved Bookmarks" %}</span>
                     </span>
-                    <i class="bi bi-chevron-right text-muted small"></i>
+                    <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon text-muted small"></i>
                 </a>
                 <a href="{% url 'documents:my_downloads' %}"
                    class="d-flex align-items-center justify-content-between p-2 rounded-3 text-decoration-none context-rail-item-hover text-dark"
@@ -121,10 +121,10 @@
                    hx-push-url="true"
                    hx-history="true">
                     <span class="small d-flex align-items-center gap-2">
-                        <i class="bi bi-download text-success"></i>
+                        <i aria-hidden="true" data-lucide="download" class="vasto-icon text-success"></i>
                         <span>{% trans "Downloaded Materials" %}</span>
                     </span>
-                    <i class="bi bi-chevron-right text-muted small"></i>
+                    <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon text-muted small"></i>
                 </a>
                 <a href="{% url 'documents:my_history' %}"
                    class="d-flex align-items-center justify-content-between p-2 rounded-3 text-decoration-none context-rail-item-hover text-dark"
@@ -134,10 +134,10 @@
                    hx-push-url="true"
                    hx-history="true">
                     <span class="small d-flex align-items-center gap-2">
-                        <i class="bi bi-clock-history text-secondary"></i>
+                        <i aria-hidden="true" data-lucide="history" class="vasto-icon text-secondary"></i>
                         <span>{% trans "Viewing History" %}</span>
                     </span>
-                    <i class="bi bi-chevron-right text-muted small"></i>
+                    <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon text-muted small"></i>
                 </a>
             </div>
         </div>
@@ -148,7 +148,7 @@
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="card-body p-3">
             <h6 class="fw-bold mb-2 text-dark d-flex align-items-center gap-2" style="font-size: 0.9rem;">
-                <i class="bi bi-info-circle-fill text-info"></i>
+                <i aria-hidden="true" data-lucide="info" class="vasto-icon vasto-icon--filled text-info"></i>
                 {% trans "Sharing Guidelines" %}
             </h6>
             <p class="small text-secondary mb-0" style="font-size: 0.8rem; line-height: 1.5;">

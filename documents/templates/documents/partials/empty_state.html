@@ -5,8 +5,7 @@
          style="width: 120px; height: 120px; margin: 0 auto 24px auto;
                 background: var(--primary-light); border-radius: 50%;
                 display: flex; align-items: center; justify-content: center;">
-        <i class="bi bi-folder-plus" 
-           style="font-size: 3rem; color: var(--primary);"></i>
+        <i style="font-size: 3rem; color: var(--primary);" aria-hidden="true" data-lucide="folder-plus" class="vasto-icon"></i>
     </div>
     
     <h3 class="doc-empty-title" 
@@ -39,6 +38,12 @@
     .doc-empty-icon i {
         font-size: 2.5rem;
     }
+
+    
+    .doc-empty-icon .vasto-icon {
+        font-size: 2.5rem;
+    
+    --vasto-icon-size: 2.5rem;}
     
     .doc-empty-title {
         font-size: 1.1rem;

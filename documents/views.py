@@ -372,20 +372,26 @@ def private_resource_asset(request, file_id, asset):
     from documents.access_policy import DocumentAccessPolicy
     if not DocumentAccessPolicy.can_read(request.user, document):
         raise Http404('Resource not found')
-    if document.uploaded_by_id != request.user.id or not document.is_ai_generated:
+    if document.uploaded_by_id != request.user.id:
         raise Http404("Resource not found")
 
     if asset == 'original':
         if not document_file.file:
             raise Http404("Resource file not found")
-        file_handle = document_file.file.open('rb')
+        try:
+            file_handle = document_file.file.open('rb')
+        except (FileNotFoundError, OSError):
+            raise Http404("Resource file not found")
         content_type = document_file.mime_type or 'application/octet-stream'
         filename = document_file.original_filename
     elif asset in {'preview', 'thumbnail'}:
         storage_path = document_file.preview_path if asset == 'preview' else document_file.thumbnail_path
         if not storage_path:
             raise Http404("Resource preview not found")
-        file_handle = document_file.file.storage.open(storage_path, 'rb')
+        try:
+            file_handle = document_file.file.storage.open(storage_path, 'rb')
+        except (FileNotFoundError, OSError):
+            raise Http404("Resource preview not found")
         content_type = 'image/jpeg'
         filename = f"resource-{file_id}.jpg"
     else:
@@ -1120,7 +1126,6 @@ def my_history(request):
 
 # ============== ENGAGEMENT HTMX ENDPOINTS ==============
 
-@csrf_exempt
 @require_POST
 @login_required
 def toggle_bookmark(request, share_id):
@@ -1129,6 +1134,9 @@ def toggle_bookmark(request, share_id):
     """
     try:
         document = Document.objects.get(share_id=share_id)
+        from documents.access_policy import DocumentAccessPolicy
+        if not DocumentAccessPolicy.can_read(request.user, document, require_ready=False):
+            return JsonResponse({'error': 'Document not found'}, status=404)
 
         bookmark, created = DocumentBookmark.objects.get_or_create(
             document=document,
@@ -1158,7 +1166,6 @@ def toggle_bookmark(request, share_id):
         return JsonResponse({'error': 'Document not found'}, status=404)
 
 
-@csrf_exempt
 @require_POST
 @login_required
 def rate_document(request, share_id):
@@ -1167,6 +1174,9 @@ def rate_document(request, share_id):
     """
     try:
         document = Document.objects.get(share_id=share_id)
+        from documents.access_policy import DocumentAccessPolicy
+        if not DocumentAccessPolicy.can_read(request.user, document, require_ready=False):
+            return JsonResponse({'error': 'Document not found'}, status=404)
         rating_value = int(request.POST.get('rating', 0))
         
         if rating_value not in [1, -1]:
@@ -1232,9 +1242,14 @@ def serve_download(request, share_id):
         # Generated files already exist before optional indexing/previews.
         # Only their authenticated owner may download while processing; this
         # does not expose non-ready repository uploads or forwarded links.
-        own_generated_file = bool(document.is_ai_generated and document.is_available
-            and request.user.is_authenticated and document.uploaded_by_id == request.user.pk)
-        if not DocumentAccessPolicy.can_read(request.user, document, require_ready=not own_generated_file):
+        latest_version = document.latest_version
+        has_private_file = bool(
+            latest_version and latest_version.files.filter(storage_private=True).exists()
+        )
+        own_private_file = bool(document.is_available
+            and request.user.is_authenticated and document.uploaded_by_id == request.user.pk
+            and (document.is_ai_generated or has_private_file))
+        if not DocumentAccessPolicy.can_read(request.user, document, require_ready=not own_private_file):
             return HttpResponseNotFound('Document not found')
 
         from .engagement.models import DocumentDownload
@@ -1279,7 +1294,6 @@ def serve_download(request, share_id):
         return HttpResponseNotFound("Document file not found")
 
 
-@csrf_exempt
 @require_POST
 @login_required
 def share_document(request, share_id):
@@ -1288,6 +1302,14 @@ def share_document(request, share_id):
     """
     try:
         document = Document.objects.get(share_id=share_id)
+        from documents.access_policy import DocumentAccessPolicy
+        if not DocumentAccessPolicy.can_read(request.user, document, require_ready=False):
+            return JsonResponse({'error': 'Document not found'}, status=404)
+        latest_version = document.latest_version
+        if latest_version and latest_version.files.filter(storage_private=True).exists():
+            return JsonResponse({
+                'error': 'Private resources cannot be shared. Download the file and upload it as a new document to share it.'
+            }, status=403)
         share_type = request.POST.get('share_type')  # 'profile', 'group', or 'copy_link'
         
         if share_type == 'copy_link':
@@ -1434,7 +1456,7 @@ def user_groups_for_sharing(request):
     return JsonResponse({'groups': groups_data})
 
 
-@csrf_exempt
+@require_GET
 @login_required
 def document_stats(request, share_id):
     """
@@ -1442,6 +1464,9 @@ def document_stats(request, share_id):
     """
     try:
         document = Document.objects.get(share_id=share_id)
+        from documents.access_policy import DocumentAccessPolicy
+        if not DocumentAccessPolicy.can_read(request.user, document, require_ready=False):
+            return JsonResponse({'error': 'Document not found'}, status=404)
         
         # Get or create analytics
         analytics, _ = DocumentAnalytics.objects.get_or_create(document=document)

@@ -26,7 +26,7 @@
                        class="btn btn-outline-primary btn-sm rounded-pill fw-semibold py-2 d-flex align-items-center justify-content-center gap-2"
                        data-bypass-htmx="true" hx-boost="false"
                        onclick="return openDocumentInPwanimate(event, this)">
-                        <i class="bi bi-chat-square-heart"></i>
+                        <i aria-hidden="true" data-lucide="message-square-heart" class="vasto-icon"></i>
                         <span>{% trans "Open in Spark context" %}</span>
                     </a>
                 {% endif %}
@@ -42,7 +42,7 @@
                            data-thumbnail="{% if first_file.preview_url %}{{ first_file.preview_url }}{% elif first_file.preview_path %}/media/{{ first_file.preview_path }}{% elif first_file.thumbnail_path %}/media/{{ first_file.thumbnail_path }}{% endif %}"
                            onclick="trackAndDownload(event, '{{ document.share_id }}', {{ first_file.id }})"
                            class="btn btn-primary btn-sm rounded-pill fw-semibold py-2 d-flex align-items-center justify-content-center gap-2">
-                            <i class="bi bi-download"></i>
+                            <i aria-hidden="true" data-lucide="download" class="vasto-icon"></i>
                             <span>{% trans "Download" %} ({{ first_file.size_mb|default:"N/A" }} MB)</span>
                         </a>
                     {% endwith %}
@@ -54,8 +54,8 @@
                             type="button"
                             data-bs-toggle="dropdown"
                             aria-expanded="false">
-                        <span><i class="bi bi-gear-wide-connected me-1"></i>{% trans "Manage" %}</span>
-                        <i class="bi bi-chevron-down small"></i>
+                        <span><i aria-hidden="true" data-lucide="settings-2" class="vasto-icon me-1"></i>{% trans "Manage" %}</span>
+                        <i aria-hidden="true" data-lucide="chevron-down" class="vasto-icon small"></i>
                     </button>
                     <ul class="dropdown-menu w-100 shadow border-0 rounded-3">
                         <li>
@@ -63,7 +63,7 @@
                                     hx-get="{% url 'documents:edit_document' document.share_id %}"
                                     hx-target="#document-modal-container"
                                     hx-swap="innerHTML">
-                                <i class="bi bi-pencil text-primary me-2"></i>{% trans "Edit Details" %}
+                                <i aria-hidden="true" data-lucide="pencil" class="vasto-icon text-primary me-2"></i>{% trans "Edit Details" %}
                             </button>
                         </li>
                         <li>
@@ -71,7 +71,7 @@
                                     hx-get="{% url 'documents:new_version' document.share_id %}"
                                     hx-target="#document-modal-container"
                                     hx-swap="innerHTML">
-                                <i class="bi bi-cloud-arrow-up text-info me-2"></i>{% trans "Upload New Version" %}
+                                <i aria-hidden="true" data-lucide="cloud-upload" class="vasto-icon text-info me-2"></i>{% trans "Upload New Version" %}
                             </button>
                         </li>
                         <li><hr class="dropdown-divider my-1"></li>
@@ -80,7 +80,7 @@
                                     hx-get="{% url 'documents:delete_document_modal' document.share_id %}"
                                     hx-target="#document-modal-container"
                                     hx-swap="innerHTML">
-                                <i class="bi bi-trash me-2"></i>{% trans "Delete Document" %}
+                                <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon me-2"></i>{% trans "Delete Document" %}
                             </button>
                         </li>
                     </ul>
@@ -183,7 +183,7 @@
                         <div class="text-secondary x-small text-truncate">{{ document.uploaded_by.course.name }}</div>
                     {% endif %}
                 </div>
-                <i class="bi bi-chevron-right text-muted small flex-shrink-0"></i>
+                <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon text-muted small flex-shrink-0"></i>
             </a>
         </div>
     </div>

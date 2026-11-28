@@ -12,7 +12,7 @@
        style="display: inline-flex; align-items: center; gap: 8px; 
               color: var(--text-secondary); text-decoration: none; 
               font-weight: 500; font-size: 0.9rem;">
-        <i class="bi bi-arrow-left"></i>
+        <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i>
         Back to Repository
     </a>
 </div>
@@ -175,7 +175,7 @@
 <div class="doc-did-you-mean" 
      style="margin-bottom: 20px; padding: 12px 16px; background: var(--primary-light); 
             border: 1px solid var(--primary); border-radius: 8px; display: flex; align-items: center; gap: 8px;">
-    <i class="bi bi-lightbulb" style="color: var(--primary); font-size: 1.1rem;"></i>
+    <i style="color: var(--primary); font-size: 1.1rem;" aria-hidden="true" data-lucide="lightbulb" class="vasto-icon"></i>
     <span style="font-size: 0.9rem; color: var(--text-dark);">
         Did you mean: 
         <a href="{% url 'documents:search' %}?q={{ did_you_mean|urlencode }}" 
@@ -215,7 +215,7 @@
      style="display: flex; justify-content: center; align-items: center; gap: 8px; padding: 20px 0;">
     <button class="btn btn-outline-secondary" 
             style="padding: 8px 16px; border-radius: 8px;" disabled>
-        <i class="bi bi-chevron-left"></i>
+        <i aria-hidden="true" data-lucide="chevron-left" class="vasto-icon"></i>
     </button>
     <button class="btn btn-primary" 
             style="padding: 8px 16px; border-radius: 8px;">1</button>
@@ -228,7 +228,7 @@
             style="padding: 8px 16px; border-radius: 8px;">12</button>
     <button class="btn btn-outline-secondary" 
             style="padding: 8px 16px; border-radius: 8px;">
-        <i class="bi bi-chevron-right"></i>
+        <i aria-hidden="true" data-lucide="chevron-right" class="vasto-icon"></i>
     </button>
 </div>
 {% endif %}

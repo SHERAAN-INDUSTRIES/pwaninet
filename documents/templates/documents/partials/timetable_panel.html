@@ -4,7 +4,7 @@
   <div class="acad-panel-header">
     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
       <h2 class="acad-panel-title">
-        <i class="bi bi-calendar3-week text-primary"></i>
+        <i aria-hidden="true" data-lucide="calendar-range" class="vasto-icon text-primary"></i>
         <span>Cohort Weekly Timetable</span>
       </h2>
       {% if active_timetable %}
@@ -14,7 +14,7 @@
           </span>
         {% elif active_timetable.status == 'FAILED' %}
           <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1" style="font-size: 0.76rem;">
-            <i class="bi bi-exclamation-triangle me-1"></i>Extraction Failed
+            <i aria-hidden="true" data-lucide="triangle-alert" class="vasto-icon me-1"></i>Extraction Failed
           </span>
         {% elif active_timetable.is_active %}
           <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1" style="font-size: 0.76rem;">
@@ -30,19 +30,19 @@
 
       {% if active_timetable and active_timetable.is_active %}
         <button type="button" class="acad-btn" onclick="toggleAddSlotDrawer()" style="font-size: 0.82rem; padding: 6px 12px;">
-          <i class="bi bi-plus-lg me-1"></i> Add Slot
+          <i aria-hidden="true" data-lucide="plus" class="vasto-icon me-1"></i> Add Slot
         </button>
         <button type="button" class="acad-btn acad-btn-primary" onclick="triggerTimetableUpload()" style="font-size: 0.82rem; padding: 6px 12px;">
-          <i class="bi bi-cloud-arrow-up me-1"></i> Update Timetable
+          <i aria-hidden="true" data-lucide="cloud-upload" class="vasto-icon me-1"></i> Update Timetable
         </button>
       {% elif active_timetable and active_timetable.status == 'PROCESSING' %}
         {# While processing, disable the upload button so they don't double-submit #}
         <button type="button" class="acad-btn" disabled style="font-size: 0.82rem; padding: 6px 12px; opacity: 0.55; cursor: not-allowed;">
-          <i class="bi bi-hourglass-split me-1"></i> Processing…
+          <i aria-hidden="true" data-lucide="hourglass" class="vasto-icon me-1"></i> Processing…
         </button>
       {% else %}
         <button type="button" class="acad-btn acad-btn-primary" onclick="triggerTimetableUpload()" style="font-size: 0.84rem; padding: 7px 14px;">
-          <i class="bi bi-cloud-arrow-up me-1"></i> Upload Timetable Image
+          <i aria-hidden="true" data-lucide="cloud-upload" class="vasto-icon me-1"></i> Upload Timetable Image
         </button>
       {% endif %}
     </div>
@@ -62,7 +62,7 @@
     >
       <!-- Animated AI Spark Icon -->
       <div style="width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, rgba(37,99,235,0.1), rgba(124,58,237,0.1)); display: flex; align-items: center; justify-content: center; position: relative;">
-        <i class="bi bi-stars" style="font-size: 2rem; color: #7c3aed;"></i>
+        <i style="font-size: 2rem; color: #7c3aed;" aria-hidden="true" data-lucide="sparkles" class="vasto-icon"></i>
         <div style="position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent; border-top-color: #7c3aed; animation: spin 1.2s linear infinite;"></div>
       </div>
 
@@ -84,7 +84,7 @@
       </div>
 
       <p style="font-size: 0.76rem; color: var(--text-secondary); margin: 0;">
-        <i class="bi bi-arrow-clockwise me-1"></i>Auto-refreshing every 4 seconds…
+        <i aria-hidden="true" data-lucide="rotate-cw" class="vasto-icon me-1"></i>Auto-refreshing every 4 seconds…
       </p>
     </div>
 
@@ -99,7 +99,7 @@
   {% elif active_timetable and active_timetable.status == 'FAILED' %}
     <div style="padding: 40px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;">
       <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(239, 68, 68, 0.08); display: flex; align-items: center; justify-content: center; color: #ef4444; font-size: 1.9rem;">
-        <i class="bi bi-exclamation-circle"></i>
+        <i aria-hidden="true" data-lucide="circle-alert" class="vasto-icon"></i>
       </div>
       <div>
         <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--text-dark); margin: 0 0 4px 0;">
@@ -111,7 +111,7 @@
         </p>
       </div>
       <button type="button" class="acad-btn acad-btn-primary" onclick="triggerTimetableUpload()" style="margin-top: 4px; padding: 8px 18px; font-size: 0.88rem;">
-        <i class="bi bi-camera me-1"></i>
+        <i aria-hidden="true" data-lucide="camera" class="vasto-icon me-1"></i>
         <span>Retry with a New Image</span>
       </button>
     </div>
@@ -127,7 +127,7 @@
         <span>Uploaded {{ active_timetable.created_at|timesince }} ago</span>
       </div>
       <div style="display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #10b981; font-weight: 600;">
-        <i class="bi bi-stars"></i>
+        <i aria-hidden="true" data-lucide="sparkles" class="vasto-icon"></i>
         <span>Spark Context Active (Revision Planning Enabled)</span>
       </div>
     </div>
@@ -225,17 +225,17 @@
                     <div style="display: flex; align-items: center; gap: 12px;">
                       {% if slot.venue %}
                         <div style="display: flex; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--text-secondary); background: var(--background); padding: 4px 8px; border-radius: 6px;">
-                          <i class="bi bi-geo-alt"></i>
+                          <i aria-hidden="true" data-lucide="map-pin" class="vasto-icon"></i>
                           <span>{{ slot.venue }}</span>
                         </div>
                       {% endif %}
                       {% if slot.lecturer %}
                         <div style="font-size: 0.8rem; color: var(--text-secondary);" title="Lecturer">
-                          <i class="bi bi-person"></i> {{ slot.lecturer }}
+                          <i aria-hidden="true" data-lucide="user" class="vasto-icon"></i> {{ slot.lecturer }}
                         </div>
                       {% endif %}
                       <button type="button" onclick="deleteTimetableSlot('{{ active_timetable.id }}', '{{ slot.id }}')" class="btn btn-sm btn-link text-danger p-0 ms-2" title="Delete slot">
-                        <i class="bi bi-trash"></i>
+                        <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon"></i>
                       </button>
                     </div>
                   </div>
@@ -254,7 +254,7 @@
       {% if active_timetable.schedule_data.free_slots %}
         <div style="margin-top: 20px; border: 1px dashed rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.04); border-radius: 10px; padding: 16px;">
           <div style="display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 0.88rem; color: #059669; margin-bottom: 10px;">
-            <i class="bi bi-lightning-charge-fill"></i>
+            <i aria-hidden="true" data-lucide="zap" class="vasto-icon vasto-icon--filled"></i>
             <span>Computed Free Study &amp; Revision Blocks (Automatic Spark Context)</span>
           </div>
           <div style="display: flex; flex-wrap: wrap; gap: 8px;">
@@ -276,7 +276,7 @@
   {% else %}
     <div style="padding: 38px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;">
       <div style="width: 58px; height: 58px; border-radius: 50%; background: rgba(13, 110, 253, 0.08); display: flex; align-items: center; justify-content: center; color: #2563eb; font-size: 1.8rem;">
-        <i class="bi bi-calendar3-range"></i>
+        <i aria-hidden="true" data-lucide="calendar-range" class="vasto-icon"></i>
       </div>
       <div>
         <h3 style="font-size: 1.05rem; font-weight: 700; color: var(--text-dark); margin: 0 0 4px 0;">
@@ -287,7 +287,7 @@
         </p>
       </div>
       <button type="button" class="acad-btn acad-btn-primary" onclick="triggerTimetableUpload()" style="margin-top: 6px; padding: 8px 18px; font-size: 0.88rem;">
-        <i class="bi bi-camera me-1"></i>
+        <i aria-hidden="true" data-lucide="camera" class="vasto-icon me-1"></i>
         <span>Upload &amp; Crop Timetable Image</span>
       </button>
     </div>

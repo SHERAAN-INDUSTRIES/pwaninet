@@ -11,7 +11,7 @@
        style="display: inline-flex; align-items: center; gap: 8px; 
               color: var(--text-secondary); text-decoration: none; 
               font-weight: 500; font-size: 0.9rem;">
-        <i class="bi bi-arrow-left"></i>
+        <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i>
         Back to Repository
     </a>
 </div>
@@ -50,8 +50,7 @@
                      style="width: 80px; height: 80px; margin: 0 auto 20px auto; 
                             background: var(--primary-light); border-radius: 50%; 
                             display: flex; align-items: center; justify-content: center;">
-                    <i class="bi bi-cloud-upload" 
-                       style="font-size: 2.5rem; color: var(--primary);"></i>
+                    <i style="font-size: 2.5rem; color: var(--primary);" aria-hidden="true" data-lucide="cloud-upload" class="vasto-icon"></i>
                 </div>
                 <h3 style="font-size: 1.25rem; font-weight: 600; margin: 0 0 8px 0; color: var(--text-dark);">
                     Drag and drop files here
@@ -88,14 +87,14 @@
                 <div class="doc-file-icon" 
                      style="width: 48px; height: 48px; background: var(--primary-light); 
                             border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                    <i class="bi bi-file-earmark-pdf" style="font-size: 1.5rem; color: var(--primary);"></i>
+                    <i style="font-size: 1.5rem; color: var(--primary);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                 </div>
                 <div style="flex: 1; min-width: 0; max-width: 100%; overflow: hidden;">
                     <p style="font-size: 0.95rem; font-weight: 500; color: var(--text-dark); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; display: block;">Database Systems CAT 2.pdf</p>
                     <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%;">2.4 MB</p>
                 </div>
                 <button type="button" class="btn btn-outline-secondary" style="padding: 8px 12px; border-radius: 8px; flex-shrink: 0; margin-left: auto;">
-                    <i class="bi bi-x-lg"></i>
+                    <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
                 </button>
             </div>
             
@@ -106,14 +105,14 @@
                 <div class="doc-file-icon" 
                      style="width: 48px; height: 48px; background: var(--primary-light); 
                             border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                    <i class="bi bi-file-earmark-pdf" style="font-size: 1.5rem; color: var(--primary);"></i>
+                    <i style="font-size: 1.5rem; color: var(--primary);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                 </div>
                 <div style="flex: 1; min-width: 0; max-width: 100%; overflow: hidden;">
                     <p style="font-size: 0.95rem; font-weight: 500; color: var(--text-dark); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; display: block;">Lecture Notes Week 5.pdf</p>
                     <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%;">1.8 MB</p>
                 </div>
                 <button type="button" class="btn btn-outline-secondary" style="padding: 8px 12px; border-radius: 8px; flex-shrink: 0; margin-left: auto;">
-                    <i class="bi bi-x-lg"></i>
+                    <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
                 </button>
             </div>
             
@@ -124,20 +123,20 @@
                 <div class="doc-file-icon" 
                      style="width: 48px; height: 48px; background: var(--primary-light); 
                             border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                    <i class="bi bi-file-earmark-zip" style="font-size: 1.5rem; color: var(--primary);"></i>
+                    <i style="font-size: 1.5rem; color: var(--primary);" aria-hidden="true" data-lucide="file-archive" class="vasto-icon"></i>
                 </div>
                 <div style="flex: 1; min-width: 0; max-width: 100%; overflow: hidden;">
                     <p style="font-size: 0.95rem; font-weight: 500; color: var(--text-dark); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; display: block;">Project Files.zip</p>
                     <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%;">8.2 MB</p>
                 </div>
                 <button type="button" class="btn btn-outline-secondary" style="padding: 8px 12px; border-radius: 8px; flex-shrink: 0; margin-left: auto;">
-                    <i class="bi bi-x-lg"></i>
+                    <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
                 </button>
             </div>
             
             <button class="btn btn-outline-secondary" 
                     style="width: 100%; padding: 12px; border-radius: 12px; margin-top: 16px; border-style: dashed;">
-                <i class="bi bi-plus-lg" style="margin-right: 8px;"></i>
+                <i style="margin-right: 8px;" aria-hidden="true" data-lucide="plus" class="vasto-icon"></i>
                 Add More Files
             </button>
         </div>
@@ -160,7 +159,7 @@
                    data-bypass-htmx="true"
                    hx-boost="false"
                    style="font-size: 0.82rem; font-weight: 600; color: var(--primary); text-decoration: none; display: inline-flex; align-items: center; gap: 5px;">
-                    <i class="bi bi-mortarboard"></i>
+                    <i aria-hidden="true" data-lucide="graduation-cap" class="vasto-icon"></i>
                     Dashboard
                 </a>
             </div>
@@ -334,7 +333,7 @@
             </button>
             <button class="btn btn-primary" 
                     style="flex: 2; padding: 16px 24px; border-radius: 12px; font-weight: 600;">
-                <i class="bi bi-upload" style="margin-right: 8px;"></i>
+                <i style="margin-right: 8px;" aria-hidden="true" data-lucide="upload" class="vasto-icon"></i>
                 Upload 3 Documents
             </button>
         </div>
@@ -584,14 +583,14 @@
             
             fileItem.innerHTML = `
                 <div class="doc-file-icon" style="width: 48px; height: 48px; background: var(--primary-light); border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                    <i class="bi ${iconClass}" style="font-size: 1.5rem; color: var(--primary);"></i>
+                    <i aria-hidden="true" data-lucide="${iconClass}" class="vasto-icon" style="font-size: 1.5rem; color: var(--primary);"></i>
                 </div>
                 <div class="doc-file-info" style="flex: 1; min-width: 0; max-width: 100%; overflow: hidden;">
                     <p class="doc-file-name" style="font-size: 0.95rem; font-weight: 500; color: var(--text-dark); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; display: block;" title="${file.name}">${file.name}</p>
                     <p class="doc-file-size" style="font-size: 0.85rem; color: var(--text-secondary); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%;">${fileSize}</p>
                 </div>
                 <button type="button" class="btn btn-outline-secondary remove-file-btn" data-index="${index}" style="padding: 8px 12px; border-radius: 8px; flex-shrink: 0; margin-left: auto;" title="Remove file">
-                    <i class="bi bi-x-lg"></i>
+                    <i aria-hidden="true" data-lucide="x" class="vasto-icon"></i>
                 </button>
             `;
             
@@ -602,7 +601,7 @@
         const addMoreBtn = document.createElement('button');
         addMoreBtn.className = 'btn btn-outline-secondary';
         addMoreBtn.style.cssText = 'width: 100%; padding: 12px; border-radius: 12px; margin-top: 16px; border-style: dashed;';
-        addMoreBtn.innerHTML = '<i class="bi bi-plus-lg" style="margin-right: 8px;"></i>Add More Files';
+        addMoreBtn.innerHTML = '<i style="margin-right: 8px;" aria-hidden="true" data-lucide="plus" class="vasto-icon"></i>Add More Files';
         addMoreBtn.addEventListener('click', function() {
             fileInput.click();
         });
@@ -611,7 +610,7 @@
         // Update upload button text
         const uploadBtn = document.querySelector('.doc-upload-actions .btn-primary');
         if (uploadBtn) {
-            uploadBtn.innerHTML = `<i class="bi bi-upload" style="margin-right: 8px;"></i>Upload ${selectedFiles.length} Document${selectedFiles.length > 1 ? 's' : ''}`;
+            uploadBtn.innerHTML = `<i style="margin-right: 8px;" aria-hidden="true" data-lucide="upload" class="vasto-icon"></i>Upload ${selectedFiles.length} Document${selectedFiles.length > 1 ? 's' : ''}`;
         }
         
         // Add remove button listeners
@@ -652,7 +651,7 @@
             fileDetail.innerHTML = `
                 <div class="doc-file-header" style="display: flex; align-items: center; justify-content: space-between; padding: 16px; cursor: pointer; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; overflow: hidden;" data-index="${index}">
                     <div style="display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; flex: 1; overflow: hidden;">
-                        <i class="bi ${isExpanded ? 'bi-chevron-down' : 'bi-chevron-right'}" style="color: var(--text-secondary); flex-shrink: 0;"></i>
+                        <i aria-hidden="true" data-lucide="${isExpanded ? 'chevron-down' : 'chevron-right'}" class="vasto-icon" style="color: var(--text-secondary); flex-shrink: 0;"></i>
                         <span style="font-size: 0.95rem; font-weight: 500; color: var(--text-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; display: block;" title="${file.name}">${file.name}</span>
                     </div>
                 </div>
@@ -1162,15 +1161,15 @@
     function getFileIcon(filename) {
         const ext = filename.split('.').pop().toLowerCase();
         const icons = {
-            'pdf': 'bi-file-earmark-pdf',
-            'doc': 'bi-file-earmark-word',
-            'docx': 'bi-file-earmark-word',
-            'ppt': 'bi-file-earmark-slides',
-            'pptx': 'bi-file-earmark-slides',
-            'zip': 'bi-file-earmark-zip',
-            'rar': 'bi-file-earmark-zip'
+            'pdf': 'file-text',
+            'doc': 'file-text',
+            'docx': 'file-text',
+            'ppt': 'presentation',
+            'pptx': 'presentation',
+            'zip': 'file-archive',
+            'rar': 'file-archive'
         };
-        return icons[ext] || 'bi-file-earmark';
+        return icons[ext] || 'file';
     }
     
     function formatFileSize(bytes) {

@@ -38,8 +38,7 @@
                          loading="lazy"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center;">
-                        <i class="bi bi-file-earmark-text" 
-                           style="font-size: 3rem; color: rgba(255,255,255,0.8);"></i>
+                        <i style="font-size: 3rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                     </div>
                 {% elif first_file and first_file.preview_path %}
                     <img src="/media/{{ first_file.preview_path }}" 
@@ -48,8 +47,7 @@
                          loading="lazy"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center;">
-                        <i class="bi bi-file-earmark-text" 
-                           style="font-size: 3rem; color: rgba(255,255,255,0.8);"></i>
+                        <i style="font-size: 3rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                     </div>
                 {% elif first_file and first_file.thumbnail_path %}
                     <img src="/media/{{ first_file.thumbnail_path }}" 
@@ -58,12 +56,10 @@
                          loading="lazy"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center;">
-                        <i class="bi bi-file-earmark-text" 
-                           style="font-size: 3rem; color: rgba(255,255,255,0.8);"></i>
+                        <i style="font-size: 3rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                     </div>
                 {% else %}
-                    <i class="bi bi-file-earmark-text" 
-                       style="font-size: 3rem; color: rgba(255,255,255,0.8);"></i>
+                    <i style="font-size: 3rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                 {% endif %}
                 
                 <!-- File Type Badge -->
@@ -77,8 +73,7 @@
                 {% endif %}
             {% endwith %}
         {% else %}
-            <i class="bi bi-file-earmark-text" 
-               style="font-size: 3rem; color: rgba(255,255,255,0.8);"></i>
+            <i style="font-size: 3rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
             <span class="doc-file-type-badge"
                   style="position: absolute; top: 12px; right: 12px;
                          background: rgba(0,0,0,0.6); color: white;
@@ -120,7 +115,7 @@
                 {% if document.matching_badge %}
                     <span class="badge bg-success-subtle text-success border border-success-subtle"
                           style="font-size: 0.7rem; font-weight: 600; padding: 3px 8px; border-radius: 12px; white-space: nowrap;">
-                        <i class="bi bi-patch-check-fill me-1"></i>{{ document.matching_badge }}
+                        <i aria-hidden="true" data-lucide="badge-check" class="vasto-icon vasto-icon--filled me-1"></i>{{ document.matching_badge }}
                     </span>
                 {% endif %}
                 {% if document.status == 'processing' or document.is_processing %}
@@ -133,7 +128,7 @@
                 {% if not document.is_available %}
                     <span class="badge bg-secondary text-white doc-unavailable-badge" 
                           style="font-size: 0.7rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 10px;">
-                        <i class="bi bi-eye-slash" style="font-size: 0.7rem;"></i>
+                        <i style="font-size: 0.7rem;" aria-hidden="true" data-lucide="eye-off" class="vasto-icon"></i>
                         Unavailable
                     </span>
                 {% endif %}
@@ -148,7 +143,7 @@
                                 aria-expanded="false" 
                                 style="width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; text-decoration: none;"
                                 title="Manage document">
-                            <i class="bi bi-three-dots-vertical fs-6"></i>
+                            <i aria-hidden="true" data-lucide="ellipsis-vertical" class="vasto-icon fs-6"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="border-radius: 12px; min-width: 175px; padding: 6px; z-index: 1050;">
                             <li>
@@ -157,7 +152,7 @@
                                         hx-target="#document-modal-container"
                                         hx-swap="innerHTML"
                                         style="border-radius: 8px; font-size: 0.85rem;">
-                                    <i class="bi bi-pencil" style="color: var(--primary);"></i>
+                                    <i style="color: var(--primary);" aria-hidden="true" data-lucide="pencil" class="vasto-icon"></i>
                                     Edit Details
                                 </button>
                             </li>
@@ -167,7 +162,7 @@
                                         hx-target="#document-modal-container"
                                         hx-swap="innerHTML"
                                         style="border-radius: 8px; font-size: 0.85rem;">
-                                    <i class="bi bi-cloud-arrow-up" style="color: #0ea5e9;"></i>
+                                    <i style="color: #0ea5e9;" aria-hidden="true" data-lucide="cloud-upload" class="vasto-icon"></i>
                                     New Version
                                 </button>
                             </li>
@@ -179,10 +174,10 @@
                                     <button type="submit" class="dropdown-item d-flex align-items-center gap-2 py-2"
                                             style="border-radius: 8px; font-size: 0.85rem;">
                                         {% if document.is_available %}
-                                            <i class="bi bi-eye-slash" style="color: #f59e0b;"></i>
+                                            <i style="color: #f59e0b;" aria-hidden="true" data-lucide="eye-off" class="vasto-icon"></i>
                                             Mark Unavailable
                                         {% else %}
-                                            <i class="bi bi-eye" style="color: #10b981;"></i>
+                                            <i style="color: #10b981;" aria-hidden="true" data-lucide="eye" class="vasto-icon"></i>
                                             Make Available
                                         {% endif %}
                                     </button>
@@ -195,7 +190,7 @@
                                         hx-target="#document-modal-container"
                                         hx-swap="innerHTML"
                                         style="border-radius: 8px; font-size: 0.85rem;">
-                                    <i class="bi bi-trash"></i>
+                                    <i aria-hidden="true" data-lucide="trash-2" class="vasto-icon"></i>
                                     Delete Document
                                 </button>
                             </li>
@@ -233,7 +228,7 @@
                     padding-top: 12px; border-top: 1px solid var(--border); flex-wrap: wrap;">
             <span style="display: flex; align-items: center; gap: 4px;
                         font-size: 0.8rem; color: var(--text-secondary); flex-shrink: 0;">
-                <i class="bi bi-download"></i>
+                <i aria-hidden="true" data-lucide="download" class="vasto-icon"></i>
                 {% if document.analytics %}
                     {{ document.analytics.download_count }}
                 {% else %}
@@ -242,7 +237,7 @@
             </span>
             <span style="display: flex; align-items: center; gap: 4px;
                         font-size: 0.8rem; color: var(--text-secondary); flex-shrink: 0;">
-                <i class="bi bi-clock"></i>
+                <i aria-hidden="true" data-lucide="clock" class="vasto-icon"></i>
                 {{ document.created_at|timesince }} ago
             </span>
             {% if document.latest_version %}
@@ -250,7 +245,7 @@
                     {% if first_file and first_file.page_count %}
                         <span style="display: flex; align-items: center; gap: 4px;
                                     font-size: 0.8rem; color: var(--text-secondary); flex-shrink: 0;">
-                            <i class="bi bi-file-earmark"></i>
+                            <i aria-hidden="true" data-lucide="file" class="vasto-icon"></i>
                             {{ first_file.page_count }} pages
                         </span>
                     {% endif %}
@@ -258,12 +253,12 @@
             {% endif %}
             <span style="display: flex; align-items: center; gap: 4px;
                         font-size: 0.8rem; color: var(--text-secondary); flex-shrink: 0;">
-                <i class="bi bi-hand-thumbs-up"></i>
+                <i aria-hidden="true" data-lucide="thumbs-up" class="vasto-icon"></i>
                 {% if document.analytics %}{{ document.analytics.positive_rating_count }}{% else %}0{% endif %}
             </span>
             <span style="display: flex; align-items: center; gap: 4px;
                         font-size: 0.8rem; color: var(--text-secondary); flex-shrink: 0;">
-                <i class="bi bi-hand-thumbs-down"></i>
+                <i aria-hidden="true" data-lucide="thumbs-down" class="vasto-icon"></i>
                 {% if document.analytics %}{{ document.analytics.negative_rating_count }}{% else %}0{% endif %}
             </span>
         </div>

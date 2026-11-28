@@ -25,7 +25,7 @@
             </div>
             <div class="vdw-unit-acts">
               {% if unit.doc_count %}<span class="vdw-unit-docn">{{ unit.doc_count }} docs</span>{% endif %}
-              <a href="/documents/?unit={{ unit.id }}" title="Open unit documents"><i class="bi bi-folder2-open"></i></a>
+              <a href="/documents/?unit={{ unit.id }}" title="Open unit documents"><i aria-hidden="true" data-lucide="folder-open" class="vasto-icon"></i></a>
             </div>
           </div>
         {% endfor %}
@@ -47,7 +47,7 @@
           </div>
           <div class="vdw-unit-acts">
             {% if unit.document_count %}<span class="vdw-unit-docn">{{ unit.document_count }} docs</span>{% endif %}
-            <a href="/documents/?unit={{ unit.id }}" title="Open unit documents"><i class="bi bi-folder2-open"></i></a>
+            <a href="/documents/?unit={{ unit.id }}" title="Open unit documents"><i aria-hidden="true" data-lucide="folder-open" class="vasto-icon"></i></a>
           </div>
         </div>
       {% endfor %}
@@ -62,7 +62,7 @@
     {% for block in week_grid.free_blocks %}
       <div class="vdw-free-row">
         <span class="vdw-free-day">{{ block.day|slice:":3" }}</span>
-        <i class="bi bi-moon-stars" style="font-size:.72rem;color:var(--vdw-muted);"></i>
+        <i aria-hidden="true" data-lucide="moon-star" class="vasto-icon" style="font-size:.72rem;color:var(--vdw-muted);"></i>
         <span class="vdw-free-time">{{ block.start_time }}–{{ block.end_time }}</span>
         <span class="vdw-free-dur">{{ block.duration_hours }}h free</span>
       </div>
@@ -124,7 +124,7 @@
           </div>
           <div class="vdw-unit-acts">
             {% if unit.document_count %}<span class="vdw-unit-docn">{{ unit.document_count }} docs</span>{% endif %}
-            <a href="/documents/?unit={{ unit.id }}" title="Open unit documents"><i class="bi bi-folder2-open"></i></a>
+            <a href="/documents/?unit={{ unit.id }}" title="Open unit documents"><i aria-hidden="true" data-lucide="folder-open" class="vasto-icon"></i></a>
           </div>
         </div>
       {% endfor %}

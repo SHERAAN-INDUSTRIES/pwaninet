@@ -7,7 +7,7 @@
         hx-target="#rating-buttons-{{ document.share_id }}"
         hx-swap="outerHTML"
         style="flex: 1; padding: 10px; border-radius: 10px; font-weight: 500; {% if user_rating == 1 %}background-color: #10B981; color: white; border-color: #10B981;{% endif %}">
-        <i class="bi bi-hand-thumbs-up"></i>
+        <i aria-hidden="true" data-lucide="thumbs-up" class="vasto-icon"></i>
         <span class="rating-count">{{ analytics.positive_rating_count }}</span>
     </button>
     <button 
@@ -17,7 +17,7 @@
         hx-target="#rating-buttons-{{ document.share_id }}"
         hx-swap="outerHTML"
         style="flex: 1; padding: 10px; border-radius: 10px; font-weight: 500; {% if user_rating == -1 %}background-color: #EF4444; color: white; border-color: #EF4444;{% endif %}">
-        <i class="bi bi-hand-thumbs-down"></i>
+        <i aria-hidden="true" data-lucide="thumbs-down" class="vasto-icon"></i>
         <span class="rating-count">{{ analytics.negative_rating_count }}</span>
     </button>
 </div>

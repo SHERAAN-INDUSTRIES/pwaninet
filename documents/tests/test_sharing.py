@@ -200,6 +200,54 @@ class DocumentSharingTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_share_private_resource_rejected(self):
+        """Documents containing private-storage files cannot be shared by anyone.
+
+        Private resources are owner-only; the owner must download and
+        re-upload to share (VDOC privacy rule).
+        """
+        from documents.models import DocumentVersion, DocumentFile
+
+        private_doc = Document.objects.create(
+            title='Private AI Resource',
+            category=self.category,
+            uploaded_by=self.user,
+            status='ready',
+            visibility='private',
+            is_ai_generated=True,
+        )
+        version = DocumentVersion.objects.create(
+            document=private_doc,
+            version_number=1,
+            is_latest=True,
+            created_by=self.user,
+        )
+        DocumentFile.objects.create(
+            document_version=version,
+            original_filename='resource.pdf',
+            storage_path='private-documents/x/1/resource.pdf',
+            mime_type='application/pdf',
+            extension='pdf',
+            size_bytes=1024,
+            storage_private=True,
+            uploaded_by=self.user,
+            processing_status='ready',
+        )
+
+        self.client.force_login(self.user)
+        for share_type, extra in (
+            ('copy_link', {}),
+            ('profile', {}),
+            ('group', {'group_id': self.group.id}),
+        ):
+            response = self.client.post(
+                reverse('documents:share_document', kwargs={'share_id': private_doc.share_id}),
+                {'share_type': share_type, **extra}
+            )
+            self.assertEqual(response.status_code, 403, share_type)
+        self.assertFalse(Post.objects.filter(shared_document=private_doc).exists())
+        self.assertFalse(DocumentShare.objects.filter(document=private_doc).exists())
+
     def test_user_groups_for_sharing_endpoint(self):
         """user_groups_for_sharing returns only approved groups for the user."""
         self.client.force_login(self.user)

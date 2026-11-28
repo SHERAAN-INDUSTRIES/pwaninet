@@ -4,7 +4,7 @@
         <div class="modal-content" style="border-radius: 16px; border: 1px solid var(--border); background: var(--card-bg);">
             <div class="modal-header" style="border-bottom: 1px solid var(--border); padding: 16px 24px;">
                 <h5 class="modal-title" id="editDocumentModalLabel-{{ document.share_id }}" style="font-weight: 600; font-size: 1.15rem; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 8px;">
-                    <i class="bi bi-pencil-square" style="color: var(--primary);"></i>
+                    <i style="color: var(--primary);" aria-hidden="true" data-lucide="square-pen" class="vasto-icon"></i>
                     Edit Document Details
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -116,7 +116,7 @@
                         Cancel
                     </button>
                     <button type="submit" class="btn btn-primary" style="border-radius: 10px; font-weight: 600; padding: 8px 24px;">
-                        <i class="bi bi-check2 me-1"></i> Save Changes
+                        <i aria-hidden="true" data-lucide="check" class="vasto-icon me-1"></i> Save Changes
                     </button>
                 </div>
             </form>

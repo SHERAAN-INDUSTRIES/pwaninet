@@ -14,7 +14,7 @@
                          loading="lazy"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center;">
-                        <i class="bi bi-file-earmark-text" style="font-size: 3rem; color: rgba(255,255,255,0.8);"></i>
+                        <i style="font-size: 3rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                     </div>
                 {% elif first_file and first_file.preview_path %}
                     <img src="/media/{{ first_file.preview_path }}" 
@@ -23,7 +23,7 @@
                          loading="lazy"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center;">
-                        <i class="bi bi-file-earmark-text" style="font-size: 3rem; color: rgba(255,255,255,0.8);"></i>
+                        <i style="font-size: 3rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                     </div>
                 {% elif first_file and first_file.thumbnail_path %}
                     <img src="/media/{{ first_file.thumbnail_path }}" 
@@ -32,10 +32,10 @@
                          loading="lazy"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                     <div style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center;">
-                        <i class="bi bi-file-earmark-text" style="font-size: 3rem; color: rgba(255,255,255,0.8);"></i>
+                        <i style="font-size: 3rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                     </div>
                 {% else %}
-                    <i class="bi bi-file-earmark-text" style="font-size: 3rem; color: rgba(255,255,255,0.8);"></i>
+                    <i style="font-size: 3rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
                 {% endif %}
                 
                 <!-- File Type Badge -->
@@ -46,7 +46,7 @@
                 {% endif %}
             {% endwith %}
         {% else %}
-            <i class="bi bi-file-earmark-text" style="font-size: 3rem; color: rgba(255,255,255,0.8);"></i>
+            <i style="font-size: 3rem; color: rgba(255,255,255,0.8);" aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
             <span style="position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,0.6); color: white; padding: 4px 12px; border-radius: 6px; font-size: 0.8rem; font-weight: 600;">
                 PDF
             </span>

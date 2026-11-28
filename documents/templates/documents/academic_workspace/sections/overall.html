@@ -8,7 +8,7 @@
 
   <div class="vdw-page-head">
     <div>
-      <h1><i class="bi bi-speedometer2"></i> Overall</h1>
+      <h1><i aria-hidden="true" data-lucide="gauge" class="vasto-icon"></i> Overall</h1>
       <p class="vdw-page-sub">
         {% if selected_programme %}{{ selected_programme.code|default:selected_programme.name }} · {% endif %}Semester snapshot at a glance
       </p>
@@ -42,7 +42,7 @@
   {# ── Today's agenda ── #}
   <div class="vdw-card">
     <div class="vdw-card-head">
-      <h2 class="vdw-card-title"><i class="bi bi-sunrise"></i> Today's Sessions</h2>
+      <h2 class="vdw-card-title"><i aria-hidden="true" data-lucide="sunrise" class="vasto-icon"></i> Today's Sessions</h2>
       <span class="vdw-pill">{{ today_rows|length }} session{{ today_rows|length|pluralize }}</span>
     </div>
     {% if today_rows %}
@@ -55,12 +55,12 @@
             <div class="vdw-unit-name">{{ slot.unit_code }} · {{ slot.type_label|capfirst }}</div>
             <div class="vdw-unit-code">{{ slot.unit_name|default:"Session" }}{% if slot.venue %} · {{ slot.venue }}{% endif %}</div>
           </div>
-          <span class="vdw-pill"><i class="bi bi-geo-alt"></i> {{ slot.venue|default:"TBA" }}</span>
+          <span class="vdw-pill"><i aria-hidden="true" data-lucide="map-pin" class="vasto-icon"></i> {{ slot.venue|default:"TBA" }}</span>
         </div>
       {% endfor %}
     {% else %}
       <div class="vdw-empty" style="padding:26px 16px;">
-        <p><i class="bi bi-cup-hot"></i> No sessions today — enjoy the breathing room.</p>
+        <p><i aria-hidden="true" data-lucide="coffee" class="vasto-icon"></i> No sessions today — enjoy the breathing room.</p>
       </div>
     {% endif %}
   </div>
@@ -68,7 +68,7 @@
   {# ── Enrolled units ── #}
   <div class="vdw-card">
     <div class="vdw-card-head">
-      <h2 class="vdw-card-title"><i class="bi bi-collection-play"></i> My Units</h2>
+      <h2 class="vdw-card-title"><i aria-hidden="true" data-lucide="library" class="vasto-icon"></i> My Units</h2>
       <a class="vdw-btn" href="{{ dash_url }}?section=timetable" hx-get="{{ dash_url }}?section=timetable" hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true">Timetable</a>
     </div>
     {% if academic_summary.enrolled_units %}

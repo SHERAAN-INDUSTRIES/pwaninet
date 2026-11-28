@@ -1,5 +1,6 @@
 {% load static %}
 {% load humanize %}
+{% load academic_workspace_extras %}
 
 <!-- Back Navigation -->
 <div class="doc-back-nav" style="margin-bottom: 24px;">
@@ -13,7 +14,7 @@
        style="display: inline-flex; align-items: center; gap: 8px; 
               color: var(--text-secondary); text-decoration: none; 
               font-weight: 500; font-size: 0.9rem;">
-        <i class="bi bi-arrow-left"></i>
+        <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i>
         Back to Library
     </a>
 </div>
@@ -45,7 +46,7 @@
             <div class="doc-download-icon" 
                  style="width: 48px; height: 48px; background: var(--primary-light); 
                         border-radius: 10px; display: flex; align-items: center; justify-content: center;">
-                <i class="bi bi-file-earmark-{{ download.document_file.extension|default:'pdf' }}" style="font-size: 1.5rem; color: var(--primary);"></i>
+                <i aria-hidden="true" data-lucide="{{ download.document_file.extension|default:'pdf'|doc_file_icon }}" class="vasto-icon" style="font-size: 1.5rem; color: var(--primary);"></i>
             </div>
             <div style="flex: 1;">
                 <a href="{% url 'documents:document_detail' download.document.share_id %}"
@@ -68,7 +69,7 @@
         </div>
     {% empty %}
         <div style="padding: 40px; text-align: center;">
-            <i class="bi bi-download" style="font-size: 3rem; color: var(--text-secondary); margin-bottom: 16px;"></i>
+            <i style="font-size: 3rem; color: var(--text-secondary); margin-bottom: 16px;" aria-hidden="true" data-lucide="download" class="vasto-icon"></i>
             <p style="font-size: 1.1rem; font-weight: 600; color: var(--text-dark); margin: 0 0 8px 0;">No downloads yet</p>
             <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0;">Start exploring and downloading documents from the repository.</p>
         </div>

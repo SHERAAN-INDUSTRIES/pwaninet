@@ -9,7 +9,7 @@
        hx-history="true"
        class="doc-back-link"
        style="display: inline-flex; align-items: center; gap: 8px; color: var(--text-secondary); text-decoration: none; font-weight: 500; font-size: 0.9rem;">
-        <i class="bi bi-arrow-left"></i> Back to Library
+        <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon"></i> Back to Library
     </a>
 </div>
 
@@ -33,7 +33,7 @@
         {% include 'documents/partials/document_card.html' %}
     {% empty %}
         <div style="grid-column: 1 / -1; padding: 48px 24px; text-align: center; border: 1px dashed var(--border); border-radius: 16px; color: var(--text-secondary);">
-            <i class="bi bi-file-earmark-plus" style="font-size: 2.5rem; color: var(--primary);"></i>
+            <i style="font-size: 2.5rem; color: var(--primary);" aria-hidden="true" data-lucide="file-plus" class="vasto-icon"></i>
             <h2 style="font-size: 1.1rem; color: var(--text-dark); margin: 14px 0 6px;">No resources yet</h2>
             <p style="margin: 0;">Use the download option on a Spark response to save a private PDF or Word document here.</p>
         </div>

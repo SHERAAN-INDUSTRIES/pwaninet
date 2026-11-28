@@ -12,7 +12,7 @@
      data-haptic="light"
      hx-get="{{ dash_url }}?section=timetable" hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true"
      hx-trigger="click delay:10ms" aria-label="Timetable">
-    <i class="bi bi-calendar-week-fill"></i>
+    <i aria-hidden="true" data-lucide="calendar-days" class="vasto-icon"></i>
     <span>{% trans "Timetable" %}</span>
   </a>
   <a href="{{ dash_url }}?section=overall"
@@ -20,7 +20,7 @@
      data-haptic="light"
      hx-get="{{ dash_url }}?section=overall" hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true"
      hx-trigger="click delay:10ms" aria-label="Overall">
-    <i class="bi bi-speedometer2"></i>
+    <i aria-hidden="true" data-lucide="gauge" class="vasto-icon"></i>
     <span>{% trans "Overall" %}</span>
   </a>
   <a href="{{ dash_url }}?section=calendar"
@@ -28,7 +28,7 @@
      data-haptic="light"
      hx-get="{{ dash_url }}?section=calendar" hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true"
      hx-trigger="click delay:10ms" aria-label="Calendar">
-    <i class="bi bi-calendar4-event"></i>
+    <i aria-hidden="true" data-lucide="calendar-check" class="vasto-icon"></i>
     <span>{% trans "Calendar" %}</span>
   </a>
   <a href="{{ dash_url }}?section=assignments"
@@ -36,7 +36,7 @@
      data-haptic="light"
      hx-get="{{ dash_url }}?section=assignments" hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true"
      hx-trigger="click delay:10ms" aria-label="Assignments">
-    <i class="bi bi-journal-check"></i>
+    <i aria-hidden="true" data-lucide="book-open-check" class="vasto-icon"></i>
     <span>{% trans "Assignments" %}</span>
   </a>
   <a href="{{ dash_url }}?section=exams"
@@ -44,7 +44,7 @@
      data-haptic="light"
      hx-get="{{ dash_url }}?section=exams" hx-target="#dash-main" hx-swap="innerHTML" hx-push-url="true"
      hx-trigger="click delay:10ms" aria-label="Exams">
-    <i class="bi bi-file-earmark-text"></i>
+    <i aria-hidden="true" data-lucide="file-text" class="vasto-icon"></i>
     <span>{% trans "Exams" %}</span>
   </a>
 </div>

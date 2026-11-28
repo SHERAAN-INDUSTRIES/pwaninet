@@ -2,6 +2,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from . import views
 from . import api
+from .academic import views as academic_views
 
 app_name = 'documents'
 
@@ -62,7 +63,38 @@ urlpatterns = [
     
     # Academic HTMX Endpoints
     path('academic/', include('documents.academic.urls')),
-    
+
+    # React JSON endpoints (must precede the DRF router include so the
+    # explicit paths win over any future router prefix collisions).
+    path('api/repository-home/', api.RepositoryHomeView.as_view(), name='api-repository-home'),
+    path('api/search/', api.DocumentSearchView.as_view(), name='api-document-search'),
+    path('api/search/suggestions/', api.DocumentSearchSuggestionsView.as_view(), name='api-search-suggestions'),
+    path('api/search/clear-history/', api.SearchClearHistoryView.as_view(), name='api-search-clear-history'),
+    path('api/library/overview/', api.LibraryOverviewView.as_view(), name='api-library-overview'),
+    path('api/library/uploads/', api.LibraryUploadsView.as_view(), name='api-library-uploads'),
+    path('api/library/resources/', api.LibraryResourcesView.as_view(), name='api-library-resources'),
+    path('api/library/bookmarks/', api.LibraryBookmarksView.as_view(), name='api-library-bookmarks'),
+    path('api/library/downloads/', api.LibraryDownloadsView.as_view(), name='api-library-downloads'),
+    path('api/library/history/', api.LibraryHistoryView.as_view(), name='api-library-history'),
+    path('api/library/clear-history/', api.LibraryClearHistoryView.as_view(), name='api-library-clear-history'),
+    path('api/upload-context/', api.UploadContextView.as_view(), name='api-upload-context'),
+    path('api/user-groups/', api.UserGroupsForSharingView.as_view(), name='api-user-groups'),
+    path('api/academic/dashboard/', api.AcademicDashboardView.as_view(), name='api-academic-dashboard'),
+    # JSON aliases for the academic workspace endpoints. The underlying views
+    # already return JsonResponse for non-HTMX requests, so they double as the
+    # React contract without duplicating logic.
+    path('api/academic/my-units/', academic_views.student_units_api, name='api-academic-my-units'),
+    path('api/academic/my-units/sync/', academic_views.sync_student_units_api, name='api-academic-my-units-sync'),
+    path('api/academic/my-units/enroll/', academic_views.enroll_student_unit, name='api-academic-my-units-enroll'),
+    path('api/academic/my-units/<int:unit_id>/unenroll/', academic_views.unenroll_student_unit, name='api-academic-my-units-unenroll'),
+    path('api/academic/lookup-unit/', academic_views.lookup_academic_unit_api, name='api-academic-lookup-unit'),
+    path('api/academic/units-for-context/', academic_views.units_for_context_api, name='api-academic-units-for-context'),
+    path('api/academic/timetable/active/', academic_views.timetable_active_api, name='api-academic-timetable-active'),
+    path('api/academic/timetable/<int:timetable_id>/status/', academic_views.timetable_status_api, name='api-academic-timetable-status'),
+    path('api/academic/timetable/<int:timetable_id>/slot/', academic_views.timetable_slot_mutation_view, name='api-academic-timetable-slot'),
+    path('api/academic/profile/update/', academic_views.update_academic_profile_api, name='api-academic-profile-update'),
+    path('api/academic/programme-units/add/', academic_views.add_programme_unit_api, name='api-academic-programme-unit-add'),
+
     # API Endpoints
     path('api/', include(router.urls)),
 ]

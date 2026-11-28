@@ -23,7 +23,7 @@
            hx-swap="innerHTML"
            hx-push-url="true"
            hx-history="true">
-            <i class="bi bi-cloud-arrow-up-fill fs-5"></i>
+            <i aria-hidden="true" data-lucide="cloud-upload" class="vasto-icon vasto-icon--filled fs-5"></i>
             <span>{% trans "Upload Document" %}</span>
         </a>
         <a href="{% url 'documents:my_library' %}"
@@ -33,7 +33,7 @@
            hx-swap="innerHTML"
            hx-push-url="true"
            hx-history="true">
-            <i class="bi bi-journal-bookmark-fill text-primary fs-5"></i>
+            <i aria-hidden="true" data-lucide="book-marked" class="vasto-icon vasto-icon--filled text-primary fs-5"></i>
             <span>{% trans "My Library" %}</span>
         </a>
     </div>
@@ -50,7 +50,7 @@
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
         <div class="d-flex align-items-center gap-2">
             <h2 class="doc-section-title" style="font-size: 1.4rem; font-weight: 700; margin: 0; color: var(--text-dark); display: flex; align-items: center; gap: 8px;">
-                <i class="bi bi-stars text-primary"></i> For You
+                <i aria-hidden="true" data-lucide="sparkles" class="vasto-icon text-primary"></i> For You
             </h2>
             {% if request.user.programme %}
                 <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-20 rounded-pill px-2 py-1 small">
@@ -65,7 +65,7 @@
         </div>
         {% if request.user.programme %}
             <a href="/documents/search/?my_programme=true" class="text-primary text-decoration-none small fw-semibold">
-                View all curriculum materials <i class="bi bi-arrow-right"></i>
+                View all curriculum materials <i aria-hidden="true" data-lucide="arrow-right" class="vasto-icon"></i>
             </a>
         {% endif %}
     </div>

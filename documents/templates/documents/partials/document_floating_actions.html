@@ -12,7 +12,7 @@
            hx-push-url="true"
            hx-history="true"
            style="bottom: {% if show_upload_button %}180px{% else %}110px{% endif %};">
-            <span class="btn-icon"><i class="bi bi-book"></i></span>
+            <span class="btn-icon"><i aria-hidden="true" data-lucide="book" class="vasto-icon"></i></span>
             <span class="btn-text">{% trans "My Library" %}</span>
         </a>
         {% endif %}
@@ -27,7 +27,7 @@
            hx-push-url="true"
            hx-history="true"
            style="bottom: 110px; animation-delay: 0.2s;">
-            <span class="btn-icon"><i class="bi bi-plus-lg"></i></span>
+            <span class="btn-icon"><i aria-hidden="true" data-lucide="plus" class="vasto-icon"></i></span>
             <span class="btn-text">{% trans "Upload" %}</span>
         </a>
         {% endif %}

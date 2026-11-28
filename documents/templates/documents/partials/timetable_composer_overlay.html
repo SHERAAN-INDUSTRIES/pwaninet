@@ -52,14 +52,14 @@
       <!-- Floating Close / Cancel Button (Top Left) -->
       <div class="media-composer-header-left">
         <button type="button" class="media-composer-btn media-composer-close" id="timetableCropCloseBtn" title="Cancel & Close" aria-label="Close">
-          <i class="bi bi-x-lg close-icon"></i>
+          <i aria-hidden="true" data-lucide="x" class="vasto-icon close-icon"></i>
         </button>
       </div>
 
       <!-- Floating Crop Actions Dock (Top Center Bar) -->
       <div class="media-crop-actions-dock" id="timetableCropActionsDock">
         <button type="button" class="crop-dock-btn crop-dock-cancel" id="timetableCropCancelBtn" title="Cancel crop">
-          <i class="bi bi-x-lg me-1"></i>
+          <i aria-hidden="true" data-lucide="x" class="vasto-icon me-1"></i>
           <span>Cancel</span>
         </button>
 
@@ -73,20 +73,20 @@
 
         <!-- Rotate Button -->
         <button type="button" class="crop-dock-btn text-white" id="timetableCropRotateBtn" title="Rotate 90°" style="background: rgba(255,255,255,0.12);">
-          <i class="bi bi-arrow-clockwise me-1"></i>
+          <i aria-hidden="true" data-lucide="rotate-cw" class="vasto-icon me-1"></i>
           <span>Rotate</span>
         </button>
 
         <!-- Done & Process Button -->
         <button type="button" class="crop-dock-btn crop-dock-apply" id="timetableCropDoneBtn" title="Done & Process Timetable">
-          <i class="bi bi-cloud-arrow-up-fill me-1"></i>
+          <i aria-hidden="true" data-lucide="cloud-upload" class="vasto-icon vasto-icon--filled me-1"></i>
           <span>Process Timetable</span>
         </button>
       </div>
 
       <!-- Top Right Spacer for Layout Symmetry -->
       <div class="media-composer-header-actions" style="visibility: hidden; pointer-events: none;">
-        <button type="button" class="media-composer-btn"><i class="bi bi-x"></i></button>
+        <button type="button" class="media-composer-btn"><i aria-hidden="true" data-lucide="x" class="vasto-icon"></i></button>
       </div>
     </header>
 
