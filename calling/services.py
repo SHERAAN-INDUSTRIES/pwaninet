@@ -240,9 +240,13 @@ def reconcile_stale_active_calls(user_ids):
         reconcile_active_call(call_id)
 
 
-@transaction.atomic
 def start(conversation_id, user, device):
-    conversation = Conversation.objects.select_for_update().filter(pk=conversation_id).first()
+    # Phase 1 — unlocked reads + network reconciliation. LiveKit presence
+    # checks inside reconcile_stale_active_calls are synchronous network
+    # I/O (bounded by CALLING_LIVEKIT_TIMEOUT_SECONDS) and must never run
+    # while holding conversation/user row locks, or a slow LiveKit stalls
+    # every concurrent call operation on those rows.
+    conversation = Conversation.objects.filter(pk=conversation_id).first()
     if not conversation or not conversation.members.filter(user=user).exists():
         raise NotFound()
     # Participant model supports groups; invitation policy is intentionally direct-only for now.
@@ -251,33 +255,39 @@ def start(conversation_id, user, device):
     ids = sorted(conversation.members.values_list('user_id', flat=True))
     if len(ids) != 2:
         raise Conflict('A direct call requires exactly two conversation members.')
-    # Stable user locking serializes starts across different conversations on PostgreSQL.
-    list(get_user_model().objects.select_for_update().filter(pk__in=ids).order_by('pk'))
-    stale_ids = CallParticipant.objects.filter(user_id__in=ids).values('call_id')
-    for stale in Call.objects.select_for_update().filter(
-        pk__in=stale_ids, status='inviting', expires_at__lte=timezone.now(),
-    ).order_by('pk'):
-        expire(stale)
     reconcile_stale_active_calls(ids)
-    if CallParticipant.objects.filter(user_id__in=ids, call__status__in=OPEN).exists():
-        raise Conflict('A participant is already in a call.')
-    if Block.objects.filter(blocker_id__in=ids, blocked_id__in=ids).exists():
-        raise PermissionDenied('This call is unavailable.')
-    peer_id = ids[0] if ids[1] == user.pk else ids[1]
-    wait = _recall_cooldown_wait(user.pk, peer_id)
-    if wait:
-        raise Throttled(wait=wait, detail='Please wait before calling this person again.')
-    call = Call.objects.create(
-        conversation=conversation, caller=user,
-        expires_at=timezone.now() + timedelta(seconds=settings.CALLING_RING_SECONDS),
-    )
-    CallParticipant.objects.bulk_create([
-        CallParticipant(call=call, user_id=uid,
-                        status='accepted' if uid == user.pk else 'invited',
-                        answered_by=device if uid == user.pk else '') for uid in ids
-    ])
-    publish(call)
-    return call
+    # Phase 2 — locked create. Membership and openness are re-validated
+    # inside the transaction because reconciliation may have changed state.
+    with transaction.atomic():
+        conversation = Conversation.objects.select_for_update().filter(pk=conversation_id).first()
+        if not conversation or not conversation.members.filter(user=user).exists():
+            raise NotFound()
+        # Stable user locking serializes starts across different conversations on PostgreSQL.
+        list(get_user_model().objects.select_for_update().filter(pk__in=ids).order_by('pk'))
+        stale_ids = CallParticipant.objects.filter(user_id__in=ids).values('call_id')
+        for stale in Call.objects.select_for_update().filter(
+            pk__in=stale_ids, status='inviting', expires_at__lte=timezone.now(),
+        ).order_by('pk'):
+            expire(stale)
+        if CallParticipant.objects.filter(user_id__in=ids, call__status__in=OPEN).exists():
+            raise Conflict('A participant is already in a call.')
+        if Block.objects.filter(blocker_id__in=ids, blocked_id__in=ids).exists():
+            raise PermissionDenied('This call is unavailable.')
+        peer_id = ids[0] if ids[1] == user.pk else ids[1]
+        wait = _recall_cooldown_wait(user.pk, peer_id)
+        if wait:
+            raise Throttled(wait=wait, detail='Please wait before calling this person again.')
+        call = Call.objects.create(
+            conversation=conversation, caller=user,
+            expires_at=timezone.now() + timedelta(seconds=settings.CALLING_RING_SECONDS),
+        )
+        CallParticipant.objects.bulk_create([
+            CallParticipant(call=call, user_id=uid,
+                            status='accepted' if uid == user.pk else 'invited',
+                            answered_by=device if uid == user.pk else '') for uid in ids
+        ])
+        publish(call)
+        return call
 
 
 def owned_call(call_id, user):
