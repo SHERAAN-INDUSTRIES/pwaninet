@@ -129,6 +129,28 @@ class CallingTests(TestCase):
             })
             self.assertEqual(len(sent), 2)
 
+    def test_request_id_echoed_and_unexpected_errors_are_json(self):
+        # VCHAT-05H WP1/WP3 — client correlation id is validated and echoed;
+        # unexpected exceptions become structured JSON, never HTML.
+        response = self.client.post(
+            '/api/calling/', {'conversation_id': self.conversation.pk},
+            format='json', HTTP_X_REQUEST_ID='test-rid-123')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response['X-Request-ID'], 'test-rid-123')
+        bad = self.client.get('/api/calling/', HTTP_X_REQUEST_ID='bad id with spaces!')
+        self.assertEqual(bad.status_code, 200)
+        self.assertNotEqual(bad['X-Request-ID'], 'bad id with spaces!')
+        with patch('calling.views.services.start',
+                   side_effect=RuntimeError('boom')):
+            response = self.client.post(
+                '/api/calling/', {'conversation_id': self.conversation.pk},
+                format='json', HTTP_X_REQUEST_ID='err-rid-1')
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response['Content-Type'].split(';')[0], 'application/json')
+        self.assertEqual(response.data['code'], 'call_internal_error')
+        self.assertEqual(response.data['request_id'], 'err-rid-1')
+        self.assertEqual(response['X-Request-ID'], 'err-rid-1')
+
 
     def test_invited_recipient_cannot_get_audio_token_before_accepting(self):
         call = self.start()
