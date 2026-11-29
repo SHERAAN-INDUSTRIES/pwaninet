@@ -821,45 +821,15 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def _forward_message_to_conv(self, orig_msg, target_conv_id):
+        # VCHAT-04C-E — cloning lives in messaging.services.message_forward so
+        # the REST forward endpoint shares identical metadata semantics.
+        from .services.message_forward import forward_message_to_conversation
+        from .models import Conversation
+        conv = Conversation.objects.filter(id=target_conv_id).first()
+        if not conv:
+            return None, None
         try:
-            from groups.services.chat_service import accessible_conversations
-            conv = accessible_conversations(self.user).filter(id=target_conv_id).first()
-            if not conv:
-                return None, None
-            new_msg = Message.objects.create(
-                conversation=conv,
-                sender=self.user,
-                content=orig_msg.content,
-                message_type=orig_msg.message_type,
-                attachment=orig_msg.attachment,
-                attachment_type=orig_msg.attachment_type,
-                global_caption=orig_msg.global_caption,
-                link_url=orig_msg.link_url,
-                link_title=orig_msg.link_title,
-                link_description=orig_msg.link_description,
-                link_image=orig_msg.link_image,
-                link_type=orig_msg.link_type,
-                link_preview=orig_msg.link_preview,
-                is_forwarded=True,
-                status='sent'
-            )
-            # Duplicate any MessageAttachment entries (for multi-file attachments)
-            for att in orig_msg.attachments.all():
-                MessageAttachment.objects.create(
-                    message=new_msg,
-                    file=att.file,
-                    file_type=att.file_type,
-                    caption=att.caption,
-                    order=att.order,
-                    size=att.size,
-                    width=att.width,
-                    height=att.height,
-                    duration=att.duration
-                )
-            conv.save(update_fields=['updated_at'])
-            serialized = MessageSerializer(new_msg).data
-            serialized['is_forwarded'] = True
-            return new_msg, serialized
+            return forward_message_to_conversation(orig_msg, self.user, conv)
         except Exception as e:
             logger.error(f"Error forwarding message: {e}", exc_info=True)
             return None, None

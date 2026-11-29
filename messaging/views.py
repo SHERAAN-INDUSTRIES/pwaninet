@@ -434,6 +434,48 @@ class MessageViewSet(viewsets.ModelViewSet):
         
         return message
 
+    @action(detail=True, methods=['post'])
+    def forward(self, request, pk=None):
+        """Forward this message to other conversations (VCHAT-04C-E).
+
+        REST counterpart to the chat-socket ``forward_message`` frame: clones
+        content, attachment rows and link metadata server-side so private
+        media references stay authorized and bubble rendering is identical.
+        """
+        message = self.get_object()
+        target_ids = request.data.get('conversation_ids') or []
+        if not isinstance(target_ids, list) or not target_ids:
+            return Response(
+                {'error': 'conversation_ids must be a non-empty list.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        from .models import Conversation
+        from .services.message_forward import (
+            broadcast_forwarded_message,
+            forward_message_to_conversation,
+        )
+
+        forwarded = 0
+        failed = 0
+        for target_id in target_ids[:20]:
+            conv = Conversation.objects.filter(id=target_id).first()
+            if conv is None or conv.id == message.conversation_id:
+                failed += 1
+                continue
+            try:
+                new_msg, serialized = forward_message_to_conversation(
+                    message, request.user, conv
+                )
+            except Exception:
+                logger.exception('forward_message failed for conv %s', target_id)
+                new_msg, serialized = None, None
+            if new_msg and serialized:
+                broadcast_forwarded_message(new_msg, serialized)
+                forwarded += 1
+            else:
+                failed += 1
+        return Response({'forwarded': forwarded, 'failed': failed})
+
     def perform_update(self, serializer):
         """Update message and mark as edited."""
         from django.utils import timezone
