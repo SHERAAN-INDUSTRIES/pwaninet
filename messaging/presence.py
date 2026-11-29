@@ -33,6 +33,7 @@ PRESENCE_KEY_PREFIX = 'presence'
 HEARTBEAT_KEY = f'{PRESENCE_KEY_PREFIX}:heartbeat'  # presence:heartbeat:{user_id}
 CONNECTIONS_KEY = f'{PRESENCE_KEY_PREFIX}:connections'  # presence:connections:{user_id}
 LAST_SEEN_KEY = f'{PRESENCE_KEY_PREFIX}:last_seen'  # presence:last_seen:{user_id}
+OFFLINE_NOTIFIED_KEY = f'{PRESENCE_KEY_PREFIX}:offline_notified'  # presence:offline_notified:{user_id}
 
 
 class PresenceService:
@@ -100,6 +101,10 @@ class PresenceService:
             # Update last seen timestamp
             last_seen_key = PresenceService._get_last_seen_key(user_id)
             redis_client.setex(last_seen_key, CONNECTION_TRACKING_TTL, str(now))
+
+            # VCHAT-05B: a fresh heartbeat clears the offline-notified marker
+            # so the reconciler can emit the next offline transition.
+            redis_client.delete(f'{OFFLINE_NOTIFIED_KEY}:{user_id}')
             
             print(f'[PRESENCE] Recorded heartbeat for user {user_id} (connection: {connection_id})')
             return True
@@ -221,6 +226,53 @@ class PresenceService:
         except Exception:
             return False
     
+    @staticmethod
+    def clear_heartbeat(user_id: int) -> None:
+        """Expire the heartbeat key immediately (VCHAT-05B).
+
+        Called when the user's last tracked connection disconnects cleanly:
+        the user is genuinely offline, so there is no reason to keep the
+        heartbeat-freshness grace window. Unclean disconnects (crash, sleep,
+        network drop) still rely on HEARTBEAT_TIMEOUT expiry via the
+        reconciler.
+        """
+        try:
+            redis_client = get_redis_client()
+            redis_client.delete(PresenceService._get_heartbeat_key(user_id))
+        except Exception as e:
+            print(f'[PRESENCE] Error clearing heartbeat for user {user_id}: {e}')
+
+    @staticmethod
+    def is_offline_notified(user_id: int) -> bool:
+        """Whether the offline transition was already emitted (dedupe)."""
+        try:
+            redis_client = get_redis_client()
+            return bool(redis_client.exists(f'{OFFLINE_NOTIFIED_KEY}:{user_id}'))
+        except Exception:
+            return False
+
+    @staticmethod
+    def mark_offline_notified(user_id: int, ttl: int = HEARTBEAT_TTL) -> None:
+        """Mark the offline transition as emitted so the reconciler does not repeat it."""
+        try:
+            redis_client = get_redis_client()
+            redis_client.setex(f'{OFFLINE_NOTIFIED_KEY}:{user_id}', ttl, '1')
+        except Exception as e:
+            print(f'[PRESENCE] Error marking offline notified for user {user_id}: {e}')
+
+    @staticmethod
+    def iter_heartbeat_user_ids():
+        """Yield user ids with a live heartbeat key (reconciler scan)."""
+        try:
+            redis_client = get_redis_client()
+            for key in redis_client.scan_iter(match=f'{HEARTBEAT_KEY}:*', count=500):
+                try:
+                    yield int(str(key).rsplit(':', 1)[1])
+                except (ValueError, IndexError):
+                    continue
+        except Exception as e:
+            print(f'[PRESENCE] Error scanning heartbeat keys: {e}')
+
     @staticmethod
     def remove_connection(user_id: int, connection_id: str) -> None:
         """
