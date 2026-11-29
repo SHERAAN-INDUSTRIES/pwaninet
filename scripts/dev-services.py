@@ -60,9 +60,29 @@ def live_pid(path):
         return False
 
 
+def stop_managed(state):
+    """Stop the PID-file-managed Celery worker and Beat so they reload code."""
+    for name in ('worker', 'beat'):
+        pid_file = state / f'{name}.pid'
+        if not live_pid(pid_file):
+            pid_file.unlink(missing_ok=True)
+            continue
+        pid = int(pid_file.read_text().strip())
+        os.kill(pid, 15)
+        for _ in range(40):
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                break
+            time.sleep(.25)
+        else:
+            raise RuntimeError(f'Celery {name} (pid {pid}) did not stop; inspect {state / f"{name}.log"}.')
+        pid_file.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['check', 'start'])
+    parser.add_argument('action', choices=['check', 'start', 'restart'])
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--app', required=True)
     parser.add_argument('--settings', required=True)
@@ -86,10 +106,14 @@ def main():
     if 'redis' in cache.get('BACKEND', '').lower():
         urls.append(cache['LOCATION'])
     for url in dict.fromkeys(urls):
-        ensure_redis(url, state, args.action == 'start' and not args.no_start_redis)
+        ensure_redis(url, state, args.action in ('start', 'restart') and not args.no_start_redis)
     print('Configured Redis connections are ready.')
     if args.action == 'check':
         return
+    if args.action == 'restart':
+        # Restart only the PID-file-managed daemons so they load current code.
+        # Externally started workers are left running.
+        stop_managed(state)
     base = [sys.executable, '-m', 'celery', '-A', args.app]
     # Existing responsive workers are reused, including workers started manually.
     probe = subprocess.run(base + ['inspect', 'ping', '--timeout=3'], capture_output=True)
