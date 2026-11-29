@@ -2003,6 +2003,9 @@ def _chat_media_response(request, field):
     response = protected_file(
         request,
         field,
+        # Pin the field's own storage: HOME_MEDIA_READ_STORAGE resolves
+        # post-media backends and does not cover chat upload roots.
+        storage=field.storage,
         cache_control='private, no-cache',
         allowed_mimes=CHAT_MEDIA_MIMES,
     )
