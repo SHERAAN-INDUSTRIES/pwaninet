@@ -236,7 +236,9 @@ def reconcile_presence_offline(self):
             if PresenceService.is_offline_notified(uid):
                 continue
             PresenceService.mark_offline_notified(uid)
-            PresenceService.persist_last_seen_to_db(uid)
+            # persist_last_seen_to_db is async (database_sync_to_async) —
+            # calling it bare returns an unawaited coroutine.
+            async_to_sync(PresenceService.persist_last_seen_to_db)(uid)
             PresenceService.cleanup_stale_presence(uid)
             user = User.objects.filter(id=uid).only('id', 'username').first()
             last_seen = PresenceService.get_last_seen(uid)

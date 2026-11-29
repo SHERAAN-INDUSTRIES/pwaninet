@@ -98,7 +98,10 @@ class NotificationConsumer(AsyncWebsocketConsumer):
                     already_notified = await sync_to_async(PresenceService.is_offline_notified)(user.id)
                     if not already_notified:
                         await sync_to_async(PresenceService.mark_offline_notified)(user.id)
-                        await sync_to_async(PresenceService.persist_last_seen_to_db)(user.id)
+                        # persist_last_seen_to_db is already async
+                        # (database_sync_to_async) — awaiting it through
+                        # sync_to_async raises TypeError.
+                        await PresenceService.persist_last_seen_to_db(user.id)
                         await emit_offline_transition(user.id, user.username, last_seen)
         except Exception:
             logger.exception('[NOTIFICATIONS] presence disconnect handling failed')
