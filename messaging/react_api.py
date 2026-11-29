@@ -12,7 +12,7 @@ import json
 
 from django.contrib.auth.decorators import login_required
 from django.db import models
-from django.db.models import Count, Q
+from django.db.models import Count, IntegerField, Q, Case, When
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET
@@ -174,6 +174,174 @@ def react_contacts(request):
             Follow.objects.filter(follower=request.user).values_list('followed_id', flat=True)
         ),
     })
+
+
+def _relationship_ids(request_user):
+    """Follow/conversation relationship sets for discovery ranking (VCHAT-05B).
+
+    Returns (mutual_ids, following_ids, conversed_ids). Bounded by the
+    requester's own social graph — never the whole user table.
+    """
+    from users.models import Follow
+    following_ids = set(
+        Follow.objects.filter(follower=request_user)
+        .values_list('followed_id', flat=True)
+    )
+    followed_by_ids = set(
+        Follow.objects.filter(followed=request_user)
+        .values_list('follower_id', flat=True)
+    )
+    mutual_ids = following_ids & followed_by_ids
+
+    conversed_ids = set()
+    for item in build_user_conversation_data(request_user):
+        conv = item['conversation']
+        if conv.type == Conversation.DIRECT:
+            for m in conv.members.all():
+                if m.user_id != request_user.id:
+                    conversed_ids.add(m.user_id)
+    return mutual_ids, following_ids, conversed_ids
+
+
+def _relationship_for(user_id, mutual_ids, following_ids, conversed_ids):
+    if user_id in mutual_ids:
+        return 'friend'
+    if user_id in following_ids:
+        return 'following'
+    if user_id in conversed_ids:
+        return 'contact'
+    return 'user'
+
+
+@login_required
+@require_GET
+def react_contact_discovery(request):
+    """VCHAT-05B (WP18): discoverable-user search for the new-chat modal.
+
+    Searches all privacy-discoverable accounts — not only followed users —
+    using the authoritative ``apply_user_discovery_exclusions`` filter
+    (active accounts, self, bidirectional blocks, hidden authors, author
+    preferences, profile_privacy levels). Results are ranked friends →
+    following → existing contacts → other users, with stable offset
+    pagination and a per-user rate limit.
+
+    Discovery never grants permission to start a conversation; the existing
+    conversation-creation endpoint remains the authorization boundary.
+    """
+    from users.models import User
+    from users.services.privacy import apply_user_discovery_exclusions
+    from messaging.throttling import UserDiscoveryThrottle
+
+    throttle = UserDiscoveryThrottle()
+    if not throttle.allow_request(request, None):
+        return _json({'error': 'rate_limited', 'detail': 'Too many discovery requests.'}, status=429)
+
+    q = (request.GET.get('q') or '').strip()
+    try:
+        page = max(1, int(request.GET.get('page', 1)))
+    except (ValueError, TypeError):
+        page = 1
+    try:
+        page_size = min(50, max(1, int(request.GET.get('page_size', 20))))
+    except (ValueError, TypeError):
+        page_size = 20
+
+    mutual_ids, following_ids, conversed_ids = _relationship_ids(request.user)
+
+    qs = apply_user_discovery_exclusions(User.objects.all(), viewer=request.user)
+    if q:
+        qs = qs.filter(
+            Q(username__icontains=q)
+            | Q(first_name__icontains=q)
+            | Q(second_name__icontains=q)
+            | Q(last_name__icontains=q)
+        )
+
+    # Rank: friends, then users the requester follows, then existing direct
+    # contacts, then everyone else. Stable tiebreak on username/id.
+    qs = qs.annotate(
+        rel_rank=Case(
+            When(id__in=mutual_ids, then=0),
+            When(id__in=following_ids, then=1),
+            When(id__in=conversed_ids, then=2),
+            default=3,
+            output_field=IntegerField(),
+        )
+    ).order_by('rel_rank', 'username', 'id')
+
+    total = qs.count()
+    offset = (page - 1) * page_size
+    page_users = list(qs[offset:offset + page_size])
+
+    user_cache = {}
+    results = []
+    for u in page_users:
+        payload = _chat_user_payload(u, user_cache)
+        payload['relationship'] = _relationship_for(u.id, mutual_ids, following_ids, conversed_ids)
+        payload['has_conversation'] = u.id in conversed_ids
+        results.append(payload)
+
+    has_next = offset + page_size < total
+    return _json({
+        'results': results,
+        'count': total,
+        'page': page,
+        'page_size': page_size,
+        'has_next': has_next,
+        'next_page': page + 1 if has_next else None,
+    })
+
+
+@login_required
+@require_GET
+def react_presence_snapshot(request):
+    """VCHAT-05B: authorized initial presence snapshot for avatar surfaces.
+
+    ``GET /messaging/v1/react/presence/?ids=1,2,3`` returns online state only
+    for users the requester has a relationship with (shared direct/group
+    conversation or follow in either direction). Blocked, deactivated and
+    unrelated accounts are omitted — absent ids mean "unknown", never
+    "offline". Presence itself is Redis heartbeat state, never the stale
+    ``user.is_online`` DB flag.
+    """
+    from users.models import Follow
+    from messaging.presence import PresenceService
+
+    raw = request.GET.get('ids', '')
+    ids = []
+    for part in raw.split(',')[:100]:
+        part = part.strip()
+        if part.isdigit():
+            ids.append(int(part))
+    ids = [i for i in dict.fromkeys(ids) if i != request.user.id]
+    if not ids:
+        return _json({'presence': {}})
+
+    _, following_ids, conversed_ids = _relationship_ids(request.user)
+    followed_by_ids = set(
+        Follow.objects.filter(followed=request.user)
+        .values_list('follower_id', flat=True)
+    )
+    allowed = following_ids | followed_by_ids | conversed_ids
+
+    from users.models import Block
+    blocked = set(
+        Block.objects.filter(blocker=request.user).values_list('blocked_id', flat=True)
+    ) | set(
+        Block.objects.filter(blocked=request.user).values_list('blocker_id', flat=True)
+    )
+
+    presence = {}
+    for uid in ids:
+        if uid not in allowed or uid in blocked:
+            continue
+        info = PresenceService.get_presence_info(uid)
+        last_seen = info.get('last_seen')
+        presence[str(uid)] = {
+            'online': bool(info.get('is_online')),
+            'last_seen': last_seen.isoformat() if hasattr(last_seen, 'isoformat') else last_seen,
+        }
+    return _json({'presence': presence})
 
 
 @login_required

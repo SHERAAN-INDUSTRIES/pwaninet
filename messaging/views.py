@@ -1006,149 +1006,128 @@ def conversation_detail(request, conversation_id):
     return response
 
 
+# VCHAT-05B (WP19): MessageAttachment is the authoritative gallery source.
+# Legacy ``Message.attachment`` rows are only a fallback for messages that
+# predate normalized attachments — uploads dual-write both, so unioning the
+# two sources unconditionally duplicated every modern item. Ordering is
+# deterministic: newest message first (created_at desc, id desc tiebreak),
+# then attachment ``order``/``id`` within the message.
+_GALLERY_FILE_TYPES = {
+    'media': ('image', 'video'),
+    'docs': ('document',),
+    'audio': ('audio',),
+}
+
+
+def _gallery_message_items(message, attachments, file_types, fallback_name='Media'):
+    """Normalized gallery items for one message.
+
+    ``attachments`` is the prefetched MessageAttachment queryset already
+    filtered to the gallery's file types. When at least one normalized
+    attachment exists it is authoritative and the legacy single-attachment
+    fields are ignored for this category; otherwise a true-legacy
+    ``Message.attachment`` row may contribute one fallback item.
+    """
+    items = []
+    if attachments:
+        for a in attachments:
+            url = f'/messaging/api/media/attachments/{a.id}/' if a.file else getattr(a, 'file_url', None)
+            if not url:
+                continue
+            name = (
+                (getattr(a.file, 'name', '').split('/')[-1] if getattr(a.file, 'name', None) else '')
+                or getattr(a, 'caption', '')
+                or fallback_name
+            )
+            items.append({
+                'id': a.id,
+                'type': a.file_type,
+                'url': url,
+                'created_at': a.created_at or message.created_at,
+                'name': name,
+            })
+        return items
+
+    if message.attachment and message.attachment_type in file_types:
+        url = f'/messaging/api/media/messages/{message.id}/'
+        name = (getattr(message.attachment, 'name', '').split('/')[-1]
+                if getattr(message.attachment, 'name', None) else '') or fallback_name
+        items.append({
+            'id': f'legacy_{message.id}',
+            'type': message.attachment_type,
+            'url': url,
+            'created_at': message.created_at,
+            'name': name,
+        })
+    return items
+
+
 def get_conversation_media_items(conversation, media_type, page=1, page_size=24):
     """Helper to query and normalize media items for lazy loading."""
-    from django.conf import settings
+    file_types = _GALLERY_FILE_TYPES.get(media_type)
+    if media_type == 'links':
+        return _get_conversation_link_items(conversation, page, page_size)
+    if file_types is None:
+        return [], False
+
+    offset = (page - 1) * page_size
+    # We need offset + page_size items for the page plus one lookahead row
+    # to compute has_next.
+    needed = offset + page_size + 1
+    collected = []
+    fallback_name = {'docs': 'Document', 'audio': 'Voice Note'}.get(media_type, 'Media')
+
+    attachment_qs = (
+        MessageAttachment.objects
+        .filter(file_type__in=file_types)
+        .order_by('order', 'id')
+    )
+    message_qs = (
+        Message.objects
+        .filter(conversation=conversation)
+        .prefetch_related(models.Prefetch('attachments', queryset=attachment_qs))
+        .order_by('-created_at', '-id')
+    )
+
+    for message in message_qs.iterator(chunk_size=200):
+        items = _gallery_message_items(
+            message, list(message.attachments.all()), file_types, fallback_name
+        )
+        for item in items:
+            if len(collected) < needed:
+                collected.append(item)
+        if len(collected) >= needed:
+            break
+
+    has_next = len(collected) > offset + page_size
+    return collected[offset:offset + page_size], has_next
+
+
+def _get_conversation_link_items(conversation, page, page_size):
     offset = (page - 1) * page_size
     limit = page_size + 1
 
-    if media_type == 'media':
-        atts = list(MessageAttachment.objects.filter(
-            message__conversation=conversation,
-            file_type__in=['image', 'video']
-        ).select_related('message'))
+    msgs = Message.objects.filter(
+        models.Q(link_url__isnull=False) | models.Q(link_preview__isnull=False),
+        conversation=conversation
+    ).exclude(link_url='').select_related('link_preview').order_by('-created_at')
 
-        legacy = list(Message.objects.filter(
-            conversation=conversation,
-            attachment_type__in=['image', 'video']
-        ).exclude(attachment=''))
+    normalized = []
+    for m in msgs:
+        preview = getattr(m, 'link_preview', None)
+        url = m.link_url or (preview.url if preview else '')
+        if url:
+            normalized.append({
+                'id': m.id,
+                'url': url,
+                'title': (preview.title if preview and preview.title else url),
+                'description': (preview.description if preview and preview.description else ''),
+                'created_at': m.created_at
+            })
 
-        normalized = []
-        for a in atts:
-            url = f'/messaging/api/media/attachments/{a.id}/' if a.file else a.file_url
-            if url:
-                file_display_name = (getattr(a.file, 'name', '').split('/')[-1] if getattr(a.file, 'name', None) else '') or getattr(a, 'caption', '') or 'Media'
-                normalized.append({
-                    'id': a.id,
-                    'type': a.file_type,
-                    'url': url,
-                    'created_at': a.created_at or a.message.created_at,
-                    'name': file_display_name
-                })
-        for m in legacy:
-            url = f'/messaging/api/media/messages/{m.id}/' if m.attachment else m.attachment_url
-            if url:
-                normalized.append({
-                    'id': f"legacy_{m.id}",
-                    'type': m.attachment_type,
-                    'url': url,
-                    'created_at': m.created_at,
-                    'name': getattr(m.attachment, 'name', '') or 'Media'
-                })
-
-        normalized.sort(key=lambda x: x['created_at'], reverse=True)
-        slice_items = normalized[offset:offset + limit]
-        has_next = len(slice_items) > page_size
-        return slice_items[:page_size], has_next
-
-    elif media_type == 'docs':
-        atts = list(MessageAttachment.objects.filter(
-            message__conversation=conversation,
-            file_type='document'
-        ).select_related('message'))
-
-        legacy = list(Message.objects.filter(
-            conversation=conversation,
-            attachment_type='document'
-        ).exclude(attachment=''))
-
-        normalized = []
-        for a in atts:
-            url = f'/messaging/api/media/attachments/{a.id}/' if a.file else a.file_url
-            if url:
-                doc_display_name = (getattr(a.file, 'name', '').split('/')[-1] if getattr(a.file, 'name', None) else '') or getattr(a, 'caption', '') or 'Document'
-                normalized.append({
-                    'id': a.id,
-                    'url': url,
-                    'created_at': a.created_at or a.message.created_at,
-                    'name': doc_display_name
-                })
-        for m in legacy:
-            url = f'/messaging/api/media/messages/{m.id}/' if m.attachment else m.attachment_url
-            if url:
-                normalized.append({
-                    'id': f"legacy_{m.id}",
-                    'url': url,
-                    'created_at': m.created_at,
-                    'name': (getattr(m.attachment, 'name', '').split('/')[-1] if getattr(m.attachment, 'name', None) else 'Document')
-                })
-
-        normalized.sort(key=lambda x: x['created_at'], reverse=True)
-        slice_items = normalized[offset:offset + limit]
-        has_next = len(slice_items) > page_size
-        return slice_items[:page_size], has_next
-
-    elif media_type == 'audio':
-        atts = list(MessageAttachment.objects.filter(
-            message__conversation=conversation,
-            file_type='audio'
-        ).select_related('message'))
-
-        legacy = list(Message.objects.filter(
-            conversation=conversation,
-            attachment_type='audio'
-        ).exclude(attachment=''))
-
-        normalized = []
-        for a in atts:
-            url = f'/messaging/api/media/attachments/{a.id}/' if a.file else a.file_url
-            if url:
-                audio_display_name = (getattr(a.file, 'name', '').split('/')[-1] if getattr(a.file, 'name', None) else '') or getattr(a, 'caption', '') or 'Voice Note'
-                normalized.append({
-                    'id': a.id,
-                    'url': url,
-                    'created_at': a.created_at or a.message.created_at,
-                    'name': audio_display_name
-                })
-        for m in legacy:
-            url = f'/messaging/api/media/messages/{m.id}/' if m.attachment else m.attachment_url
-            if url:
-                normalized.append({
-                    'id': f"legacy_{m.id}",
-                    'url': url,
-                    'created_at': m.created_at,
-                    'name': 'Voice Note'
-                })
-
-        normalized.sort(key=lambda x: x['created_at'], reverse=True)
-        slice_items = normalized[offset:offset + limit]
-        has_next = len(slice_items) > page_size
-        return slice_items[:page_size], has_next
-
-    elif media_type == 'links':
-        msgs = Message.objects.filter(
-            models.Q(link_url__isnull=False) | models.Q(link_preview__isnull=False),
-            conversation=conversation
-        ).exclude(link_url='').select_related('link_preview').order_by('-created_at')
-
-        normalized = []
-        for m in msgs:
-            preview = getattr(m, 'link_preview', None)
-            url = m.link_url or (preview.url if preview else '')
-            if url:
-                normalized.append({
-                    'id': m.id,
-                    'url': url,
-                    'title': (preview.title if preview and preview.title else url),
-                    'description': (preview.description if preview and preview.description else ''),
-                    'created_at': m.created_at
-                })
-
-        slice_items = normalized[offset:offset + limit]
-        has_next = len(slice_items) > page_size
-        return slice_items[:page_size], has_next
-
-    return [], False
+    slice_items = normalized[offset:offset + limit]
+    has_next = len(slice_items) > page_size
+    return slice_items[:page_size], has_next
 
 
 @login_required
@@ -1355,6 +1334,8 @@ class ConversationThemeViewSet(viewsets.ModelViewSet):
 @parser_classes([MultiPartParser, FormParser])
 def attachment_upload(request):
     """Handle file attachment uploads for messages."""
+    from .services.idempotency import begin_send, commit_send, abort_send
+    pending_send = None
     try:
         file = request.FILES.get('file')
         conversation_id = request.data.get('conversation_id')
@@ -1399,6 +1380,24 @@ def attachment_upload(request):
         raw_reply_to = request.data.get('reply_to_id') or request.POST.get('reply_to_id')
         reply_to_id = int(raw_reply_to) if raw_reply_to and str(raw_reply_to).isdigit() else None
 
+        # Extract temp_id early — it is the server-side idempotency key
+        # (VCHAT-05B): a retry after a lost ack replays the committed
+        # messages instead of double-posting.
+        temp_id = request.data.get('temp_id') or request.POST.get('temp_id')
+        pending_send, replay_msgs, send_conflict = begin_send(
+            request.user, conversation, temp_id, final_message_type
+        )
+        if replay_msgs:
+            replay_payload = MessageSerializer(replay_msgs[0]).data
+            replay_payload['temp_id'] = temp_id
+            return Response(replay_payload, status=status.HTTP_201_CREATED)
+        if send_conflict:
+            return Response(
+                {'error': 'An identical send is already in progress',
+                 'error_code': 'SEND_IN_PROGRESS', 'temp_id': temp_id},
+                status=status.HTTP_409_CONFLICT
+            )
+
         # Create message with attachment
         message = Message.objects.create(
             conversation=conversation,
@@ -1418,7 +1417,10 @@ def attachment_upload(request):
                 file_type='audio' if is_voice_note else attachment_type,
                 caption='',
                 order=0,
-                size=file.size
+                size=file.size,
+                width=_clean_dimension(request.data.get('width')),
+                height=_clean_dimension(request.data.get('height')),
+                duration=_clean_duration(request.data.get('duration')),
             )
         except Exception as ma_err:
             logger.warning(f"Could not create secondary MessageAttachment: {ma_err}")
@@ -1426,8 +1428,7 @@ def attachment_upload(request):
         # Update conversation timestamp
         conversation.save()
         
-        # Extract temp_id for seamless client reconciliation
-        temp_id = request.data.get('temp_id') or request.POST.get('temp_id')
+        commit_send(pending_send, [message.id])
 
         # Broadcast message via WebSocket
         channel_layer = get_channel_layer()
@@ -1453,10 +1454,35 @@ def attachment_upload(request):
         )
         
     except Exception as e:
+        try:
+            abort_send(pending_send)
+        except Exception:
+            pass
         return Response(
             {'error': str(e), 'error_code': 'SERVER_ERROR'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
+
+
+def _clean_dimension(value):
+    """Validate a client-supplied pixel dimension (VCHAT-05B).
+
+    Returns a sane positive int or None. Server-side probing (Pillow /
+    ffprobe) remains authoritative and may overwrite these values later.
+    """
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        return None
+    return v if 0 < v <= 65535 else None
+
+
+def _clean_duration(value):
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    return v if 0 < v <= 86400 else None
 
 
 def process_video_attachment(uploaded_file, trim_start=0.0, trim_end=None, is_muted=False, rotation=0, is_trimmed=False):
@@ -1572,6 +1598,8 @@ def process_video_attachment(uploaded_file, trim_start=0.0, trim_end=None, is_mu
 @parser_classes([MultiPartParser, FormParser])
 def batch_attachment_upload(request):
     """Handle batch file attachment uploads for media group messages."""
+    from .services.idempotency import begin_send, commit_send, abort_send
+    pending_send = None
     try:
         from .serializers import MessageAttachmentCreateSerializer
         import json
@@ -1652,6 +1680,8 @@ def batch_attachment_upload(request):
                 'order': attachment_metadata.get('order', idx),
                 'size': final_size,
                 'duration': final_duration,
+                'width': _clean_dimension(attachment_metadata.get('width')),
+                'height': _clean_dimension(attachment_metadata.get('height')),
                 'meta': {
                     'trim_start': attachment_metadata.get('trim_start', 0),
                     'trim_end': attachment_metadata.get('trim_end', 0),
@@ -1668,6 +1698,27 @@ def batch_attachment_upload(request):
         media_group_attachments = [a for a in validated_attachments if a['file_type'] in ['image', 'video']]
         document_attachments = [a for a in validated_attachments if a['file_type'] == 'document']
         audio_attachments = [a for a in validated_attachments if a['file_type'] == 'audio']
+
+        # VCHAT-05B idempotency: temp_id claims a ledger slot before any
+        # message is created; retries replay committed messages.
+        pending_send, replay_msgs, send_conflict = begin_send(
+            request.user, conversation, temp_id, 'media_group'
+        )
+        if replay_msgs:
+            if len(replay_msgs) == 1:
+                replay_payload = MessageSerializer(replay_msgs[0]).data
+                replay_payload['temp_id'] = temp_id
+                return Response(replay_payload, status=status.HTTP_201_CREATED)
+            replay_payload = MessageSerializer(replay_msgs, many=True).data
+            if replay_payload:
+                replay_payload[0]['temp_id'] = temp_id
+            return Response(replay_payload, status=status.HTTP_201_CREATED)
+        if send_conflict:
+            return Response(
+                {'error': 'An identical send is already in progress',
+                 'error_code': 'SEND_IN_PROGRESS', 'temp_id': temp_id},
+                status=status.HTTP_409_CONFLICT
+            )
 
         created_messages = []
 
@@ -1693,6 +1744,8 @@ def batch_attachment_upload(request):
                         caption=caption_text,
                         order=0,
                         size=single_att['size'],
+                        width=single_att.get('width'),
+                        height=single_att.get('height'),
                         duration=single_att.get('duration'),
                         processing_status='pending' if single_att['file_type'] == 'video' else 'ready',
                     )
@@ -1737,6 +1790,8 @@ def batch_attachment_upload(request):
                         caption=att['caption'],
                         order=order_idx,
                         size=att['size'],
+                        width=att.get('width'),
+                        height=att.get('height'),
                         duration=att.get('duration'),
                         processing_status='pending' if att['file_type'] == 'video' else 'ready',
                     )
@@ -1819,6 +1874,8 @@ def batch_attachment_upload(request):
         # Update conversation timestamp
         conversation.save()
 
+        commit_send(pending_send, [m.id for m in created_messages])
+
         # Broadcast all created messages via WebSocket and dispatch notifications
         channel_layer = get_channel_layer()
         for idx, msg in enumerate(created_messages):
@@ -1861,6 +1918,10 @@ def batch_attachment_upload(request):
             )
         
     except Exception as e:
+        try:
+            abort_send(pending_send)
+        except Exception:
+            pass
         return Response(
             {'error': str(e), 'error_code': 'SERVER_ERROR'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -2070,6 +2131,35 @@ def chat_attachment_media(request, attachment_id):
     if not can_access_conversation(conversation, request.user):
         return HttpResponse('Media not found', status=404)
     return _chat_media_response(request, attachment.file)
+
+
+@login_required
+@require_GET
+def chat_attachment_thumbnail(request, attachment_id):
+    """Authorized lightweight thumbnail/poster for a MessageAttachment.
+
+    VCHAT-05B: same conversation-membership authorization as the original
+    media. Historical attachments without a derivative are generated lazily
+    here — images inline via Pillow (bounded), videos via an async poster
+    task (404 until ready). Never served publicly; private, no-store.
+    """
+    attachment = get_object_or_404(
+        MessageAttachment.objects.select_related('message__conversation'),
+        id=attachment_id,
+    )
+    conversation = attachment.message.conversation
+    if not can_access_conversation(conversation, request.user):
+        return HttpResponse('Media not found', status=404)
+    if attachment.file_type not in ('image', 'video'):
+        return HttpResponse('Media not found', status=404)
+
+    if not attachment.thumbnail:
+        from .services.thumbnails import ensure_thumbnail
+        ensure_thumbnail(attachment)
+        attachment.refresh_from_db(fields=['thumbnail'])
+    if not attachment.thumbnail:
+        return HttpResponse('Media not found', status=404)
+    return _chat_media_response(request, attachment.thumbnail)
 
 
 @login_required

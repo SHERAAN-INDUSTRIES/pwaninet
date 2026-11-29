@@ -267,6 +267,14 @@ class MessageAttachment(models.Model):
     )
     processing_error = models.TextField(blank=True, null=True)
     celery_task_id = models.CharField(max_length=255, blank=True, null=True)
+    # VCHAT-05B: lightweight derivative for gallery/grid rendering. Generated
+    # lazily/asynchronously; served only through the authorized thumbnail
+    # endpoint with the same membership checks as the original file.
+    thumbnail = models.FileField(
+        upload_to='message_thumbnails/%Y/%m/%d/',
+        null=True,
+        blank=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

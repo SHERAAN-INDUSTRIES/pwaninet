@@ -36,6 +36,15 @@ class ConversationCreateThrottle(ScopedRateThrottle):
     scope = 'conversation_create'
 
 
+class UserDiscoveryThrottle(ScopedRateThrottle):
+    """
+    Rate limit for the user-discovery endpoint (VCHAT-05B).
+
+    Config: 30 requests per minute per user (env USER_DISCOVERY_RATE).
+    """
+    scope = 'user_discovery'
+
+
 class WebSocketMessageThrottle(ScopedRateThrottle):
     """
     Rate limit for WebSocket messages.

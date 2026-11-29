@@ -605,6 +605,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def _save_message(self, data):
+        from .services.idempotency import begin_send, commit_send, abort_send
+        pending_send = None
         try:
             conv = Conversation.objects.get(id=self.conversation_id)
             reply_to = None
@@ -614,6 +616,19 @@ class ChatConsumer(AsyncWebsocketConsumer):
             media_url = data.get('attachment_url') or data.get('metadata', {}).get('url') or data.get('metadata', {}).get('preview_url')
             attachment_type = data.get('attachment_type') or data.get('metadata', {}).get('type') or data.get('message_type')
             is_sticker_or_gif = attachment_type in ('sticker', 'gif')
+
+            # VCHAT-05B: temp_id idempotency — a retried WS send after a lost
+            # ack replays the committed message instead of duplicating it.
+            temp_id = data.get('temp_id')
+            if temp_id:
+                pending_send, replay_msgs, send_conflict = begin_send(
+                    self.user, conv, temp_id, data.get('message_type', 'text')
+                )
+                if replay_msgs:
+                    replay_msg = replay_msgs[0]
+                    return replay_msg, MessageSerializer(replay_msg).data
+                if send_conflict:
+                    return None, None
 
             msg = Message.objects.create(
                 conversation=conv,
@@ -642,11 +657,16 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 msg.is_forwarded = True
                 msg.save(update_fields=['is_forwarded'])
             conv.save(update_fields=['updated_at'])
+            commit_send(pending_send, [msg.id])
             serialized = MessageSerializer(msg).data
             if msg.is_forwarded:
                 serialized['is_forwarded'] = True
             return msg, serialized
         except Exception as e:
+            try:
+                abort_send(pending_send)
+            except Exception:
+                pass
             logger.error(f"Error saving message: {e}", exc_info=True)
             return None, None
 

@@ -17,6 +17,7 @@ from .views import (
     unread_message_count,
     proxy_chat_media,
     chat_attachment_media,
+    chat_attachment_thumbnail,
     chat_message_media,
     conversation_media
 )
@@ -34,6 +35,8 @@ urlpatterns = [
     # VCH-01 additive JSON contracts for the React messaging client.
     path('v1/react/conversations/', react_api.react_conversations, name='react_conversations'),
     path('v1/react/contacts/', react_api.react_contacts, name='react_contacts'),
+    path('v1/react/contacts/discover/', react_api.react_contact_discovery, name='react_contact_discovery'),
+    path('v1/react/presence/', react_api.react_presence_snapshot, name='react_presence_snapshot'),
     path('v1/react/conversations/<int:conversation_id>/', react_api.react_conversation_detail, name='react_conversation_detail'),
     path('v1/react/conversations/<int:conversation_id>/media/', react_api.react_conversation_media, name='react_conversation_media'),
     path('v1/react/unread-count/', react_api.react_unread_count, name='react_unread_count'),
@@ -49,6 +52,7 @@ urlpatterns = [
     path('api/share-post/', share_post_to_conversation, name='share_post_to_conversation'),
     path('api/media-proxy/', proxy_chat_media, name='proxy_chat_media'),
     path('api/media/attachments/<int:attachment_id>/', chat_attachment_media, name='chat_attachment_media'),
+    path('api/media/attachments/<int:attachment_id>/thumbnail/', chat_attachment_thumbnail, name='chat_attachment_thumbnail'),
     path('api/media/messages/<int:message_id>/', chat_message_media, name='chat_message_media'),
     path('unread-count/', unread_message_count, name='unread_message_count'),
 ]

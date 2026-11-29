@@ -9,6 +9,30 @@ from django.core.files.base import ContentFile
 logger = logging.getLogger(__name__)
 
 
+@shared_task(bind=True, time_limit=120, soft_time_limit=90, max_retries=1)
+def generate_attachment_thumbnail_task(self, attachment_id):
+    """VCHAT-05B: generate the lightweight thumbnail/poster for one attachment.
+
+    Idempotent — skips when a thumbnail already exists. Images use Pillow;
+    videos use a single ffmpeg frame plus ffprobe metadata backfill.
+    """
+    from messaging.models import MessageAttachment
+    from messaging.services.thumbnails import (
+        generate_image_thumbnail, generate_video_thumbnail,
+    )
+    try:
+        attachment = MessageAttachment.objects.get(id=attachment_id)
+    except MessageAttachment.DoesNotExist:
+        logger.warning('[THUMB_TASK] MessageAttachment %s not found', attachment_id)
+        return
+    if attachment.thumbnail:
+        return
+    if attachment.file_type == 'image':
+        generate_image_thumbnail(attachment)
+    elif attachment.file_type == 'video':
+        generate_video_thumbnail(attachment)
+
+
 def _resolve_ffmpeg():
     return shutil.which('ffmpeg') or '/usr/bin/ffmpeg'
 
@@ -182,3 +206,46 @@ def process_video_attachment_task(self, attachment_id, trim_start=0.0, trim_end=
                     os.remove(p)
                 except Exception:
                     pass
+
+
+@shared_task(bind=True, time_limit=120, soft_time_limit=90, max_retries=0)
+def reconcile_presence_offline(self):
+    """VCHAT-05B: emit offline transitions for expired presence heartbeats.
+
+    Runs on Celery beat (~60s). Covers unclean disconnects (crash, sleep,
+    network drop) where no consumer disconnect handler ever ran. Deduped via
+    the ``presence:offline_notified`` marker cleared on the next heartbeat.
+    """
+    from asgiref.sync import async_to_sync
+    from django.contrib.auth import get_user_model
+    from messaging.presence import PresenceService
+    from messaging.presence_events import emit_offline_transition
+
+    User = get_user_model()
+    emitted = 0
+    try:
+        candidate_ids = list(PresenceService.iter_heartbeat_user_ids())
+    except Exception as e:
+        logger.error('[PRESENCE] reconciler scan failed: %s', e)
+        return 0
+
+    for uid in candidate_ids:
+        try:
+            if PresenceService.is_user_online(uid):
+                continue
+            if PresenceService.is_offline_notified(uid):
+                continue
+            PresenceService.mark_offline_notified(uid)
+            PresenceService.persist_last_seen_to_db(uid)
+            PresenceService.cleanup_stale_presence(uid)
+            user = User.objects.filter(id=uid).only('id', 'username').first()
+            last_seen = PresenceService.get_last_seen(uid)
+            async_to_sync(emit_offline_transition)(
+                uid, getattr(user, 'username', '') or '', last_seen
+            )
+            emitted += 1
+        except Exception as e:
+            logger.warning('[PRESENCE] reconciler failed for user %s: %s', uid, e)
+    if emitted:
+        logger.info('[PRESENCE] reconciler emitted %s offline transitions', emitted)
+    return emitted

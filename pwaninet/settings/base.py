@@ -285,6 +285,8 @@ REST_FRAMEWORK = {
         'anon': '100/hour',
         'user': '1000/hour',
         'call_start': os.environ.get('CALLING_START_RATE', '5/minute'),
+        # VCHAT-05B user discovery search rate limit
+        'user_discovery': os.environ.get('USER_DISCOVERY_RATE', '30/minute'),
         # Messaging throttling - FROZEN FOR MVP
         # 'message_send': '60/minute',
         # 'message_reaction': '30/minute',
@@ -543,6 +545,11 @@ CELERY_BEAT_SCHEDULE = {
     'calling-reconcile-calls': {
         'task': 'calling.tasks.reconcile_calls',
         'schedule': float(os.environ.get('CALLING_RECONCILE_INTERVAL_SECONDS', '60')),
+        'options': {'queue': 'default'},
+    },
+    'messaging-reconcile-presence': {
+        'task': 'messaging.tasks.reconcile_presence_offline',
+        'schedule': float(os.environ.get('PRESENCE_RECONCILE_INTERVAL_SECONDS', '60')),
         'options': {'queue': 'default'},
     },
 }
