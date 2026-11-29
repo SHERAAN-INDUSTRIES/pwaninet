@@ -546,6 +546,7 @@ class ChatNotificationService:
                                 'timestamp': message.created_at.isoformat(),
                                 'unread_count': 0,
                                 'total_unread_count': total_unread,
+                                'last_message_status': cls._sender_last_message_status(message, members),
                                 'target_url': f"/messaging/conversation/{conversation.id}/",
                             },
                         )
@@ -624,6 +625,7 @@ class ChatNotificationService:
                             'timestamp': message.created_at.isoformat(),
                             'unread_count': conv_unread,
                             'total_unread_count': total_unread,
+                            'last_message_status': None,
                             'target_url': f"/messaging/conversation/{conversation.id}/",
                         },
                     )
@@ -903,6 +905,105 @@ class ChatNotificationService:
                 )
         except Exception as e:
             logger.error(f"[ChatNotificationService] Error in notify_message_edited: {e}", exc_info=True)
+
+    # Minimum interval between typing/recording forwards per
+    # (conversation, user, kind). Stop events always pass through.
+    PRESENCE_FORWARD_INTERVAL = 2.0
+
+    @classmethod
+    def _forward_presence_indicator(cls, conversation, user, kind, active):
+        """Fan a typing/recording hint out to every other member's
+        ``notifications_<uid>`` channel (VCHAT-04C-E conversation lists).
+
+        Throttled via the shared cache so keystroke-rate typing events do
+        not amplify into notification-channel traffic; ``active=False``
+        (stop) events always forward immediately.
+        """
+        if not conversation or not user:
+            return
+        try:
+            from django.core.cache import cache
+            throttle_key = f"chat_presence_ntf:{conversation.id}:{user.id}:{kind}"
+            if active and not cache.add(throttle_key, 1, timeout=int(cls.PRESENCE_FORWARD_INTERVAL) + 1):
+                return
+            if not active:
+                cache.delete(throttle_key)
+
+            channel_layer = get_channel_layer()
+            if not channel_layer:
+                return
+            blocked = cls.get_blocked_user_ids(user.id)
+            display_name = cls.get_user_display_name(user)
+            for member in conversation.members.all():
+                uid = member.user_id
+                if uid == user.id or uid in blocked:
+                    continue
+                event = {
+                    'conversation_id': int(conversation.id),
+                    'conversation_type': conversation.type,
+                    'user_id': user.id,
+                    'username': user.username,
+                    'display_name': display_name,
+                }
+                if kind == 'typing':
+                    event['type'] = 'typing_indicator'
+                    event['is_typing'] = bool(active)
+                else:
+                    event['type'] = 'recording_indicator'
+                    event['is_recording'] = bool(active)
+                async_to_sync(channel_layer.group_send)(
+                    f"notifications_{uid}", event,
+                )
+        except Exception as e:
+            logger.warning(f"[ChatNotificationService] presence forward failed: {e}")
+
+    @classmethod
+    def notify_typing(cls, conversation, user, is_typing):
+        cls._forward_presence_indicator(conversation, user, 'typing', is_typing)
+
+    @classmethod
+    def notify_recording(cls, conversation, user, is_recording):
+        cls._forward_presence_indicator(conversation, user, 'recording', is_recording)
+
+    @classmethod
+    def notify_message_status(cls, message_id, conversation_id, sender_id, status):
+        """Push a delivery-status transition to the sender's notification
+        channel so conversation lists update ticks without the chat socket
+        (VCHAT-04C-E)."""
+        if not message_id or not conversation_id or not sender_id:
+            return
+        try:
+            channel_layer = get_channel_layer()
+            if not channel_layer:
+                return
+            async_to_sync(channel_layer.group_send)(
+                f"notifications_{sender_id}",
+                {
+                    'type': 'conversation_update',
+                    'event_kind': 'status',
+                    'conversation_id': int(conversation_id),
+                    'message_id': int(message_id),
+                    'last_message_status': status,
+                    'should_alert': False,
+                },
+            )
+        except Exception as e:
+            logger.warning(f"[ChatNotificationService] status forward failed: {e}")
+
+    @classmethod
+    def _sender_last_message_status(cls, message, members):
+        """Read/delivery status of ``message`` for its sender, matching
+        ``Conversation.get_last_message_read_status`` semantics."""
+        if not message or message.sender_id is None:
+            return None
+        for member in members:
+            if (member.user_id != message.sender_id
+                    and member.last_read_message_id
+                    and member.last_read_message_id >= message.id):
+                return 'read'
+        if getattr(message, 'status', 'sent') == 'delivered':
+            return 'delivered'
+        return 'sent'
 
     @classmethod
     def notify_read_receipt(cls, conversation_id: int, reader_user) -> None:
@@ -1365,3 +1466,16 @@ class ChatNotificationService:
     @staticmethod
     async def notify_member_added_async(conversation, added_user, actor=None):
         await database_sync_to_async(ChatNotificationService.notify_member_added)(conversation, added_user, actor)
+
+    @staticmethod
+    async def notify_typing_async(conversation, user, is_typing):
+        await database_sync_to_async(ChatNotificationService.notify_typing)(conversation, user, is_typing)
+
+    @staticmethod
+    async def notify_recording_async(conversation, user, is_recording):
+        await database_sync_to_async(ChatNotificationService.notify_recording)(conversation, user, is_recording)
+
+    @staticmethod
+    async def notify_message_status_async(message_id, conversation_id, sender_id, status):
+        await database_sync_to_async(ChatNotificationService.notify_message_status)(
+            message_id, conversation_id, sender_id, status)

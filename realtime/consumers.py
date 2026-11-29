@@ -173,6 +173,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
                 'timestamp': event.get('timestamp'),
                 'unread_count': event.get('unread_count', 0),
                 'total_unread_count': event.get('total_unread_count'),
+                'last_message_status': event.get('last_message_status'),
                 'target_url': event.get('target_url'),
             }
             await self.send(text_data=json.dumps(payload))
@@ -180,17 +181,33 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             logger.error(f"Error sending conversation_update to user {getattr(self, 'user', None)}: {e}")
 
     async def typing_indicator(self, event):
-        """Send typing indicator to client for real-time list updates - FROZEN FOR MVP"""
-        # Messaging feature - FROZEN FOR MVP
-        # print(f'[NOTIFICATIONS] Sending typing indicator to user {self.user.id}: {event}')
-        # await self.send(text_data=json.dumps({
-        #     'type': 'typing_indicator',
-        #     'conversation_id': event['conversation_id'],
-        #     'user_id': event['user_id'],
-        #     'username': event['username'],
-        #     'is_typing': event['is_typing']
-        # }))
-        pass
+        """Conversation-list typing indicator (VCHAT-04C-E).
+
+        Forwarded from ChatNotificationService for members who do not have
+        the per-conversation socket open. Lightweight presence hint only —
+        message content never travels on this channel.
+        """
+        await self.send(text_data=json.dumps({
+            'type': 'typing_indicator',
+            'conversation_id': event.get('conversation_id'),
+            'conversation_type': event.get('conversation_type'),
+            'user_id': event.get('user_id'),
+            'username': event.get('username'),
+            'display_name': event.get('display_name'),
+            'is_typing': bool(event.get('is_typing')),
+        }))
+
+    async def recording_indicator(self, event):
+        """Conversation-list voice-recording indicator (VCHAT-04C-E)."""
+        await self.send(text_data=json.dumps({
+            'type': 'recording_indicator',
+            'conversation_id': event.get('conversation_id'),
+            'conversation_type': event.get('conversation_type'),
+            'user_id': event.get('user_id'),
+            'username': event.get('username'),
+            'display_name': event.get('display_name'),
+            'is_recording': bool(event.get('is_recording')),
+        }))
 
     async def user_status(self, event):
         """Send user online status to client for real-time online indicators."""

@@ -87,6 +87,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'status': 'delivered'
                 }
             )
+        # VCHAT-04C-E — notify each sender's notification channel so their
+        # conversation list ticks update even without an open chat socket.
+        if delivered_ids:
+            for msg_id, sender_id in await self._delivered_sender_rows(delivered_ids):
+                if sender_id == self.user_id:
+                    continue
+                await ChatNotificationService.notify_message_status_async(
+                    msg_id, self.conversation_id, sender_id, 'delivered')
 
         # Broadcast online status
         await self.channel_layer.group_send(
@@ -289,6 +297,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 continue
         if any_peer_online:
             await self._set_message_status(saved_msg.id, 'delivered')
+            saved_msg.status = 'delivered'
             await self.channel_layer.group_send(
                 self.room_group_name,
                 {
@@ -316,6 +325,10 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'status': 'delivered'
                 }
             )
+            sender_id = await self._message_sender_id(message_id)
+            if sender_id:
+                await ChatNotificationService.notify_message_status_async(
+                    message_id, self.conversation_id, sender_id, 'delivered')
 
     async def _handle_read_receipt(self, data):
         message_id = data.get('message_id')
@@ -354,6 +367,12 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'is_typing': is_typing
             }
         )
+        # VCHAT-04C-E — mirror to members' notification channels so the
+        # conversation list can show typing without an open chat socket.
+        conversation = await self._conversation()
+        if conversation is not None:
+            await ChatNotificationService.notify_typing_async(
+                conversation, self.user, is_typing)
 
     async def _handle_recording_audio(self, data):
         is_recording = bool(data.get('is_recording', False))
@@ -366,6 +385,10 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'is_recording': is_recording
             }
         )
+        conversation = await self._conversation()
+        if conversation is not None:
+            await ChatNotificationService.notify_recording_async(
+                conversation, self.user, is_recording)
 
     async def _handle_reaction(self, data):
         message_id = data.get('message_id')
@@ -626,6 +649,32 @@ class ChatConsumer(AsyncWebsocketConsumer):
         except Exception as e:
             logger.error(f"Error saving message: {e}", exc_info=True)
             return None, None
+
+    async def _conversation(self):
+        """Cached Conversation row for notification fan-out helpers."""
+        cached = getattr(self, '_conversation_obj', None)
+        if cached is not None:
+            return cached
+        conv = await sync_to_async(
+            lambda: Conversation.objects.filter(id=self.conversation_id).first()
+        )()
+        self._conversation_obj = conv
+        return conv
+
+    @database_sync_to_async
+    def _message_sender_id(self, message_id):
+        return (
+            Message.objects.filter(id=message_id, conversation_id=self.conversation_id)
+            .values_list('sender_id', flat=True)
+            .first()
+        )
+
+    @database_sync_to_async
+    def _delivered_sender_rows(self, message_ids):
+        return list(
+            Message.objects.filter(id__in=message_ids, conversation_id=self.conversation_id)
+            .values_list('id', 'sender_id')
+        )
 
     @database_sync_to_async
     def _set_message_status(self, message_id, new_status):
