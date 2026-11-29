@@ -83,12 +83,15 @@ class MessageReactionSerializer(serializers.ModelSerializer):
 class MessageAttachmentSerializer(serializers.ModelSerializer):
     """Serializer for message attachments."""
     file_url = serializers.SerializerMethodField()
+    thumbnail_url = serializers.SerializerMethodField()
+    media_version = serializers.SerializerMethodField()
 
     class Meta:
         model = MessageAttachment
         fields = [
             'id', 'file', 'file_url', 'file_type', 'caption', 'order',
-            'size', 'width', 'height', 'duration', 'created_at'
+            'size', 'width', 'height', 'duration', 'processing_status',
+            'thumbnail_url', 'media_version', 'created_at'
         ]
         read_only_fields = ['id', 'created_at']
 
@@ -106,6 +109,32 @@ class MessageAttachmentSerializer(serializers.ModelSerializer):
         if request:
             return request.build_absolute_uri(url)
         return url
+
+    def get_thumbnail_url(self, obj):
+        """Authorized lightweight-thumbnail URL (VCHAT-05B).
+
+        Only emitted once a derivative exists; clients must treat null as
+        "no thumbnail yet" and fall back to geometry/placeholder. Served by
+        the same membership-checked transport family as ``file_url``.
+        """
+        if not getattr(obj, 'thumbnail', None):
+            return None
+        url = f'/messaging/api/media/attachments/{obj.pk}/thumbnail/'
+        request = self.context.get('request')
+        if request:
+            return request.build_absolute_uri(url)
+        return url
+
+    def get_media_version(self, obj):
+        """Stable media version for client-side cache validation.
+
+        Derived from the storage identity (name + size), which changes when
+        the stored bytes change (e.g. video transcode replaces the file).
+        """
+        import hashlib
+        name = getattr(obj.file, 'name', '') or ''
+        digest = hashlib.sha1(f'{name}:{obj.size or 0}'.encode('utf-8')).hexdigest()[:16]
+        return f'att:{obj.pk}:{digest}'
 
 
 class MessageSerializer(serializers.ModelSerializer):

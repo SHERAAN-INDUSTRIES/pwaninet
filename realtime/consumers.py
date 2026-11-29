@@ -10,9 +10,10 @@ import json
 import logging
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
+from asgiref.sync import sync_to_async
 from django.contrib.auth import get_user_model
-# Messaging presence - FROZEN FOR MVP
-# from messaging.presence import PresenceService
+from messaging.presence import PresenceService
+from messaging.presence_events import emit_online_transition, emit_offline_transition
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -62,23 +63,14 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         }))
         logger.debug('[NOTIFICATIONS] Sent initial unread count: %s (messages: %s)', unread_count, unread_messages_count)
 
-        # Register connection - FROZEN FOR MVP
-        # from messaging.ws_middleware import WebSocketConnectionTracker
-        # WebSocketConnectionTracker.register_connection(
-        #     self.user.id,
-        #     self.channel_name
-        # )
-
-        # Record initial heartbeat for presence tracking - FROZEN FOR MVP
-        # PresenceService.record_heartbeat(
-        #     self.user.id,
-        #     self.connection_id
-        # )
-
-        # Broadcast user online status based on heartbeat freshness - FROZEN FOR MVP
-        # is_online = PresenceService.is_user_online(self.user.id)
-        # if is_online:
-        #     print(f'[NOTIFICATIONS] User {self.user.id} is online (heartbeat-based)')
+        # VCHAT-05B: global authenticated presence (previously FROZEN FOR
+        # MVP). Heartbeat-freshness model — Redis only, no DB writes here.
+        was_online = await sync_to_async(PresenceService.is_user_online)(self.user.id)
+        await sync_to_async(PresenceService.record_heartbeat)(
+            self.user.id, self.connection_id
+        )
+        if not was_online:
+            await emit_online_transition(self.user.id, self.user.username)
 
     async def disconnect(self, close_code):
         """Handle WebSocket disconnection."""
@@ -92,33 +84,38 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         except Exception:
             pass
 
-        # Remove connection from presence tracking - FROZEN FOR MVP
-        # PresenceService.remove_connection(self.user.id, self.channel_name)
-
-        # Unregister connection - FROZEN FOR MVP
-        # from messaging.ws_middleware import WebSocketConnectionTracker
-        # WebSocketConnectionTracker.unregister_connection(self.user.id, self.channel_name)
-
-        # Check if user is still online based on heartbeat freshness - FROZEN FOR MVP
-        # connection_count = WebSocketConnectionTracker.get_connection_count(self.user.id)
-        # is_online = PresenceService.is_user_online(self.user.id)
-
+        # VCHAT-05B: drop this connection from presence tracking. Offline is
+        # only emitted when no fresh-heartbeat connections remain; otherwise
+        # the heartbeat TTL / reconciler owns the transition.
         user = getattr(self, 'user', None)
-        if user and hasattr(user, 'id'):
-            logger.debug('[NOTIFICATIONS] User %s disconnect', user.id)
-
-        # If user is truly offline (no heartbeat, no connections), persist to DB - FROZEN FOR MVP
-        # if not is_online and connection_count == 0:
-        #     await PresenceService.persist_last_seen_to_db(self.user.id)
-        #     PresenceService.cleanup_stale_presence(self.user.id)
-        #     print(f'[NOTIFICATIONS] User {self.user.id} marked as offline (heartbeat-based)')
+        try:
+            if user and hasattr(user, 'id'):
+                await sync_to_async(PresenceService.remove_connection)(user.id, self.channel_name)
+                remaining = await sync_to_async(PresenceService.get_active_connection_count)(user.id)
+                if remaining == 0:
+                    await sync_to_async(PresenceService.clear_heartbeat)(user.id)
+                    last_seen = await PresenceService.aget_last_seen(user.id)
+                    already_notified = await sync_to_async(PresenceService.is_offline_notified)(user.id)
+                    if not already_notified:
+                        await sync_to_async(PresenceService.mark_offline_notified)(user.id)
+                        await sync_to_async(PresenceService.persist_last_seen_to_db)(user.id)
+                        await emit_offline_transition(user.id, user.username, last_seen)
+        except Exception:
+            logger.exception('[NOTIFICATIONS] presence disconnect handling failed')
 
     async def receive(self, text_data):
         """Handle incoming WebSocket messages."""
         try:
             data = json.loads(text_data)
-            # Heartbeat: keep Cloudflare/proxy idle timeouts from killing idle sockets
+            # Heartbeat: keep Cloudflare/proxy idle timeouts from killing idle
+            # sockets AND feed presence freshness (VCHAT-05B).
             if data.get('type') in ('heartbeat', 'ping'):
+                user = getattr(self, 'user', None)
+                if user and hasattr(user, 'id'):
+                    was_online = await sync_to_async(PresenceService.is_user_online)(user.id)
+                    await sync_to_async(PresenceService.record_heartbeat)(user.id, self.channel_name)
+                    if not was_online:
+                        await emit_online_transition(user.id, user.username)
                 await self.send(text_data=json.dumps({'type': 'pong'}))
                 return
             # Echo back for now - can be extended for specific commands
