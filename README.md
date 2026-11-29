@@ -519,6 +519,10 @@ Beat in the background, reusing responsive workers and its existing scheduler.
 Logs and PID files are in `.dev-services/`. Do not start a second Beat while the
 managed scheduler runs. Stop a managed process using
 `kill "$(cat .dev-services/worker.pid)"` or the corresponding `beat.pid`.
+`scripts/dev-services.py restart` (action `restart`) gracefully stops only the
+PID-file-managed worker and Beat so they reload backend code, then respawns
+them; it is invoked automatically by `npm run hosted:release` in the frontend
+repository during full-stack releases.
 
 Git records executable permissions: `scripts/setup-dev.sh` is already tracked
 as executable, so normal Linux/macOS/WSL clones can use `./scripts/setup-dev.sh`.
