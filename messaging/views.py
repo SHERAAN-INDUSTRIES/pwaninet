@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET
 from django.db import models
 from django.http import JsonResponse, HttpResponse, StreamingHttpResponse
 from channels.layers import get_channel_layer
@@ -432,6 +433,48 @@ class MessageViewSet(viewsets.ModelViewSet):
         ChatNotificationService.notify_new_message(message)
         
         return message
+
+    @action(detail=True, methods=['post'])
+    def forward(self, request, pk=None):
+        """Forward this message to other conversations (VCHAT-04C-E).
+
+        REST counterpart to the chat-socket ``forward_message`` frame: clones
+        content, attachment rows and link metadata server-side so private
+        media references stay authorized and bubble rendering is identical.
+        """
+        message = self.get_object()
+        target_ids = request.data.get('conversation_ids') or []
+        if not isinstance(target_ids, list) or not target_ids:
+            return Response(
+                {'error': 'conversation_ids must be a non-empty list.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        from .models import Conversation
+        from .services.message_forward import (
+            broadcast_forwarded_message,
+            forward_message_to_conversation,
+        )
+
+        forwarded = 0
+        failed = 0
+        for target_id in target_ids[:20]:
+            conv = Conversation.objects.filter(id=target_id).first()
+            if conv is None or conv.id == message.conversation_id:
+                failed += 1
+                continue
+            try:
+                new_msg, serialized = forward_message_to_conversation(
+                    message, request.user, conv
+                )
+            except Exception:
+                logger.exception('forward_message failed for conv %s', target_id)
+                new_msg, serialized = None, None
+            if new_msg and serialized:
+                broadcast_forwarded_message(new_msg, serialized)
+                forwarded += 1
+            else:
+                failed += 1
+        return Response({'forwarded': forwarded, 'failed': failed})
 
     def perform_update(self, serializer):
         """Update message and mark as edited."""
@@ -982,7 +1025,7 @@ def get_conversation_media_items(conversation, media_type, page=1, page_size=24)
 
         normalized = []
         for a in atts:
-            url = a.file.url if a.file else a.file_url
+            url = f'/messaging/api/media/attachments/{a.id}/' if a.file else a.file_url
             if url:
                 file_display_name = (getattr(a.file, 'name', '').split('/')[-1] if getattr(a.file, 'name', None) else '') or getattr(a, 'caption', '') or 'Media'
                 normalized.append({
@@ -993,7 +1036,7 @@ def get_conversation_media_items(conversation, media_type, page=1, page_size=24)
                     'name': file_display_name
                 })
         for m in legacy:
-            url = m.attachment.url if m.attachment else m.attachment_url
+            url = f'/messaging/api/media/messages/{m.id}/' if m.attachment else m.attachment_url
             if url:
                 normalized.append({
                     'id': f"legacy_{m.id}",
@@ -1021,7 +1064,7 @@ def get_conversation_media_items(conversation, media_type, page=1, page_size=24)
 
         normalized = []
         for a in atts:
-            url = a.file.url if a.file else a.file_url
+            url = f'/messaging/api/media/attachments/{a.id}/' if a.file else a.file_url
             if url:
                 doc_display_name = (getattr(a.file, 'name', '').split('/')[-1] if getattr(a.file, 'name', None) else '') or getattr(a, 'caption', '') or 'Document'
                 normalized.append({
@@ -1031,7 +1074,7 @@ def get_conversation_media_items(conversation, media_type, page=1, page_size=24)
                     'name': doc_display_name
                 })
         for m in legacy:
-            url = m.attachment.url if m.attachment else m.attachment_url
+            url = f'/messaging/api/media/messages/{m.id}/' if m.attachment else m.attachment_url
             if url:
                 normalized.append({
                     'id': f"legacy_{m.id}",
@@ -1058,7 +1101,7 @@ def get_conversation_media_items(conversation, media_type, page=1, page_size=24)
 
         normalized = []
         for a in atts:
-            url = a.file.url if a.file else a.file_url
+            url = f'/messaging/api/media/attachments/{a.id}/' if a.file else a.file_url
             if url:
                 audio_display_name = (getattr(a.file, 'name', '').split('/')[-1] if getattr(a.file, 'name', None) else '') or getattr(a, 'caption', '') or 'Voice Note'
                 normalized.append({
@@ -1068,7 +1111,7 @@ def get_conversation_media_items(conversation, media_type, page=1, page_size=24)
                     'name': audio_display_name
                 })
         for m in legacy:
-            url = m.attachment.url if m.attachment else m.attachment_url
+            url = f'/messaging/api/media/messages/{m.id}/' if m.attachment else m.attachment_url
             if url:
                 normalized.append({
                     'id': f"legacy_{m.id}",
@@ -1972,56 +2015,146 @@ def unread_message_count(request):
     return HttpResponse(html)
 
 
+# VCHAT-04C-E — authorized chat-media transport.
+#
+# Chat attachments are private conversation content. They must never be
+# served by an unauthenticated, membership-blind endpoint. These views reuse
+# the approved ``pwaninet.api_media.protected_file`` transport (ETag/304,
+# Range/206, private cache policy) after resolving the storage object through
+# the messaging models and enforcing conversation membership.
+
+# MIME types the upload validator accepts, plus the base protected_file media
+# set. Anything else fails closed with 404 — never served inline.
+CHAT_MEDIA_MIMES = frozenset(
+    set().union(*FileUploadValidator.ALLOWED_TYPES.values()) |
+    {
+        'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif',
+        'video/mp4', 'video/webm', 'video/ogg',
+        'application/vnd.apple.mpegurl', 'application/x-mpegurl', 'video/mp2t',
+        # mimetypes guesses for validator-approved extensions
+        'audio/flac', 'audio/x-flac', 'audio/opus', 'audio/3gpp', 'audio/3gpp2',
+        'video/3gpp', 'video/3gpp2', 'audio/mp4', 'audio/x-m4a', 'audio/x-wav',
+        'audio/vnd.wave', 'application/x-zip-compressed',
+    }
+)
+
+
+def _chat_media_response(request, field):
+    """Stream an authorized chat attachment with private cache + Range."""
+    from pwaninet.api_media import protected_file
+    response = protected_file(
+        request,
+        field,
+        # Pin the field's own storage: HOME_MEDIA_READ_STORAGE resolves
+        # post-media backends and does not cover chat upload roots.
+        storage=field.storage,
+        cache_control='private, no-cache',
+        allowed_mimes=CHAT_MEDIA_MIMES,
+    )
+    # SVG can carry script; when served as a top-level document it must not
+    # execute. <img>/<video> subresource loads ignore this harmlessly.
+    if 'image/svg' in (response.get('Content-Type') or ''):
+        response['Content-Security-Policy'] = "script-src 'none'"
+    return response
+
+
+@login_required
+@require_GET
+def chat_attachment_media(request, attachment_id):
+    """Authorized delivery for a MessageAttachment row."""
+    attachment = get_object_or_404(
+        MessageAttachment.objects.select_related('message__conversation'),
+        id=attachment_id,
+    )
+    conversation = attachment.message.conversation
+    if not can_access_conversation(conversation, request.user):
+        return HttpResponse('Media not found', status=404)
+    return _chat_media_response(request, attachment.file)
+
+
+@login_required
+@require_GET
+def chat_message_media(request, message_id):
+    """Authorized delivery for a message's legacy single attachment.
+
+    Falls back to the first MessageAttachment row for messages that only
+    have normalized attachment records.
+    """
+    message = get_object_or_404(
+        Message.objects.select_related('conversation').prefetch_related('attachments'),
+        id=message_id,
+    )
+    if not can_access_conversation(message.conversation, request.user):
+        return HttpResponse('Media not found', status=404)
+    field = message.attachment
+    if not field:
+        first = message.attachments.order_by('order', 'id').first()
+        field = first.file if first else None
+    return _chat_media_response(request, field)
+
+
+def _resolve_chat_media_field(media_url):
+    """Map a stored/CDN media URL back to its messaging storage field.
+
+    Returns (field, conversation) or (None, None). Only URLs that resolve to
+    an actual MessageAttachment / Message.attachment are authorized — the
+    proxy can no longer fetch arbitrary allow-listed upstreams.
+    """
+    parsed = urlparse(media_url)
+    if parsed.scheme not in ('http', 'https'):
+        return None, None
+    path = parsed.path
+    marker = '/media/'
+    idx = path.find(marker)
+    if idx == -1:
+        return None, None
+    storage_key = path[idx + len(marker):].lstrip('/')
+    if not storage_key:
+        return None, None
+
+    attachment = (
+        MessageAttachment.objects
+        .select_related('message__conversation')
+        .filter(file__endswith=storage_key)
+        .first()
+    )
+    if attachment is not None:
+        return attachment.file, attachment.message.conversation
+
+    message = (
+        Message.objects
+        .select_related('conversation')
+        .filter(attachment__endswith=storage_key)
+        .first()
+    )
+    if message is not None:
+        return message.attachment, message.conversation
+    return None, None
+
+
 def proxy_chat_media(request):
     """
-    Stream media attachments through same-origin for reliable client-side caching (IndexedDB/offline).
-    Avoids CORS ERR_FAILED when testing or accessing via LAN IPs or origins not in CDN's CORS policy.
-    Compatible with both WSGI and ASGI without event loop conflicts.
+    Authenticated, membership-checked chat media proxy.
+
+    Legacy offline-store path: resolves the requested URL to a messaging
+    storage object and only serves it when the requester belongs to the
+    conversation. Responses use the private, revalidating cache policy and
+    support Range requests via ``protected_file``.
     """
+    if not request.user.is_authenticated:
+        return HttpResponse('Authentication required', status=401)
+
     media_url = request.GET.get('url', '').strip()
     if not media_url:
         return HttpResponse('Missing url parameter', status=400)
-    
+
     if media_url.startswith('/media/'):
         from django.conf import settings
         media_url = f"{settings.MEDIA_URL.rstrip('/')}/{media_url.lstrip('/media/')}"
-    
-    parsed = urlparse(media_url)
-    if parsed.scheme not in ('http', 'https'):
-        return HttpResponse('Invalid URL scheme', status=400)
-    
-    from django.conf import settings
-    allowed_domains = {settings.CDN_DOMAIN} if hasattr(settings, 'CDN_DOMAIN') and settings.CDN_DOMAIN else set()
-    allowed_domains.update(['cdn.pwaninet.app', 'pwaninet.app', 'localhost', '127.0.0.1'])
-    if parsed.hostname not in allowed_domains and not (parsed.hostname and parsed.hostname.endswith('.pwaninet.app')):
-        return HttpResponse('Domain not allowed for proxying', status=403)
-        
-    try:
-        req = requests.get(media_url, stream=True, timeout=25)
-        if req.status_code != 200:
-            return HttpResponse(f'Upstream error: {req.status_code}', status=req.status_code)
-            
-        content_type = req.headers.get('Content-Type', 'application/octet-stream')
-        
-        def stream_content():
-            try:
-                for chunk in req.iter_content(chunk_size=65536):
-                    if chunk:
-                        yield chunk
-            finally:
-                req.close()
 
-        response = StreamingHttpResponse(
-            stream_content(),
-            content_type=content_type,
-            status=200
-        )
-        # Note: Do NOT set Content-Length on StreamingHttpResponse; chunked transfer encoding is used in ASGI/HTTP.
-        response['Access-Control-Allow-Origin'] = '*'
-        response['Access-Control-Allow-Methods'] = 'GET, OPTIONS'
-        response['Access-Control-Allow-Headers'] = '*'
-        response['Cache-Control'] = 'public, max-age=604800'
-        return response
-    except Exception as e:
-        logger.warning(f'Failed to proxy media URL {media_url}: {e}')
-        return HttpResponse('Failed to fetch upstream media', status=502)
+    field, conversation = _resolve_chat_media_field(media_url)
+    if field is None or conversation is None:
+        return HttpResponse('Media not found', status=404)
+    if not can_access_conversation(conversation, request.user):
+        return HttpResponse('Media not found', status=404)
+    return _chat_media_response(request, field)

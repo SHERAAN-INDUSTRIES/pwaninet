@@ -16,6 +16,8 @@ from .views import (
     share_post_to_conversation,
     unread_message_count,
     proxy_chat_media,
+    chat_attachment_media,
+    chat_message_media,
     conversation_media
 )
 
@@ -46,5 +48,7 @@ urlpatterns = [
     path('api/links/fetch-metadata/', fetch_link_metadata, name='fetch_link_metadata'),
     path('api/share-post/', share_post_to_conversation, name='share_post_to_conversation'),
     path('api/media-proxy/', proxy_chat_media, name='proxy_chat_media'),
+    path('api/media/attachments/<int:attachment_id>/', chat_attachment_media, name='chat_attachment_media'),
+    path('api/media/messages/<int:message_id>/', chat_message_media, name='chat_message_media'),
     path('unread-count/', unread_message_count, name='unread_message_count'),
 ]

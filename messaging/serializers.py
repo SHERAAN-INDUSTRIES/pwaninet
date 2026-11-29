@@ -93,13 +93,19 @@ class MessageAttachmentSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at']
 
     def get_file_url(self, obj):
-        """Get the URL of the attachment file."""
-        if obj.file:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.file.url)
-            return obj.file.url
-        return None
+        """Authorized same-origin media URL (membership-checked transport).
+
+        VCHAT-04C-E: chat attachments are private; raw storage/CDN URLs are
+        no longer emitted. The authorized endpoint enforces conversation
+        membership, private caching and Range support.
+        """
+        if not obj.file:
+            return None
+        url = f'/messaging/api/media/attachments/{obj.pk}/'
+        request = self.context.get('request')
+        if request:
+            return request.build_absolute_uri(url)
+        return url
 
 
 class MessageSerializer(serializers.ModelSerializer):
@@ -153,10 +159,10 @@ class MessageSerializer(serializers.ModelSerializer):
         sender = getattr(reply, 'sender', None)
         attachment_url = None
         if reply.attachment:
-            try:
-                attachment_url = reply.attachment.url
-            except Exception:
-                pass
+            attachment_url = f'/messaging/api/media/messages/{reply.pk}/'
+            request = self.context.get('request')
+            if request:
+                attachment_url = request.build_absolute_uri(attachment_url)
         elif getattr(reply, 'attachment_type', None) in ('sticker', 'gif') and reply.link_image:
             attachment_url = reply.link_image
         return {
@@ -172,12 +178,13 @@ class MessageSerializer(serializers.ModelSerializer):
         }
 
     def get_attachment_url(self, obj):
-        """Get the URL of the attachment (legacy single attachment, stickers, and GIFs)."""
+        """Authorized URL for the legacy single attachment / stickers / GIFs."""
         if obj.attachment:
+            url = f'/messaging/api/media/messages/{obj.pk}/'
             request = self.context.get('request')
             if request:
-                return request.build_absolute_uri(obj.attachment.url)
-            return obj.attachment.url
+                return request.build_absolute_uri(url)
+            return url
         if (getattr(obj, 'attachment_type', None) in ('sticker', 'gif') or
             getattr(obj, 'message_type', None) in ('sticker', 'gif')) and obj.link_image:
             return obj.link_image

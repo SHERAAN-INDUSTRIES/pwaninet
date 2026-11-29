@@ -46,13 +46,15 @@ def _apply_media_headers(response, mime, cache_control, etag, length=None,
     return response
 
 
-def protected_file(request, field, mime=None, storage=None, cache_control=None):
+def protected_file(request, field, mime=None, storage=None, cache_control=None,
+                   allowed_mimes=None):
     if not field:
         return _error('not_found', 'Media is unavailable.', status=404)
     mime = mime or mimetypes.guess_type(field.name)[0] or ''
-    allowed = {'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif',
-               'video/mp4', 'video/webm', 'video/ogg',
-               'application/vnd.apple.mpegurl', 'application/x-mpegurl', 'video/mp2t'}
+    allowed = allowed_mimes if allowed_mimes is not None else {
+        'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif',
+        'video/mp4', 'video/webm', 'video/ogg',
+        'application/vnd.apple.mpegurl', 'application/x-mpegurl', 'video/mp2t'}
     if mime not in allowed:
         return _error('not_found', 'Media is unavailable.', status=404)
     # VMS-04E-FINAL: callers may pin an explicit storage (e.g. the private
