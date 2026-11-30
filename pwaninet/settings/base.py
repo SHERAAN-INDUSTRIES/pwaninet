@@ -553,6 +553,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': float(os.environ.get('PRESENCE_RECONCILE_INTERVAL_SECONDS', '60')),
         'options': {'queue': 'default'},
     },
+    'messaging-reconcile-video-attachments': {
+        'task': 'messaging.tasks.reconcile_video_attachments',
+        'schedule': float(os.environ.get('VIDEO_RECONCILE_INTERVAL_SECONDS', '300')),
+        'options': {'queue': 'default'},
+    },
 }
 
 # Pwanimate reconciliation operational limits
@@ -642,6 +647,18 @@ PWANIMATE_PRIVATE_MEDIA_ROOT = os.environ.get(
 
 # Expose CDN domain at module level so Post.get_hls_url can use it
 CDN_DOMAIN = os.environ.get('CDN_DOMAIN', '')
+
+# Private media bucket (VMS-04C) — defined for EVERY settings module so the
+# web tier and Celery workers resolve identical storage roles regardless of
+# DJANGO_SETTINGS_MODULE. Previously only hosted_dev defined this, so a
+# worker running `local` silently fell back to the public bucket and
+# finalize_upload_media failed with NoSuchKey (VSTORE-01).
+PRIVATE_MEDIA_BUCKET = os.environ.get('PRIVATE_MEDIA_BUCKET', '')
+PRIVATE_MEDIA_LOCATION = os.environ.get('PRIVATE_MEDIA_LOCATION', 'media')
+# Ops escape hatch documented in uploads/r2.py: staging may temporarily
+# fall back to the public bucket (e.g. while private-bucket CORS is being
+# provisioned). Default keeps the private-first contract.
+UPLOAD_STAGING_USE_PRIVATE = os.environ.get('UPLOAD_STAGING_USE_PRIVATE', '1') == '1'
 
 if USE_S3:
     from botocore.config import Config

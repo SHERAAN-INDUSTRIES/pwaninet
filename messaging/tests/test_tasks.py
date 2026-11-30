@@ -12,6 +12,7 @@ class ProcessVideoAttachmentTaskTests(SimpleTestCase):
         self, attachment_manager
     ):
         attachment = SimpleNamespace(
+            id='attachment-id',
             file=SimpleNamespace(
                 name='message_attachments/2026/10/11/missing.mp4',
                 chunks=Mock(

@@ -272,6 +272,10 @@ class MessageAttachment(models.Model):
     )
     processing_error = models.TextField(blank=True, null=True)
     celery_task_id = models.CharField(max_length=255, blank=True, null=True)
+    # VCHAT-06: the ffmpeg arguments the processing task was invoked with.
+    # Persisted so stranded-job reconciliation can requeue idempotently
+    # without losing trim/mute/rotation intent.
+    processing_params = models.JSONField(null=True, blank=True)
     # VCHAT-05B: lightweight derivative for gallery/grid rendering. Generated
     # lazily/asynchronously; served only through the authorized thumbnail
     # endpoint with the same membership checks as the original file.

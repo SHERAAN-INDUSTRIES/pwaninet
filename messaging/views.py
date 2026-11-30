@@ -1750,22 +1750,27 @@ def batch_attachment_upload(request):
                         processing_status='pending' if single_att['file_type'] == 'video' else 'ready',
                     )
                     if single_att['file_type'] == 'video':
-                        from .tasks import process_video_attachment_task
+                        from .tasks import process_video_attachment_task, _video_processing_params
                         m = single_att.get('meta', {})
+                        params = _video_processing_params(
+                            m.get('trim_start', 0), m.get('trim_end', 0),
+                            m.get('is_muted', False), m.get('rotation', 0),
+                            m.get('is_trimmed', False))
                         try:
                             res = process_video_attachment_task.apply_async(
                                 kwargs=dict(
                                     attachment_id=single_rec.id,
-                                    trim_start=m.get('trim_start', 0),
-                                    trim_end=m.get('trim_end', 0),
-                                    is_muted=m.get('is_muted', False),
-                                    rotation=m.get('rotation', 0),
-                                    is_trimmed=m.get('is_trimmed', False),
+                                    trim_start=params['trim_start'],
+                                    trim_end=params['trim_end'],
+                                    is_muted=params['is_muted'],
+                                    rotation=params['rotation'],
+                                    is_trimmed=params['is_trimmed'],
                                 ),
                                 queue='media_queue',
                             )
                             single_rec.celery_task_id = getattr(res, 'id', None)
-                            single_rec.save(update_fields=['celery_task_id'])
+                            single_rec.processing_params = params
+                            single_rec.save(update_fields=['celery_task_id', 'processing_params'])
                         except Exception as e:
                             logger.error(f"Video task enqueue failed, marking failed: {e}")
                             single_rec.processing_status = 'failed'
@@ -1796,22 +1801,27 @@ def batch_attachment_upload(request):
                         processing_status='pending' if att['file_type'] == 'video' else 'ready',
                     )
                     if att['file_type'] == 'video':
-                        from .tasks import process_video_attachment_task
+                        from .tasks import process_video_attachment_task, _video_processing_params
                         m = att.get('meta', {})
+                        params = _video_processing_params(
+                            m.get('trim_start', 0), m.get('trim_end', 0),
+                            m.get('is_muted', False), m.get('rotation', 0),
+                            m.get('is_trimmed', False))
                         try:
                             res = process_video_attachment_task.apply_async(
                                 kwargs=dict(
                                     attachment_id=created_att.id,
-                                    trim_start=m.get('trim_start', 0),
-                                    trim_end=m.get('trim_end', 0),
-                                    is_muted=m.get('is_muted', False),
-                                    rotation=m.get('rotation', 0),
-                                    is_trimmed=m.get('is_trimmed', False),
+                                    trim_start=params['trim_start'],
+                                    trim_end=params['trim_end'],
+                                    is_muted=params['is_muted'],
+                                    rotation=params['rotation'],
+                                    is_trimmed=params['is_trimmed'],
                                 ),
                                 queue='media_queue',
                             )
                             created_att.celery_task_id = getattr(res, 'id', None)
-                            created_att.save(update_fields=['celery_task_id'])
+                            created_att.processing_params = params
+                            created_att.save(update_fields=['celery_task_id', 'processing_params'])
                         except Exception as e:
                             logger.error(f"Video task enqueue failed, marking failed: {e}")
                             created_att.processing_status = 'failed'

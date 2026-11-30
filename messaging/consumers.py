@@ -538,6 +538,20 @@ class ChatConsumer(AsyncWebsocketConsumer):
             'duration': event.get('duration'),
         }))
 
+    async def video_processing_event(self, event):
+        await self.send(text_data=json.dumps({
+            'type': 'video_processing',
+            'message_id': event.get('message_id'),
+            'attachment_id': event.get('attachment_id'),
+        }))
+
+    async def video_processing_failed_event(self, event):
+        await self.send(text_data=json.dumps({
+            'type': 'video_processing_failed',
+            'message_id': event.get('message_id'),
+            'attachment_id': event.get('attachment_id'),
+        }))
+
     async def typing_event(self, event):
         if event['user_id'] != self.user_id:
             await self.send(text_data=json.dumps({
