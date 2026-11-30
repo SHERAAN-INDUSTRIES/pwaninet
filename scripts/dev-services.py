@@ -165,12 +165,15 @@ def main():
             subprocess.run(base + ['beat', '--detach', '--loglevel=info', '--pidfile', str(pid),
                                   '--logfile', str(state / 'beat.log'),
                                   '--schedule', str(state / 'beat-schedule')], check=True)
-            for _ in range(20):
+            # celery --detach returns once the launcher forks; the child
+            # still has to boot Django and write the pidfile, which can
+            # take tens of seconds on a loaded dev host.
+            for _ in range(80):
                 if live_pid(pid):
                     time.sleep(1)
                     if live_pid(pid):
                         break
-                time.sleep(.25)
+                time.sleep(.5)
             else:
                 raise RuntimeError(f'Celery Beat did not stay running; inspect {state / "beat.log"}.')
     print(f'Celery is ready. Logs and PID files: {state}')
