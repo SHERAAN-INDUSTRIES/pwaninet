@@ -60,9 +60,16 @@ def live_pid(path):
         return False
 
 
-def stop_managed(state):
-    """Stop the PID-file-managed Celery worker and Beat so they reload code."""
+def stop_managed(state, only='both'):
+    """Stop the PID-file-managed Celery worker and/or Beat so they reload code.
+
+    ``only`` scopes the operation to 'worker', 'beat' or 'both' so the
+    Vasto Ops control plane can act on a single daemon.
+    """
+    names = {'worker', 'beat'} if only == 'both' else {only}
     for name in ('worker', 'beat'):
+        if name not in names:
+            continue
         pid_file = state / f'{name}.pid'
         if not live_pid(pid_file):
             pid_file.unlink(missing_ok=True)
@@ -82,12 +89,14 @@ def stop_managed(state):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['check', 'start', 'restart'])
+    parser.add_argument('action', choices=['check', 'start', 'stop', 'restart'])
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--app', required=True)
     parser.add_argument('--settings', required=True)
     parser.add_argument('--no-start-redis', action='store_true')
     parser.add_argument('--no-beat', action='store_true', help='Start only the Celery worker, not Beat.')
+    parser.add_argument('--only', choices=['worker', 'beat', 'both'], default='both',
+                        help='Scope start/stop/restart to a single managed daemon.')
     args = parser.parse_args()
     root = args.root.resolve()
     os.chdir(root)
@@ -110,33 +119,42 @@ def main():
     print('Configured Redis connections are ready.')
     if args.action == 'check':
         return
+    if args.action == 'stop':
+        # Graceful SIGTERM shutdown of the managed daemon(s); Redis and
+        # any externally started workers are untouched.
+        stop_managed(state, args.only)
+        print(f'Celery {args.only} stopped. PID files: {state}')
+        return
     if args.action == 'restart':
         # Restart only the PID-file-managed daemons so they load current code.
         # Externally started workers are left running.
-        stop_managed(state)
+        stop_managed(state, args.only)
     base = [sys.executable, '-m', 'celery', '-A', args.app]
-    # Existing responsive workers are reused, including workers started manually.
-    probe = subprocess.run(base + ['inspect', 'ping', '--timeout=3'], capture_output=True)
-    if probe.returncode == 0:
-        print('A Celery worker is already responding; retaining it.')
-    else:
-        node = f'{args.app}-dev@{socket.gethostname()}'
-        pid = state / 'worker.pid'
-        if not live_pid(pid):
-            pid.unlink(missing_ok=True)
-            subprocess.run(base + ['worker', '--detach', '--loglevel=info', '--concurrency=2',
-                                  '--hostname', node, '--queues',
-                                  'default,media_queue,docs_queue,search_queue' if args.app == 'pwaninet' else 'celery',
-                                  '--pidfile', str(pid),
-                                  '--logfile', str(state / 'worker.log')], check=True)
-        for _ in range(10):
-            probe = subprocess.run(base + ['inspect', 'ping', '--destination', node, '--timeout=2'], capture_output=True)
-            if probe.returncode == 0:
-                break
-            time.sleep(.5)
+    if args.only in ('worker', 'both'):
+        # Existing responsive workers are reused, including workers started manually.
+        probe = subprocess.run(base + ['inspect', 'ping', '--timeout=3'], capture_output=True)
+        if probe.returncode == 0:
+            print('A Celery worker is already responding; retaining it.')
         else:
-            raise RuntimeError(f'Celery worker did not respond; inspect {state / "worker.log"}.')
-    if args.no_beat:
+            node = f'{args.app}-dev@{socket.gethostname()}'
+            pid = state / 'worker.pid'
+            if not live_pid(pid):
+                pid.unlink(missing_ok=True)
+                subprocess.run(base + ['worker', '--detach', '--loglevel=info', '--concurrency=2',
+                                      '--hostname', node, '--queues',
+                                      'default,media_queue,docs_queue,search_queue' if args.app == 'pwaninet' else 'celery',
+                                      '--pidfile', str(pid),
+                                      '--logfile', str(state / 'worker.log')], check=True)
+            for _ in range(10):
+                probe = subprocess.run(base + ['inspect', 'ping', '--destination', node, '--timeout=2'], capture_output=True)
+                if probe.returncode == 0:
+                    break
+                time.sleep(.5)
+            else:
+                raise RuntimeError(f'Celery worker did not respond; inspect {state / "worker.log"}.')
+    if args.only == 'worker':
+        print('Celery worker is ready (Beat skipped via --only worker).')
+    elif args.no_beat:
         print('Celery worker is ready; Beat startup skipped (--no-beat).')
     else:
         pid = state / 'beat.pid'

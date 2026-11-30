@@ -21,6 +21,7 @@ from pwaninet.api_bootstrap import _auth_gate
 from users.api_auth import _error
 
 OPS_VIEW_PERMISSION = 'ops.view_ops'
+OPS_MANAGE_PERMISSION = 'ops.manage_services'
 
 # Per-user fixed-window rate limit for ops reads (audit 2.2).  Generous
 # for dashboard polling (5 pages x ~12 rpm) but bounded against abuse.
@@ -45,6 +46,20 @@ def ops_gate(request):
             status=403,
         )
     return _rate_limit(request)
+
+
+def ops_manage_gate(request):
+    """Gate for privileged service actions — view perm is NOT enough."""
+    denied = ops_gate(request)
+    if denied is not None:
+        return denied
+    if not request.user.has_perm(OPS_MANAGE_PERMISSION):
+        return _error(
+            'permission_denied',
+            'Service management permission is required for this action.',
+            status=403,
+        )
+    return None
 
 
 def _rate_limit(request):

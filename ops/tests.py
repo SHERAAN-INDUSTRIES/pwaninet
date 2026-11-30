@@ -274,6 +274,216 @@ class OpsAdminTests(TestCase):
         self.assertFalse(form.fields['ops_emergency'].initial)
 
 
+class OpsVops02Tests(TestCase):
+    """VOPS-02 BFF contract — actions, logs, incidents, audit."""
+
+    def setUp(self):
+        cache.clear()
+
+    def _user(self, name, *, ops=False, manage=False):
+        user = _user(name, ops=ops)
+        if manage:
+            ctype = ContentType.objects.get_for_model(OperationsAccess)
+            perm = Permission.objects.get(content_type=ctype,
+                                          codename='manage_services')
+            user.user_permissions.add(perm)
+        return user
+
+    def _csrf_client(self, user):
+        c = Client(enforce_csrf_checks=True)
+        c.force_login(user)
+        r = c.get('/api/v1/auth/csrf/')
+        self.assertEqual(r.status_code, 200)
+        return c, r.json()['csrfToken']
+
+    # ---------------------------------------------------------- actions
+
+    def test_action_requires_manage_permission(self):
+        user = self._user('viewer2', ops=True)
+        c = _client()
+        c.force_login(user)
+        with patch('ops.api.agent_post') as m:
+            r = c.post(f'{BASE}/services/django-hosted/actions/restart/')
+        self.assertEqual(r.status_code, 403)
+        m.assert_not_called()
+
+    def test_action_requires_csrf(self):
+        user = self._user('mgr1', ops=True, manage=True)
+        c, token = self._csrf_client(user)
+        with patch('ops.api.agent_post') as m:
+            r = c.post(f'{BASE}/services/django-hosted/actions/restart/')
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.json()['error']['code'], 'csrf_failed')
+        m.assert_not_called()
+        # with the token it passes the CSRF gate (agent mocked below)
+        with patch('ops.api.agent_post',
+                   return_value={'action_id': 'abc123def456',
+                                 'status': 'requested'}) as m:
+            r = c.post(
+                f'{BASE}/services/django-hosted/actions/restart/',
+                data='{}', content_type='application/json',
+                HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(r.status_code, 202)
+        m.assert_called_once()
+        _, kwargs = m.call_args
+        self.assertEqual(kwargs['path'],
+                         {'id': 'django-hosted', 'action': 'restart'})
+        self.assertEqual(kwargs['payload']['actor'], 'user:mgr1')
+        # durable audit row written with the django actor
+        from ops.models import OpsActionRecord
+        row = OpsActionRecord.objects.get(action_id='abc123def456')
+        self.assertEqual(row.actor_username, 'mgr1')
+        self.assertEqual(row.service_id, 'django-hosted')
+
+    def test_action_rejects_extra_body_fields(self):
+        user = self._user('mgr2', ops=True, manage=True)
+        c, token = self._csrf_client(user)
+        with patch('ops.api.agent_post') as m:
+            r = c.post(
+                f'{BASE}/services/django-hosted/actions/restart/',
+                data=json.dumps({'cmd': 'rm -rf /'}),
+                content_type='application/json',
+                HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(r.status_code, 400)
+        m.assert_not_called()
+
+    def test_action_invalid_action_name(self):
+        user = self._user('mgr3', ops=True, manage=True)
+        c, token = self._csrf_client(user)
+        r = c.post(f'{BASE}/services/django-hosted/actions/BadAction!/',
+                   data='{}', content_type='application/json',
+                   HTTP_X_CSRFTOKEN=token)
+        self.assertIn(r.status_code, (400, 404))
+
+    def test_action_anonymous_401(self):
+        r = _client().post(
+            f'{BASE}/services/django-hosted/actions/restart/')
+        self.assertEqual(r.status_code, 401)
+
+    def test_action_status_syncs_audit(self):
+        from ops.models import OpsActionRecord
+        OpsActionRecord.objects.create(
+            action_id='deadbeef123456', service_id='celery-beat',
+            action='restart', actor_username='mgr1', status='executing')
+        user = self._user('viewer3', ops=True)
+        c = _client()
+        c.force_login(user)
+        with patch('ops.api.agent_get', return_value={
+                'action_id': 'deadbeef123456', 'status': 'succeeded',
+                'exit_code': 0, 'verification': {'ok': True}}):
+            r = c.get(f'{BASE}/actions/deadbeef123456/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()['django_actor'], 'mgr1')
+        row = OpsActionRecord.objects.get(action_id='deadbeef123456')
+        self.assertEqual(row.status, 'succeeded')
+        self.assertIsNotNone(row.finished_at)
+
+    def test_audit_endpoint_lists_records(self):
+        from ops.models import OpsActionRecord
+        OpsActionRecord.objects.create(
+            action_id='cafebabe000001', service_id='redis',
+            action='restart', actor_username='mgr1', status='failed')
+        user = self._user('viewer4', ops=True)
+        c = _client()
+        c.force_login(user)
+        r = c.get(f'{BASE}/audit/')
+        self.assertEqual(r.status_code, 200)
+        entries = r.json()['entries']
+        self.assertEqual(entries[0]['actor'], 'mgr1')
+        self.assertEqual(entries[0]['status'], 'failed')
+
+    # ------------------------------------------------------------- logs
+
+    def test_log_sources_requires_permission(self):
+        user = _user('plain3')
+        c = _client()
+        c.force_login(user)
+        r = c.get(f'{BASE}/services/django-hosted/logs/')
+        self.assertEqual(r.status_code, 403)
+
+    def test_log_read_validates_params(self):
+        user = self._user('viewer5', ops=True)
+        c = _client()
+        c.force_login(user)
+        for url in (
+            f'{BASE}/services/django-hosted/logs/Bad_Source!/',
+            f'{BASE}/services/django-hosted/logs/main/?mode=exec',
+            f'{BASE}/services/django-hosted/logs/main/?tail=99999',
+            f'{BASE}/services/django-hosted/logs/main/?cursor=' + 'x' * 300,
+        ):
+            r = c.get(url)
+            self.assertEqual(r.status_code, 400, url)
+
+    def test_log_read_forwards_bounded_params(self):
+        user = self._user('viewer6', ops=True)
+        c = _client()
+        c.force_login(user)
+        with patch('ops.api.agent_get',
+                   return_value={'entries': []}) as m:
+            r = c.get(
+                f'{BASE}/services/celery-worker/logs/worker-log/'
+                f'?mode=since&cursor=123%3A456&tail=100&since=1700000000')
+        self.assertEqual(r.status_code, 200)
+        _, kwargs = m.call_args
+        self.assertEqual(kwargs['service_id'], 'celery-worker')
+        self.assertEqual(kwargs['path'], {'source': 'worker-log'})
+        self.assertEqual(kwargs['params']['mode'], 'since')
+        self.assertEqual(kwargs['params']['tail'], 100)
+        self.assertNotIn('evil', kwargs['params'])
+
+    # ---------------------------------------------------------- incidents
+
+    def _incidents_body(self):
+        return {'generated_at': 1.0, 'counts': {'open': 1},
+                'incidents': [{
+                    'id': 'abc123def456', 'service_id': 'celery-worker',
+                    'category': 'task_failures', 'severity': 'warning',
+                    'title': 'Repeated failures', 'status': 'open',
+                    'first_seen': 1.0, 'last_seen': 2.0,
+                    'occurrences': 3, 'still_occurring': True,
+                    'evidence': {}, 'suggested_action': 'check logs',
+                }]}
+
+    def test_incidents_list_and_ack(self):
+        user = self._user('viewer7', ops=True)
+        c, token = self._csrf_client(user)
+        with patch('ops.api.agent_get',
+                   return_value=self._incidents_body()):
+            r = c.get(f'{BASE}/incidents/?severity=warning&status=open')
+        self.assertEqual(r.status_code, 200)
+        inc = r.json()['incidents'][0]
+        self.assertFalse(inc['acknowledged'])
+        with patch('ops.api.agent_get',
+                   return_value=self._incidents_body()['incidents'][0]):
+            r = c.post(f'{BASE}/incidents/abc123def456/ack/',
+                       data='{}', content_type='application/json',
+                       HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()['acknowledged'])
+        from ops.models import OpsIncidentAck
+        self.assertTrue(OpsIncidentAck.objects.filter(
+            incident_id='abc123def456', user=user).exists())
+
+    def test_incident_ack_requires_csrf(self):
+        user = self._user('viewer8', ops=True)
+        c = _client()
+        c.force_login(user)
+        with patch('ops.api.agent_get',
+                   return_value=self._incidents_body()['incidents'][0]):
+            r = c.post(f'{BASE}/incidents/abc123def456/ack/')
+        self.assertEqual(r.status_code, 403)
+
+    def test_incidents_invalid_filters(self):
+        user = self._user('viewer9', ops=True)
+        c = _client()
+        c.force_login(user)
+        for url in (f'{BASE}/incidents/?status=bogus',
+                    f'{BASE}/incidents/?severity=extreme',
+                    f'{BASE}/incidents/?service_id=Bad_ID'):
+            r = c.get(url)
+            self.assertEqual(r.status_code, 400, url)
+
+
 class ReadinessTests(TestCase):
     def test_ready_endpoint_shape(self):
         r = _client().get('/api/health/ready/')
