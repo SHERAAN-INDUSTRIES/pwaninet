@@ -11,7 +11,6 @@ class TheUserAdmin(UserAdmin):
         ('Academic setup', {'fields': ('institution', 'programme', 'academic_level', 'academic_year', 'semester')}),
         ('Operations Center', {
             'fields': ('ops_view_ops', 'ops_manage_services', 'ops_emergency'),
-            'classes': ('collapse',),
             'description': 'Dedicated infrastructure permissions for the '
                            'read-only Operations Center. is_staff alone does '
                            'not grant access; check only the accounts that '
