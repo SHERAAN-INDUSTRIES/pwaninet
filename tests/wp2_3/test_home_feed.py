@@ -194,3 +194,69 @@ class HomeFeedTests(TestCase):
         self.assertNotIn(str(post.share_id),{p['id'] for p in self.client.get(ROOT+'feed/').json()['results']})
         self.public.delete()
         self.assertNotIn('Visible public post',self.client.get(ROOT+'feed/').content.decode())
+
+
+class HomeFeedAudioTests(TestCase):
+    """VREG-02 WP10 — additive audio_metadata + authorized audio transport."""
+
+    def setUp(self):
+        self.viewer = make_user('audio-viewer', has_completed_onboarding=True)
+        self.author = make_user('audio-author', has_completed_onboarding=True)
+        self.client = api_client()
+        self.client.force_login(self.viewer, backend='django.contrib.auth.backends.ModelBackend')
+        self.post = Post.objects.create(
+            author=self.author, content='Song post', visibility='PUBLIC')
+        self.post.audio.save('song.mp3', ContentFile(b'ID3-fake-mp3-bytes'), save=True)
+        self.post.audio_title = 'Midnight Drive'
+        self.post.save(update_fields=['audio_title'])
+
+    def _row(self):
+        return next(p for p in self.client.get(ROOT+'feed/').json()['results']
+                    if p['id'] == str(self.post.share_id))
+
+    def test_feed_exposes_audio_metadata_with_authorized_url(self):
+        row = self._row()
+        self.assertTrue(row['audio'])
+        meta = row['audio_metadata']
+        self.assertIsNotNone(meta)
+        self.assertEqual(meta['title'], 'Midnight Drive')
+        self.assertIsNone(meta['duration'])
+        url = ROOT + f"posts/{self.post.share_id}/media/audio/0/"
+        self.assertTrue(meta['url'].startswith(url))
+        self.assertIn('v=', meta['url'])
+
+    def test_post_without_audio_has_null_metadata(self):
+        plain = Post.objects.create(
+            author=self.author, content='No music', visibility='PUBLIC')
+        row = next(p for p in self.client.get(ROOT+'feed/').json()['results']
+                   if p['id'] == str(plain.share_id))
+        self.assertFalse(row['audio'])
+        self.assertIsNone(row['audio_metadata'])
+
+    def test_audio_media_serves_bytes_and_rechecks_privacy(self):
+        url = ROOT + f'posts/{self.post.share_id}/media/audio/0/'
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        content_type = response['Content-Type']
+        self.assertTrue(content_type.startswith('audio/'), content_type)
+        self.assertIn('no-cache', response['Cache-Control'])
+        etag = response.get('ETag')
+        if etag:
+            self.assertEqual(
+                self.client.get(url, HTTP_IF_NONE_MATCH=etag).status_code, 304)
+        # Wrong post/kind pairing cannot borrow another post's audio slot.
+        wrong = ROOT + f'posts/{self.post.share_id}/media/audio/1/'
+        self.assertEqual(self.client.get(wrong).status_code, 404)
+        # Authorization is re-checked per request.
+        self.assertEqual(api_client().get(url).status_code, 401)
+        self.post.visibility = 'PRIVATE'
+        self.post.save(update_fields=['visibility'])
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_audio_transport_rejects_non_audio_content(self):
+        self.post.audio.name = 'posts/audio/not-audio.txt'
+        self.post.save(update_fields=['audio'])
+        from django.core.files.storage import default_storage
+        default_storage.save('posts/audio/not-audio.txt', ContentFile(b'plain'))
+        url = ROOT + f'posts/{self.post.share_id}/media/audio/0/'
+        self.assertEqual(self.client.get(url).status_code, 404)

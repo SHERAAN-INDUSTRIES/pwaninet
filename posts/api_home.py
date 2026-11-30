@@ -63,6 +63,7 @@ def _media_field(source, kind, index=0, image=None):
         return None
     return {
         'avatar': getattr(source.author, 'profile_pic', None),
+        'audio': getattr(source, 'audio', None),
         'poster': source.video_poster,
         'thumbnail': source.thumbnail,
         'link': source.link_preview.image if source.link_preview else None,
@@ -288,6 +289,18 @@ def serialize_post(user, post, ctx=None):
         and not source.link_preview
         and not post.link_preview
     )
+    # VREG-02 WP10 — additive playable audio metadata alongside the legacy
+    # boolean. The URL resolves through the same authorized home_media
+    # transport as images/video, so visibility rules are identical. Duration
+    # is only emitted when genuinely stored — Post keeps trim bounds
+    # (audio_start/audio_end), not a probed duration, so it stays null.
+    audio_meta = None
+    if source.audio:
+        audio_meta = {
+            'url': _media_url(post, 'audio', field=source.audio),
+            'title': source.audio_title or '',
+            'duration': None,
+        }
     return {
         'id': str(post.share_id), 'post_id': post.id, 'unavailable': False,
         'author': {'id': str(author.pk), 'username': author.username,
@@ -314,6 +327,7 @@ def serialize_post(user, post, ctx=None):
         'is_own': post.author_id == user.id,
         'allow_downloads': bool(getattr(source, 'allow_downloads', True)),
         'docs': bool(source.docs), 'audio': bool(source.audio),
+        'audio_metadata': audio_meta,
         'shared_document': bool(source.shared_document),
         'images': [{
                     'id': str(image.pk),
@@ -476,7 +490,7 @@ def home_media(request, share_id, kind, index):
     from posts.services.media_storage import read_storage_for
     storage = (
         read_storage_for(source, field)
-        if kind in ('image', 'poster', 'thumbnail', 'video')
+        if kind in ('image', 'poster', 'thumbnail', 'video', 'audio')
         else None
     )
     # VPERF-D4: post media revalidates conditionally — the browser stores
@@ -487,7 +501,18 @@ def home_media(request, share_id, kind, index):
     cache_control = (
         'private, max-age=86400' if kind == 'avatar' else 'private, no-cache'
     )
+    # VREG-02 WP10: audio playback needs the audio/* mime family — the
+    # default allowlist only covers image/video/HLS.
+    allowed_mimes = None
+    if kind == 'audio':
+        allowed_mimes = {
+            'audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a',
+            'audio/m4a', 'audio/aac', 'audio/x-aac', 'audio/wav',
+            'audio/x-wav', 'audio/wave', 'audio/ogg', 'audio/webm',
+            'audio/flac', 'audio/x-flac',
+        }
     return protected_file(
         request, field, storage=storage,
         cache_control=cache_control,
+        allowed_mimes=allowed_mimes,
     )
