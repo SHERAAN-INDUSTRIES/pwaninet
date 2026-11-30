@@ -51,11 +51,10 @@ def verify_signature(mime, head):
 
 
 def final_key_for(record):
-    from django.conf import settings
-    dev_prefix = getattr(settings, "R2_DEV_PREFIX", "")
+    # FINAL_PREFIX already carries R2_DEV_PREFIX; prepending it again
+    # produced keys like "dev-uploads/dev-uploads/media/posts/...".
     safe_name = (record.filename or "upload").replace("/", "_")[-180:]
-    base_key = f"{FINAL_PREFIX}/{record.user_id}/{record.id}/{safe_name}"
-    return f"{dev_prefix}/{base_key}" if dev_prefix else base_key
+    return f"{FINAL_PREFIX}/{record.user_id}/{record.id}/{safe_name}"
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
