@@ -68,6 +68,17 @@ When making changes to model field `max_length` values, verify that correspondin
 ### Separate issue: /health 404
 The logs show `GET /health HTTP/1.1" 404 Not Found`. The health check endpoint is registered as `/api/health/` (name `health_check`), not `/health`. Requests to `/health` without the `/api/` prefix will naturally return 404. This is unrelated to the database migration fix.
 
+## Git commit attribution
+- AI engineering agents must not append `Co-authored-by: Devin` trailers to Git commit messages.
+- Do not append equivalent AI-agent co-author attribution trailers, bot attribution footers, or automatic promotional commit-message signatures.
+- Disable agent-generated co-author footer insertion where the agent's own configuration supports it.
+- Respect the repository's existing configured Git author and committer identity; do not impersonate another contributor.
+- Preserve genuine human contributor attribution.
+- Do not remove existing cryptographic commit-signing requirements, and do not modify `user.name`, `user.email` or signing configuration to conceal authorship.
+- Do not rewrite existing Git history to remove historical attribution.
+- Verify newly created commit messages before pushing.
+- Correct an accidental prohibited attribution trailer before publication using a safe, coordinated procedure; never force-push shared branches merely to remove attribution.
+
 ## Agent working style
 - Explain relevant decisions concisely, then implement and verify. Prefer incremental, reviewable changes.
 - For bug fixes: reproduce, identify root cause, patch, add regression coverage, retest.
