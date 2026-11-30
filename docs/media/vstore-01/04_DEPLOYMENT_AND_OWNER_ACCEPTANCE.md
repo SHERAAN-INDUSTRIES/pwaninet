@@ -32,14 +32,29 @@ already consistent once the stray worker was removed.
   pwaninet.settings.local`, queues `default,media_queue,docs_queue,
   search_queue`, concurrency 2, `inspect ping` → PONG.
   Beat untouched. The unmanaged `celery@` node is offline.
-- Git: committed on `main` and pushed to `origin`
+- Git: commit `81cbbff` on `main`, pushed to `origin`
   (`SHERAAN-INDUSTRIES/pwaninet`). No AI-attribution trailers; existing
-  git identity/signing preserved. Concurrent Ops-agent `ops/` work was
-  not touched.
-- Hosted release: `npm run hosted:release` in `vasto-frontend` performs
-  `manage.py check`, `makemigrations --check`, `migrate`, Celery restart
-  (local settings), uvicorn restart (`hosted_dev`, :8010) and frontend
-  publish — run after push; results recorded below.
+  git identity preserved. Concurrent VCHAT-06/ops agent work was not
+  touched; their in-flight `base.py` beat-schedule hunk was intentionally
+  left out of this commit (it shipped separately under `9370119`).
+- Hosted release: `npm run hosted:release` passed backend preflight
+  (`check`, `makemigrations --check` → "No changes detected"), applied
+  pending migrations (`ops.0002`, plus `uploads.0007` applied earlier),
+  and restarted Celery worker+Beat under `pwaninet.settings.local`.
+  The release's Celery step then hit a **pre-existing timing flake** in
+  `scripts/dev-services.py`: the Beat liveness probe (~25 s) is shorter
+  than Beat's ~26 s cold start, so `hosted:release` exited non-zero twice
+  while Beat was in fact starting normally. Worker and Beat were verified
+  running healthy afterwards; the remaining release steps were completed
+  via `npm run hosted:backend` (uvicorn restart, pid 386228 → 563396, all
+  14 health checks PASS) and `npm run hosted:deploy`.
+- Frontend publish: release `20261130T144404Z` — build clean
+  (`tsc --noEmit` + vite), atomic publish, post-deploy health gate all
+  PASS, proxy reloaded once for config drift. Backend pid unchanged by
+  the frontend publish as designed.
+- Ops note for Vasto Ops agent: `dev-services.py` Beat readiness check
+  needs a longer window (or pidfile-aware wait) — flagged, not modified
+  (their file, uncommitted WIP).
 
 ## 3. Acceptance status
 
@@ -54,8 +69,8 @@ already consistent once the stray worker was removed.
 | Media-processing latency measured | ✅ report 03 §1 — delay was finalization blockage, not processing |
 | Real uploads verified | ✅ API+storage E2E (image); video via recovery; browser-JS path not exercised — owner spot-check recommended |
 | Private-media authorization preserved | ✅ private-first staging/final unchanged; no public bucket writes added; fail-closed poster path untouched |
-| Main synchronized | ✅ commit pushed |
-| Hosted dev deployed | ⏳ `hosted:release` result below |
+| Main synchronized | ✅ commit `81cbbff` pushed |
+| Hosted dev deployed | ✅ release `20261130T144404Z`, health gate PASS |
 
 ## 4. Frontend
 
