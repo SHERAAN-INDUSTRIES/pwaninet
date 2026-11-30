@@ -109,6 +109,11 @@ class CreateRecoverAPITest(TestCase):
         self.assertIn(response.status_code, (401, 403))
 
 
+def _client_error(code):
+    from botocore.exceptions import ClientError
+    return ClientError({"Error": {"Code": code, "Message": code}}, "HeadObject")
+
+
 def mock_r2():
     client = MagicMock()
     client.create_multipart_upload.return_value = {"UploadId": "mpu-123"}
@@ -334,6 +339,12 @@ class FinalizeReconcileTest(TestCase):
         record.post = Post.objects.create(author=self.user, content="shell")
         record.save()
         r2mock = MagicMock()
+        # staging HEAD ok -> final HEAD missing -> post-copy HEAD ok
+        r2mock.head_object.side_effect = [
+            {"ContentLength": 100},
+            _client_error("NoSuchKey"),
+            {"ContentLength": 100},
+        ]
         with patch("uploads.tasks.r2.get_r2_client", return_value=r2mock):
             result = finalize_upload_media(str(record.id))
         self.assertEqual(result, "completed")
@@ -502,3 +513,167 @@ class FinalizeAttachTest(TestCase):
         record.refresh_from_db()
         self.assertEqual(record.status, "failed")
         self.assertEqual(record.error_code, "MEDIA_REJECTED")
+
+
+@override_settings(USE_S3=True, AWS_STORAGE_BUCKET_NAME="test-bucket")
+class BucketRoleResolutionTest(TestCase):
+    """VSTORE-01: staging bucket resolution must be identical no matter
+    which settings module a process loaded, and sessions pin the bucket
+    their bytes were actually written to."""
+
+    def test_private_bucket_preferred_when_configured(self):
+        from . import r2
+        with override_settings(PRIVATE_MEDIA_BUCKET="priv-bucket",
+                               UPLOAD_STAGING_USE_PRIVATE=True):
+            self.assertEqual(r2.get_staging_bucket(), "priv-bucket")
+            self.assertEqual(r2.get_final_bucket(), "priv-bucket")
+
+    def test_public_fallback_without_private_bucket(self):
+        from . import r2
+        with override_settings(PRIVATE_MEDIA_BUCKET="",
+                               UPLOAD_STAGING_USE_PRIVATE=True):
+            self.assertEqual(r2.get_staging_bucket(), "test-bucket")
+
+    def test_staging_bucket_for_prefers_recorded(self):
+        from . import r2
+        from .models import UploadSession, UploadRecord
+        user = make_user("bucket_user")
+        record = UploadRecord.objects.create(
+            user=user, client_upload_id=uuid.uuid4(),
+            filename="x.bin", file_size=1, total_bytes=1,
+        )
+        session = UploadSession.objects.create(
+            record=record, r2_key="media/uploads/staging/x/x.bin",
+            staging_bucket="recorded-bucket",
+        )
+        with override_settings(PRIVATE_MEDIA_BUCKET="other-bucket"):
+            self.assertEqual(r2.staging_bucket_for(session), "recorded-bucket")
+        session.staging_bucket = ""
+        session.save()
+        with override_settings(PRIVATE_MEDIA_BUCKET="other-bucket"):
+            self.assertEqual(r2.staging_bucket_for(session), "other-bucket")
+
+    def test_authorize_pins_staging_bucket(self):
+        user = make_user("pin_user")
+        client = APIClient()
+        client.force_authenticate(user=user)
+        created = client.post("/api/uploads/", {
+            "client_upload_id": str(uuid.uuid4()),
+            "filename": "pin.png", "mime_type": "image/png", "file_size": 1000,
+        }, format="json")
+        self.assertEqual(created.status_code, 201)
+        upload_id = created.data["id"]
+        with override_settings(PRIVATE_MEDIA_BUCKET="priv-bucket",
+                               UPLOAD_STAGING_USE_PRIVATE=True), \
+                patch("uploads.views.r2.get_r2_client", return_value=mock_r2()):
+            response = client.post(
+                f"/api/uploads/{upload_id}/authorize/", {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        from .models import UploadRecord
+        session = UploadRecord.objects.get(id=upload_id).session
+        self.assertEqual(session.staging_bucket, "priv-bucket")
+
+
+@override_settings(USE_S3=True, AWS_STORAGE_BUCKET_NAME="test-bucket")
+class FinalizeIdempotencyTest(TestCase):
+    def setUp(self):
+        self.user = make_user("idem_user")
+
+    def _record(self, status="processing", staging_bucket=""):
+        from .models import UploadSession
+        from posts.models import Post
+        record = UploadRecord.objects.create(
+            user=self.user, client_upload_id=uuid.uuid4(),
+            filename="clip.mp4", mime_type="",
+            file_size=100, total_bytes=100, status=status,
+        )
+        UploadSession.objects.create(
+            record=record, protocol="single-put",
+            r2_key="media/uploads/staging/x/clip.mp4",
+            staging_bucket=staging_bucket, finalized=True,
+        )
+        record.post = Post.objects.create(author=self.user, content="shell")
+        record.save()
+        return record
+
+    def test_finalize_recovers_from_final_copy_when_staging_gone(self):
+        """Staging object missing but the promoted final copy verified:
+        finalize must complete using the final object as source."""
+        from .tasks import finalize_upload_media, final_key_for
+        record = self._record(staging_bucket="priv-bucket")
+        r2mock = MagicMock()
+        # staging HEAD -> missing; final HEAD (probe) -> ok; final HEAD (verify) -> ok
+        r2mock.head_object.side_effect = [
+            _client_error("NoSuchKey"),
+            {"ContentLength": 100},
+            {"ContentLength": 100},
+        ]
+        r2mock.get_object.return_value = {"Body": MagicMock(read=MagicMock(return_value=b""))}
+        with patch("uploads.tasks.r2.get_r2_client", return_value=r2mock), \
+                override_settings(PRIVATE_MEDIA_BUCKET=""):
+            result = finalize_upload_media(str(record.id))
+        self.assertEqual(result, "completed")
+        record.refresh_from_db()
+        self.assertEqual(record.status, "completed")
+        # No copy needed: source and destination are the same object.
+        r2mock.copy_object.assert_not_called()
+        # attach read from the final key in the final (public-config) bucket
+        get_call = r2mock.get_object.call_args
+        self.assertEqual(get_call.kwargs["Bucket"], "test-bucket")
+
+    def test_finalize_missing_source_and_destination_fails_honestly(self):
+        from .tasks import finalize_upload_media
+        record = self._record(staging_bucket="priv-bucket")
+        r2mock = MagicMock()
+        r2mock.head_object.side_effect = [
+            _client_error("NoSuchKey"),   # staging
+            _client_error("NoSuchKey"),   # final probe
+        ]
+        with patch("uploads.tasks.r2.get_r2_client", return_value=r2mock), \
+                override_settings(PRIVATE_MEDIA_BUCKET="priv-bucket"):
+            result = finalize_upload_media(str(record.id))
+        self.assertEqual(result, "failed")
+        record.refresh_from_db()
+        self.assertEqual(record.status, "failed")
+        self.assertEqual(record.error_code, "SOURCE_MISSING")
+        self.assertIn("upload it again", record.error_message)
+
+    def test_finalize_stale_status_never_touches_storage(self):
+        from .tasks import finalize_upload_media
+        record = self._record(status="uploading")
+        r2mock = MagicMock()
+        with patch("uploads.tasks.r2.get_r2_client", return_value=r2mock):
+            result = finalize_upload_media(str(record.id))
+        self.assertEqual(result, "stale")
+        r2mock.head_object.assert_not_called()
+        r2mock.copy_object.assert_not_called()
+        record.refresh_from_db()
+        self.assertEqual(record.status, "uploading")
+
+    def test_finalize_uses_session_pinned_bucket_not_ambient(self):
+        """Regression for the incident: the worker's ambient bucket config
+        must not override the bucket the session actually used."""
+        from .tasks import finalize_upload_media
+        record = self._record(staging_bucket="priv-bucket")
+        r2mock = MagicMock()
+        r2mock.head_object.side_effect = [
+            {"ContentLength": 100},   # staging HEAD in priv-bucket
+            _client_error("NoSuchKey"),  # final HEAD in test-bucket
+            {"ContentLength": 100},   # post-copy verify
+        ]
+        r2mock.get_object.return_value = {"Body": MagicMock(read=MagicMock(return_value=b""))}
+        seen = []
+        real_head = r2mock.head_object
+        def spy_head(**kwargs):
+            seen.append(kwargs.get("Bucket"))
+            return real_head(**kwargs)
+        r2mock.head_object = spy_head
+        with patch("uploads.tasks.r2.get_r2_client", return_value=r2mock), \
+                override_settings(PRIVATE_MEDIA_BUCKET="ambient-bucket"):
+            result = finalize_upload_media(str(record.id))
+        self.assertEqual(result, "completed")
+        # staging stat + final stat + post-copy verify: staging bucket is
+        # the pinned 'priv-bucket', final bucket follows ambient config.
+        self.assertEqual(seen[0], "priv-bucket")
+        copy_kwargs = r2mock.copy_object.call_args.kwargs
+        self.assertEqual(copy_kwargs["CopySource"]["Bucket"], "priv-bucket")

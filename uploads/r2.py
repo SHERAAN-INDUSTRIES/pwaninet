@@ -69,6 +69,19 @@ def get_final_bucket():
     return get_staging_bucket()
 
 
+def staging_bucket_for(session):
+    """Bucket that actually holds this session's staged bytes.
+
+    VSTORE-01: prefers the bucket recorded on the session at authorize
+    time. Re-deriving the bucket from ambient settings is what let a
+    Celery worker running different settings module look in the wrong
+    bucket and fail with NoSuchKey. Sessions predating the field fall
+    back to live resolution.
+    """
+    recorded = getattr(session, "staging_bucket", "") or ""
+    return recorded or get_staging_bucket()
+
+
 def ensure_multipart(client, bucket, key):
     """Return the active multipart upload ID for key, creating one if needed."""
     listed = client.list_multipart_uploads(Bucket=bucket, Prefix=key)

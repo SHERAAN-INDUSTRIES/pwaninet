@@ -123,6 +123,11 @@ class UploadSession(models.Model):
         default=PROTOCOL_S3_MULTIPART,
     )
     r2_key = models.CharField(max_length=1024)
+    # VSTORE-01: immutable record of the bucket that received the staged
+    # bytes, captured at authorize time. Workers resolving different
+    # settings modules must read THIS bucket, not re-derive it from
+    # ambient config, so a config change can never strand an upload.
+    staging_bucket = models.CharField(max_length=255, blank=True, default="")
     r2_upload_id = models.CharField(
         max_length=1024, blank=True, default="",
         help_text="S3 multipart upload ID; empty for single-put.",

@@ -57,9 +57,58 @@ def final_key_for(record):
     return f"{FINAL_PREFIX}/{record.user_id}/{record.id}/{safe_name}"
 
 
+def _stat_object(client, bucket, key):
+    """Return (size, None) for an existing object, (None, 'missing') when
+    absent, or (None, error_code) for any other failure."""
+    try:
+        head = client.head_object(Bucket=bucket, Key=key)
+        return head.get("ContentLength"), None
+    except Exception as exc:
+        code = (getattr(exc, "response", {}) or {}).get("Error", {}).get("Code", "")
+        if code in ("NoSuchKey", "NoSuchBucket", "404", "NotFound"):
+            return None, "missing"
+        return None, code or type(exc).__name__
+
+
+def _is_missing_error(exc):
+    code = (getattr(exc, "response", {}) or {}).get("Error", {}).get("Code", "")
+    return code in ("NoSuchKey", "NoSuchBucket", "404", "NotFound")
+
+
+def _is_access_error(exc):
+    code = (getattr(exc, "response", {}) or {}).get("Error", {}).get("Code", "")
+    return code in ("AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "403", "Forbidden")
+
+
+def _fail_record(record, error_code, message):
+    """Persist an honest terminal failure. Caller holds no locks."""
+    with transaction.atomic():
+        record = UploadRecord.objects.select_for_update().get(id=record.id)
+        if record.status in ("completed", "cancelled"):
+            return
+        try:
+            record.transition_to("failed", error_code=error_code, error_message=message)
+        except Exception:
+            record.status = "failed"
+            record.error_code = error_code
+            record.error_message = message
+        record.save()
+        UploadEvent.objects.create(
+            record=record, event_type=UploadEvent.EventType.FAILED,
+            detail={"error_code": error_code},
+        )
+
+
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
 def finalize_upload_media(self, record_id):
-    """Copy the verified staging object to its public key and complete."""
+    """Promote the verified staging object and materialize post media.
+
+    Idempotent by design (VSTORE-01/WP6): safe against redelivery,
+    duplicate dispatch, worker interruption and partial prior runs. The
+    whole finalize runs inside one DB transaction so a crash rolls back
+    every row write; storage objects are content-addressed by key and
+    re-verified by size before reuse.
+    """
     try:
         record = UploadRecord.objects.select_related("session").get(id=record_id)
     except UploadRecord.DoesNotExist:
@@ -67,30 +116,130 @@ def finalize_upload_media(self, record_id):
         return "gone"
     if record.status in ("completed", "cancelled") or record.deleted_at is not None:
         return "already-done"  # idempotent exit for redelivered tasks
-    if not record.session.finalized:
+    session = record.session
+    if record.status not in ("processing", "publishing"):
+        # Stale or premature task: only a record awaiting materialization
+        # may be finalized. Checked before any storage work so a stale
+        # delivery cannot even promote an object.
+        return "stale"
+    if not session.finalized:
+        # The complete endpoint never verified this transfer; a finalize
+        # task for it is either premature or stale. Bounded retries cover
+        # the commit-ordering edge, then fail honestly.
+        if self.request.retries >= self.max_retries:
+            _fail_record(record, "UPLOAD_INCOMPLETE",
+                         "Upload was never verified complete. Please upload again.")
+            return "failed"
         raise self.retry(exc=Exception("transfer not finalized yet"),
                          countdown=120)
     try:
         client = r2.get_r2_client()
     except r2.R2Unavailable as exc:
         raise self.retry(exc=exc, countdown=300)
-    try:
-        # VPS-02/B7: staging and final objects both live in the private
-        # bucket; public delivery happens only via Django storage saves.
-        client.copy_object(
-            CopySource={"Bucket": r2.get_staging_bucket(), "Key": record.session.r2_key},
-            Bucket=r2.get_final_bucket(),
-            Key=final_key_for(record),
-        )
-    except Exception as exc:
-        logger.warning("finalize copy failed for %s", record_id, exc_info=True)
-        raise self.retry(exc=exc)
-    attach_error = attach_media_to_post(record)
-    if attach_error:
-        with transaction.atomic():
-            record = UploadRecord.objects.select_for_update().get(id=record_id)
-            if record.status in ("completed", "cancelled"):
-                return "already-done"
+
+    # VSTORE-01: the session pins the bucket its bytes were staged into;
+    # never re-derive it from ambient settings inside a worker.
+    staging_bucket = r2.staging_bucket_for(session)
+    final_bucket = r2.get_final_bucket()
+    final_key = final_key_for(record)
+
+    # --- Locate verified source bytes -------------------------------------
+    # Prefer the staging object; fall back to the already-promoted final
+    # copy so a record whose staging object was swept (or whose previous
+    # attempt died after the copy) still finalizes instead of failing.
+    src_size, err = _stat_object(client, staging_bucket, session.r2_key)
+    if err not in (None, "missing"):
+        if self.request.retries >= self.max_retries:
+            _fail_record(record, "STORAGE_ERROR",
+                         "Storage check failed. Please retry the upload.")
+            return "failed"
+        raise self.retry(exc=Exception(f"stat staging failed: {err}"),
+                         countdown=min(300, 30 * (2 ** self.request.retries)))
+    if src_size is not None:
+        src_bucket, src_key = staging_bucket, session.r2_key
+    else:
+        dst_probe, derr = _stat_object(client, final_bucket, final_key)
+        if derr not in (None, "missing"):
+            if self.request.retries >= self.max_retries:
+                _fail_record(record, "STORAGE_ERROR",
+                             "Storage check failed. Please retry the upload.")
+                return "failed"
+            raise self.retry(exc=Exception(f"stat final failed: {derr}"),
+                             countdown=min(300, 30 * (2 ** self.request.retries)))
+        if dst_probe is None:
+            # Neither copy exists: the upload cannot be recovered without
+            # the client re-sending bytes. Honest terminal failure — never
+            # mark ready, never fabricate an object.
+            _fail_record(
+                record, "SOURCE_MISSING",
+                "The uploaded file is no longer available in storage. "
+                "Please upload it again.")
+            return "failed"
+        src_bucket, src_key, src_size = final_bucket, final_key, dst_probe
+
+    # --- Ensure the promoted final copy exists with matching integrity ----
+    dst_size, derr = _stat_object(client, final_bucket, final_key)
+    if derr not in (None, "missing"):
+        if self.request.retries >= self.max_retries:
+            _fail_record(record, "STORAGE_ERROR",
+                         "Storage check failed. Please retry the upload.")
+            return "failed"
+        raise self.retry(exc=Exception(f"stat final failed: {derr}"),
+                         countdown=min(300, 30 * (2 ** self.request.retries)))
+    if dst_size != src_size:
+        # Missing or size-mismatched destination: (re)copy from the
+        # verified source. copy_object overwrites atomically; the post-copy
+        # head check below is the integrity gate.
+        try:
+            client.copy_object(
+                CopySource={"Bucket": src_bucket, "Key": src_key},
+                Bucket=final_bucket,
+                Key=final_key,
+            )
+        except Exception as exc:
+            if _is_missing_error(exc):
+                _fail_record(record, "SOURCE_MISSING",
+                             "The uploaded file is no longer available in "
+                             "storage. Please upload it again.")
+                return "failed"
+            if _is_access_error(exc):
+                _fail_record(record, "STORAGE_ACCESS",
+                             "Storage authorization failed. Please contact support.")
+                return "failed"
+            if self.request.retries >= self.max_retries:
+                _fail_record(record, "STORAGE_ERROR",
+                             "Could not promote the upload. Please retry.")
+                return "failed"
+            raise self.retry(exc=exc,
+                             countdown=min(300, 30 * (2 ** self.request.retries)))
+        verify, verr = _stat_object(client, final_bucket, final_key)
+        if verr is not None or verify != src_size:
+            if self.request.retries >= self.max_retries:
+                _fail_record(record, "STORAGE_VERIFY",
+                             "Promoted copy could not be verified. Please retry.")
+                return "failed"
+            raise self.retry(
+                exc=Exception(f"final verify failed: {verr or verify}"),
+                countdown=min(300, 30 * (2 ** self.request.retries)))
+
+    # --- Materialize post media + complete, atomically ---------------------
+    # One transaction: a crash anywhere rolls back every row write, so a
+    # retried task never sees a half-attached post. Storage writes are
+    # content-keyed and re-verified above, so re-running them is safe.
+    with transaction.atomic():
+        record = UploadRecord.objects.select_for_update().get(id=record_id)
+        if record.status in ("completed", "cancelled") or record.deleted_at is not None:
+            return "already-done"
+        if record.status not in ("processing", "publishing"):
+            # Stale task: the record moved on (e.g. user retried the
+            # transfer). Never overwrite newer upload state.
+            return "stale"
+        if not record.session.finalized:
+            return "stale"
+
+        attach_error = attach_media_to_post(
+            record, source_bucket=src_bucket, source_key=src_key)
+        if attach_error:
             record.transition_to(
                 "failed", error_code="MEDIA_REJECTED", error_message=attach_error)
             record.save()
@@ -98,19 +247,17 @@ def finalize_upload_media(self, record_id):
                 record=record, event_type=UploadEvent.EventType.FAILED,
                 detail={"error_code": "MEDIA_REJECTED"},
             )
-        return "rejected"
-    with transaction.atomic():
-        record = UploadRecord.objects.select_for_update().get(id=record_id)
-        if record.status == "completed":
-            return "already-done"
-        record.transition_to("publishing")
-        record.save()
+            return "rejected"
+
+        if record.status == "processing":
+            record.transition_to("publishing")
+            record.save()
         record.transition_to("completed")
         record.progress_bytes = record.total_bytes
         record.save()
         UploadEvent.objects.create(
             record=record, event_type=UploadEvent.EventType.COMPLETED,
-            detail={"final_key": final_key_for(record)},
+            detail={"final_key": final_key},
         )
     return "completed"
 
@@ -123,20 +270,25 @@ def _dispatch_audio(post_id):
         logger.warning("audio dispatch failed for post %s", post_id, exc_info=True)
 
 
-def attach_media_to_post(record):
+def attach_media_to_post(record, source_bucket=None, source_key=None):
     """Verify file signature and materialize staged bytes into post media.
 
     Returns an error string on permanent rejection, else None. Images and
     docs/audio (bounded sizes) load into memory; video streams to a temp file
     and reuses the legacy local-spool + transcode pipeline.
+
+    ``source_bucket``/``source_key`` override the staging location — the
+    finalize task passes them so a record whose staging object was already
+    promoted (or swept) still attaches from the verified final copy.
     """
     from django.core.files.base import ContentFile
     from django.core.files import File as DjangoFile
 
     client = r2.get_r2_client()
     # VPS-02/B7: verified bytes live in the private staging bucket.
-    bucket = r2.get_staging_bucket()
-    key = record.session.r2_key
+    # VSTORE-01: callers may pin an explicit verified source.
+    bucket = source_bucket or r2.staging_bucket_for(record.session)
+    key = source_key or record.session.r2_key
     try:
         head = client.get_object(Bucket=bucket, Key=key, Range="bytes=0-15")["Body"].read()
     except Exception:
@@ -304,9 +456,13 @@ def sweep_r2_debris():
         status__in=("completed", "cancelled", "failed"),
         updated_at__lt=cutoff,
         session__finalized=True,
-    ).values_list("session__r2_key", flat=True)[:500]
-    for key in finished_keys:
+    ).values_list("session__r2_key", "session__staging_bucket")[:500]
+    for key, recorded_bucket in finished_keys:
+        # VSTORE-01: delete from the bucket the session actually used —
+        # legacy sessions may have staged into a different bucket than
+        # the one ambient config resolves today.
+        target_bucket = recorded_bucket or bucket
         try:
-            client.delete_object(Bucket=bucket, Key=key)
+            client.delete_object(Bucket=target_bucket, Key=key)
         except Exception:
             logger.warning("sweep: delete failed for %s", key, exc_info=True)

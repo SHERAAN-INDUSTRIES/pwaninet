@@ -221,9 +221,12 @@ class UploadAuthorizeView(APIView):
             except r2.R2Unavailable as e:
                 logger.error(f"[UploadAuthorizeView] R2 unavailable: {e}")
                 return _r2_503()
-            # VPS-02/B7: presigned URLs target the private staging bucket.
-            bucket = r2.get_staging_bucket()
             session = record.session
+            # VPS-02/B7: presigned URLs target the private staging bucket.
+            # VSTORE-01: the bucket is pinned on the session so workers
+            # and later steps resolve the same destination even when
+            # their settings module differs from this process's.
+            bucket = r2.staging_bucket_for(session)
 
             with transaction.atomic():
                 record = UploadRecord.objects.select_for_update().get(id=record.id)
@@ -242,8 +245,11 @@ class UploadAuthorizeView(APIView):
                     if not session.r2_upload_id:
                         session.r2_upload_id = r2.ensure_multipart(
                             client, bucket, session.r2_key)
+                if not session.staging_bucket:
+                    session.staging_bucket = bucket
                 session.expires_at = r2.credential_expiry()
-                session.save(update_fields=["r2_upload_id", "expires_at", "updated_at"])
+                session.save(update_fields=[
+                    "r2_upload_id", "expires_at", "staging_bucket", "updated_at"])
                 UploadEvent.objects.create(
                     record=record, event_type=UploadEvent.EventType.AUTHORIZED,
                     detail={"protocol": session.protocol},
@@ -297,8 +303,6 @@ class UploadCompleteView(APIView):
             client = r2.get_r2_client()
         except r2.R2Unavailable:
             return _r2_503()
-        # VPS-02/B7: verification runs against the private staging bucket.
-        bucket = r2.get_staging_bucket()
 
         with transaction.atomic():
             record = UploadRecord.objects.select_for_update().get(
@@ -325,6 +329,10 @@ class UploadCompleteView(APIView):
                 record.transition_to("verifying")
                 record.save()
             session = record.session
+            # VPS-02/B7: verification runs against the private staging
+            # bucket; VSTORE-01: the session's pinned bucket wins so a
+            # settings-module difference cannot verify the wrong object.
+            bucket = r2.staging_bucket_for(session)
 
             if session.protocol == UploadSession.PROTOCOL_S3_MULTIPART:
                 claimed = {
@@ -370,6 +378,14 @@ class UploadCompleteView(APIView):
                     [{"PartNumber": n, "ETag": f'"{etag_map[n]}"'}
                      for n in sorted(etag_map)],
                 )
+                # VSTORE-01: a completed multipart is not proven until the
+                # assembled object is actually retrievable.
+                if not r2.head_object_ok(client, bucket, session.r2_key):
+                    return Response(
+                        {"error_code": "OBJECT_MISSING",
+                         "detail": "Completed upload object not found on R2."},
+                        status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    )
             else:
                 if not r2.head_object_ok(client, bucket, session.r2_key):
                     return Response(
@@ -416,8 +432,9 @@ class UploadCompleteView(APIView):
         metadata = data.get("document") or {}
         # VPS-02/B7: staging lives in the private bucket; documents promote
         # into the public bucket because doc_service references the object
-        # through default_storage (the delivery path).
-        staging_bucket = r2.get_staging_bucket()
+        # through default_storage (the delivery path). VSTORE-01: use the
+        # session's pinned bucket.
+        staging_bucket = r2.staging_bucket_for(session)
         public_bucket = r2.get_bucket()
         client = r2.get_r2_client()
 
@@ -551,7 +568,7 @@ class UploadCompleteView(APIView):
 
         metadata = data.get("timetable") or {}
         # VPS-02/B7: private staging -> public timetable storage (delivery path).
-        staging_bucket = r2.get_staging_bucket()
+        staging_bucket = r2.staging_bucket_for(session)
         public_bucket = r2.get_bucket()
         client = r2.get_r2_client()
 
@@ -885,7 +902,7 @@ class UploadCancelView(APIView):
         if session.protocol == UploadSession.PROTOCOL_S3_MULTIPART and session.r2_upload_id:
             try:
                 r2.abort_multipart(
-                    r2.get_r2_client(), r2.get_staging_bucket(),
+                    r2.get_r2_client(), r2.staging_bucket_for(session),
                     session.r2_key, session.r2_upload_id)
             except r2.R2Unavailable:
                 pass
@@ -935,7 +952,7 @@ class UploadDeleteView(APIView):
         if session.protocol == UploadSession.PROTOCOL_S3_MULTIPART and session.r2_upload_id:
             try:
                 r2.abort_multipart(
-                    r2.get_r2_client(), r2.get_staging_bucket(),
+                    r2.get_r2_client(), r2.staging_bucket_for(session),
                     session.r2_key, session.r2_upload_id)
             except r2.R2Unavailable:
                 pass

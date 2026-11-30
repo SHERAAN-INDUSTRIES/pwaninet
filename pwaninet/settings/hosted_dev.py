@@ -91,8 +91,8 @@ HOME_MEDIA_FALLBACK_STORAGES = ('home_media_s3', 'home_media_disk')
 # private bucket. Authorized Home-media reads resolve it as a last
 # fallback so no public copy is ever required. Object names still come
 # from the already-authorized post, so this exposes nothing new.
-PRIVATE_MEDIA_BUCKET = os.environ.get('PRIVATE_MEDIA_BUCKET', '')
-PRIVATE_MEDIA_LOCATION = os.environ.get('PRIVATE_MEDIA_LOCATION', 'media')
+# PRIVATE_MEDIA_BUCKET / PRIVATE_MEDIA_LOCATION come from base.py so every
+# settings module resolves the same bucket names (VSTORE-01).
 if PRIVATE_MEDIA_BUCKET and AWS_S3_ENDPOINT_URL:
     STORAGES['home_media_private'] = {
         'BACKEND': 'storages.backends.s3boto3.S3Boto3Storage',
