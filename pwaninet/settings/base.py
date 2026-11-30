@@ -751,6 +751,14 @@ if USE_S3:
         if CDN_DOMAIN:
             STATIC_URL = f'https://{CDN_DOMAIN}/static/'
 
+# VMS-04C / VREG-03 B1 — authorized edge playback grants. Env-driven; when
+# MEDIA_EDGE_BASE or MEDIA_GRANT_KEYS are unset, posts.media_grants reports
+# unconfigured and every surface keeps using the Django media proxy.
+MEDIA_EDGE_BASE = os.environ.get('MEDIA_EDGE_BASE', '')
+MEDIA_GRANT_KEY_ID = os.environ.get('MEDIA_GRANT_KEY_ID', 'k1')
+MEDIA_GRANT_TTL_S = os.environ.get('MEDIA_GRANT_TTL_S', '300')
+MEDIA_GRANT_KEYS = os.environ.get('MEDIA_GRANT_KEYS', '')
+
 # Logging configuration
 LOGGING = {
     'version': 1,

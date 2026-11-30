@@ -124,6 +124,8 @@ class Message(models.Model):
         ('system', 'System'),
         ('voice_call', 'Voice call'),
         ('audio', 'Audio'),
+        ('sticker', 'Sticker'),
+        ('gif', 'GIF'),
     ]
     
     conversation = models.ForeignKey(
@@ -157,6 +159,9 @@ class Message(models.Model):
             ('video', 'Video'),
             ('audio', 'Audio'),
             ('document', 'Document'),
+            ('sticker', 'Sticker'),
+            ('gif', 'GIF'),
+            ('voice_note', 'Voice note'),
         ],
         null=True,
         blank=True
@@ -334,6 +339,8 @@ class PendingMessage(models.Model):
         ('video', 'Video'),
         ('audio', 'Audio'),
         ('document', 'Document'),
+        ('sticker', 'Sticker'),
+        ('gif', 'GIF'),
     ]
 
     user = models.ForeignKey(
