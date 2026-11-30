@@ -41,6 +41,8 @@ SECURE_HSTS_SECONDS = 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
 SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'True') == 'True'
+# Minimal public readiness JSON for the ops agent's loopback probe.
+SECURE_REDIRECT_EXEMPT = [r'^api/health/ready/$']
 
 # Cookie and session security
 SESSION_COOKIE_SECURE = True

@@ -45,6 +45,9 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 USE_X_FORWARDED_HOST = False
 USE_X_FORWARDED_PORT = False
 SECURE_SSL_REDIRECT = True
+# The ops readiness probe is a minimal public JSON endpoint; exempting only
+# this path lets the loopback agent verify DB/Redis without an HTTPS hop.
+SECURE_REDIRECT_EXEMPT = [r'^api/health/ready/$']
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'same-origin'
 # Do not send includeSubDomains or preload policy to sibling hosts.

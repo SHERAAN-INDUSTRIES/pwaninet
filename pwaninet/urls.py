@@ -35,6 +35,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.http import FileResponse
 import os
 from notifications import views as notification_views
+from ops import readiness as ops_readiness
 from users.views import (
     toggle_profile_photo_like, PwaniLoginView, login_2fa_challenge_view,
     app_invite_landing, platform_invite_landing, encrypted_invite_landing,
@@ -327,6 +328,7 @@ urlpatterns = [
     path('api/v1/workspace/', include('workspace.api')),
     path('api/v1/settings/', include('users.api_settings')),
     path('api/v1/admin/', include('admin_dashboard.api')),
+    path('api/v1/ops/', include('ops.api')),
     path('api/v1/search/', include('search.api_urls')),
     path('offline/native-state/', native_offline.state, name='native_offline_state'),
     path('offline/native-reel/<uuid:share_id>/', native_offline.reel, name='native_offline_reel'),
@@ -374,6 +376,7 @@ urlpatterns = [
     path('test/native-pwa/', TemplateView.as_view(template_name='native_pwa_test.html'), name='native_pwa_test'),
     path('clear-cache/', TemplateView.as_view(template_name='clear_cache.html'), name='clear_cache'),
     path('api/health/', TemplateView.as_view(template_name='health_check.html'), name='health_check'),
+    path('api/health/ready/', ops_readiness.ready, name='health_ready'),
     path('api/uploads/', include(('uploads.urls', 'uploads'), namespace='uploads')),
     # Messaging Test Pages - FROZEN FOR MVP
     # path('test/messaging/', TemplateView.as_view(template_name='test_messaging_architecture.html'), name='test_messaging_architecture'),

@@ -74,6 +74,7 @@ INSTALLED_APPS = [
     'pwanimate',
     'pwanimate.billing',
     'admin_dashboard',
+    'ops',
     'uploads',
     'workspace',
 ]

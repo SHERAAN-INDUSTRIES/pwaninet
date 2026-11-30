@@ -1,12 +1,22 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.utils.html import format_html
+from ops.admin import OpsAccessFilter, OpsAccessForm
 from .models import GoogleAccount, HeroShowcaseSet, RecoveryCode, User, UserTwoFactor
 
 class TheUserAdmin(UserAdmin):
+    form = OpsAccessForm
     fieldsets = UserAdmin.fieldsets + (
         ('Profile', {'fields': ('course', 'year', 'global_role', 'profile_pic', 'cover_photo', 'bio')}),
         ('Academic setup', {'fields': ('institution', 'programme', 'academic_level', 'academic_year', 'semester')}),
+        ('Operations Center', {
+            'fields': ('ops_view_ops', 'ops_manage_services', 'ops_emergency'),
+            'classes': ('collapse',),
+            'description': 'Dedicated infrastructure permissions for the '
+                           'read-only Operations Center. is_staff alone does '
+                           'not grant access; check only the accounts that '
+                           'should see host and service telemetry.',
+        }),
     )
 
     add_fieldsets = UserAdmin.add_fieldsets + (
@@ -14,7 +24,7 @@ class TheUserAdmin(UserAdmin):
     )
 
     list_display = ['first_name', 'second_name', 'last_name', 'username', 'email', 'global_role', 'is_staff']
-    list_filter = ['global_role', 'institution', 'course', 'year', 'is_staff']
+    list_filter = list(UserAdmin.list_filter) + ['global_role', 'institution', 'course', 'year', 'is_staff', OpsAccessFilter]
 
 admin.site.register(User, TheUserAdmin)
 
