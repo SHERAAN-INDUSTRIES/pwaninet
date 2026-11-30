@@ -60,7 +60,7 @@ def decode_cursor(cursor_string):
         return None
 
 
-def get_ranked_feed(user, cursor=None, limit=10):
+def get_ranked_feed(user, cursor=None, limit=10, media=None, after_post=None):
     """
     Get ranked feed with cursor-based pagination.
 
@@ -72,6 +72,11 @@ def get_ranked_feed(user, cursor=None, limit=10):
         user: The user requesting the feed
         cursor: Optional cursor string for pagination
         limit: Number of posts to return (default 10)
+        media: Optional 'video' — restrict to posts whose effective video
+               (own or repost source) is READY.
+        after_post: Optional Post instance — resolve its sort position and
+               return items strictly after it (used to continue a feed
+               stream from an arbitrary selected post, e.g. /reels/:id).
 
     Returns:
         dict with posts, next_cursor, has_more
@@ -82,11 +87,34 @@ def get_ranked_feed(user, cursor=None, limit=10):
     from posts.queries.feed_queries import get_prioritized_feed_queryset
     feed_qs = get_prioritized_feed_queryset(user, following_ids, group_ids)
 
+    # `after_post` anchor keys are resolved against the UNFILTERED
+    # visibility queryset: the cursor encodes a position in the ranked
+    # order, which is independent of the media filter applied below.
+    anchor_cursor = None
+    if after_post is not None:
+        anchor = (
+            feed_qs.filter(pk=after_post.pk)
+            .values('priority_tier', 'engagement_score', 'created_at', 'id')
+            .first()
+        )
+        if anchor is None:
+            return {'posts': [], 'next_cursor': None, 'has_more': False}
+        anchor_cursor = (
+            f"{anchor['priority_tier']}|{anchor['engagement_score']}|"
+            f"{anchor['created_at'].timestamp()}|{anchor['id']}"
+        )
+
+    if media == 'video':
+        feed_qs = feed_qs.filter(
+            Q(video_status=Post.VIDEO_STATUS_READY) |
+            Q(repost_of__video_status=Post.VIDEO_STATUS_READY)
+        )
+
     # Apply cursor filtering using all 4 sort columns.
     # This is the keyset-pagination equivalent of:
     #   WHERE (pt, es, ca, id) < (cursor_pt, cursor_es, cursor_ca, cursor_id)
     # ordered DESC on all keys.
-    cursor_data = decode_cursor(cursor)
+    cursor_data = decode_cursor(cursor) or decode_cursor(anchor_cursor)
     if cursor_data:
         pt  = cursor_data['priority_tier']
         es  = cursor_data['engagement_score']

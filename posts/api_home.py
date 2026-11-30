@@ -362,6 +362,28 @@ def home_feed(request):
     denied = _auth_gate(request)
     if denied is not None:
         return denied
+
+    # VREG-03 B2 — dedicated reel stream params (all optional, backward
+    # compatible):
+    #   post=<share_id>  → single-post lookup for /reels/:id direct load.
+    #   media=video      → video-only filtered stream (own or repost source
+    #                      video READY), same ranked ordering + cursor.
+    #   after=<share_id> → continue the stream strictly after that post's
+    #                      ranked position (refresh recovery for reels).
+    single_share = request.GET.get('post')
+    media = request.GET.get('media')
+    after_share = request.GET.get('after')
+
+    if single_share:
+        post = visible_posts_for(request.user).filter(
+            share_id=single_share).select_related('author', 'link_preview').first()
+        if post is None:
+            return _error('not_found', 'Post is unavailable.', status=404)
+        ctx = _feed_context(request.user, [post])
+        return _json({'version': 1, 'account_id': str(request.user.pk),
+                      'results': [serialize_post(request.user, post, ctx)],
+                      'next_cursor': None, 'has_more': False})
+
     cursor = request.GET.get('cursor')
     if cursor:
         try:
@@ -371,9 +393,24 @@ def home_feed(request):
             valid = False
         if not valid:
             return _error('invalid_cursor', 'The feed cursor is invalid. Refresh the feed.', status=400)
-    page = get_ranked_feed(request.user, cursor=cursor, limit=10)
+
+    after_post = None
+    if after_share:
+        after_post = visible_posts_for(request.user).filter(
+            share_id=after_share).first()
+        if after_post is None:
+            return _error('not_found', 'Post is unavailable.', status=404)
+        if cursor:
+            return _error('invalid_cursor',
+                          'after and cursor are mutually exclusive.', status=400)
+
+    page = get_ranked_feed(
+        request.user, cursor=cursor, limit=10,
+        media='video' if media == 'video' else None,
+        after_post=after_post,
+    )
     reels = []
-    if not cursor:
+    if not cursor and not after_share and media != 'video':
         try:
             reels = get_reels_carousel(request.user, limit=8, offset=0)
         except Exception:

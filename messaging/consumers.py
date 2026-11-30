@@ -1,6 +1,7 @@
 import json
 import asyncio
 import logging
+from urllib.parse import urlsplit
 from asgiref.sync import sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
@@ -23,6 +24,28 @@ HEARTBEAT_INTERVAL = 25
 WS_MESSAGE_RATE = 120  # messages per minute
 SERVER_PING_INTERVAL = 20
 HEARTBEAT_TYPES = {'heartbeat', 'ping'}
+
+# VREG-03 B3 — sticker/GIF picker URLs are client-supplied. Only same-origin
+# paths (user stickers under /media/, API assets) and HTTPS URLs on the
+# KLIPY CDN hosts are persisted; anything else is rejected before it can be
+# stored and re-served to every conversation member.
+_STICKER_MEDIA_HOSTS = ('.klipy.com', '.klipy.net')
+
+
+def _sticker_media_url_ok(url):
+    if not url or not isinstance(url, str):
+        return False
+    if url.startswith('/') and not url.startswith('//'):
+        return True
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if parts.scheme != 'https' or not parts.hostname:
+        return False
+    host = parts.hostname.lower()
+    return any(host == h.lstrip('.') or host.endswith(h)
+               for h in _STICKER_MEDIA_HOSTS)
 
 
 class ChatConsumer(AsyncWebsocketConsumer):
@@ -616,6 +639,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
             media_url = data.get('attachment_url') or data.get('metadata', {}).get('url') or data.get('metadata', {}).get('preview_url')
             attachment_type = data.get('attachment_type') or data.get('metadata', {}).get('type') or data.get('message_type')
             is_sticker_or_gif = attachment_type in ('sticker', 'gif')
+
+            # VREG-03 B3: sticker/GIF media URLs are persisted into
+            # link_image and re-served to every member — reject anything
+            # that is not a same-origin path or a trusted CDN URL.
+            if is_sticker_or_gif and not _sticker_media_url_ok(media_url):
+                logger.warning(
+                    'Rejected sticker/gif message with untrusted media URL '
+                    'from user %s in conversation %s', self.user.id,
+                    self.conversation_id,
+                )
+                return None, None
 
             # VCHAT-05B: temp_id idempotency — a retried WS send after a lost
             # ack replays the committed message instead of duplicating it.
