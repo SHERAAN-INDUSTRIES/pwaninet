@@ -199,10 +199,23 @@ def semantic_leg(qs, query_vector: List[float], limit: int = 50,
     return hits[:limit]
 
 
-def embed_query_safe(provider, query: str) -> Optional[List[float]]:
-    """Embed a query; return None on provider failure (graceful degrade)."""
+def embed_query_safe(provider, query: str, user: Any = None) -> Optional[List[float]]:
+    """Embed a query; return None on provider failure (graceful degrade).
+
+    Authenticated principals go through the RAG-I03 L3 query-embedding
+    cache (principal-scoped, model-revision-bound, epoch-invalidated).
+    Anonymous callers bypass the shared cache entirely — private query
+    text never enters a reusable key.
+    """
     try:
-        vec = provider.embed_query(query)
+        if user is not None and getattr(user, 'is_authenticated', False):
+            from pwanimate.cache.capabilities import cached_query_embedding
+            vec = cached_query_embedding(
+                user, query,
+                lambda q: provider.embed_query(q),
+                embedding_model_revision=provider.get_model_name())
+        else:
+            vec = provider.embed_query(query)
         if vec and len(vec) == provider.get_dimensions():
             return vec
     except Exception as exc:  # noqa: BLE001

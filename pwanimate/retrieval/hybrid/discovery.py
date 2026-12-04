@@ -70,6 +70,7 @@ def discover_documents(scope, query: str, limit: int = 10,
     doc_ids = [d.pk for d in docs]
     unit_map = _document_units(doc_ids)
     author_map = _document_authors(doc_ids)
+    latest_version_numbers = _latest_version_numbers(doc_ids)
 
     # Semantic aggregation supplied by caller (max chunk cosine per doc).
     sem = chunk_scores or {}
@@ -116,12 +117,11 @@ def discover_documents(scope, query: str, limit: int = 10,
         else:
             matched = []
 
-        # Edition hint: version_number>1 or '(ed.'/'edition' in title.
+        # Edition hint: latest version_number>1 or '(ed.'/'edition' in title.
         edition = ''
-        if doc.versions.exists():
-            latest = doc.versions.filter(is_latest=True).first()
-            if latest and latest.version_number > 1:
-                edition = f'v{latest.version_number}'
+        vn = latest_version_numbers.get(doc.pk)
+        if vn and vn > 1:
+            edition = f'v{vn}'
         if re.search(r'\b(ed\.?|edition)\b', title, re.I):
             m = re.search(r'(\d+)(?:st|nd|rd|th)?\s*ed', title, re.I)
             edition = edition or (f'{m.group(1)}ed' if m else 'edition')
@@ -178,6 +178,24 @@ def _document_units(doc_ids: List[int]) -> Dict[int, List[str]]:
     return out
 
 
+def _latest_version_numbers(doc_ids: List[int]) -> Dict[int, int]:
+    """Latest (is_latest) version_number per document — one query total.
+
+    Replaces the previous per-document ``versions.exists()`` +
+    ``versions.filter(is_latest=True).first()`` pair (2N round-trips).
+    """
+    from documents.models import DocumentVersion
+    out: Dict[int, int] = {}
+    try:
+        for vid_doc, vn in (DocumentVersion.objects
+                            .filter(document_id__in=doc_ids, is_latest=True)
+                            .values_list('document_id', 'version_number')):
+            out[vid_doc] = max(out.get(vid_doc, 0), vn)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 def _document_authors(doc_ids: List[int]) -> Dict[int, List[str]]:
     from documents.models import DocumentAuthor
     out: Dict[int, List[str]] = {}
@@ -200,9 +218,22 @@ def _enrolled_unit_ids(user) -> Set[int]:
         return set()
     try:
         from documents.models import StudentUnitEnrollment
-        return set(StudentUnitEnrollment.objects
-                   .filter(user_id=user.pk, is_active=True)
-                   .values_list('academic_unit_id', flat=True))
+
+        def _load():
+            return sorted(
+                StudentUnitEnrollment.objects
+                .filter(user_id=user.pk, is_active=True)
+                .values_list('academic_unit_id', flat=True))
+
+        # RAG-I03 L3: principal-scoped, epoch-invalidated read-through.
+        # Falls back to the authoritative query on any cache failure.
+        try:
+            from pwanimate.cache.capabilities import cached_capability_read
+            return set(cached_capability_read(
+                "enrolled_units", user, _load,
+                params={"consumer": "discovery"}))
+        except Exception:  # noqa: BLE001
+            return set(_load())
     except Exception:  # noqa: BLE001
         return set()
 

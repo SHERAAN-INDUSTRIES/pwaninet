@@ -210,31 +210,65 @@ def _filter_summary(filters: Dict[str, Any]) -> Dict[str, Any]:
 
 def _resolve_versions(result: RetrievalScopeResult, docs: List[Document],
                       version_pins: Optional[Dict[int, Optional[int]]]):
-    """Pin (document_version, index_version) per document — never mixed."""
-    from pwanimate.services.coverage import live_index_version
+    """Pin (document_version, index_version) per document — never mixed.
+
+    Batched implementation: two queries total regardless of corpus size
+    (all scoped versions, then all live manifests). The previous
+    per-document/per-version lookups produced O(docs + versions)
+    round-trips inside every retrieval call.
+    """
+    from documents.intelligence.models import DocumentCoverageManifest
+    from pwanimate.services.coverage import LIVE_INDEX_STATES
 
     pins = version_pins or {}
-    version_ids = []
+    doc_ids = [d.pk for d in docs]
+
+    # Every version of every scoped document, newest first per document.
+    by_doc: Dict[int, List[DocumentVersion]] = {}
+    for v in (DocumentVersion.objects
+              .filter(document_id__in=doc_ids)
+              .order_by('document_id', '-version_number')
+              .only('pk', 'document_id', 'version_number', 'is_latest')):
+        by_doc.setdefault(v.document_id, []).append(v)
+
+    chosen: Dict[int, DocumentVersion] = {}
     for doc in docs:
         wanted = pins.get(doc.pk)
         if wanted:
-            v = DocumentVersion.objects.filter(pk=wanted, document=doc).first()
-            if v is None:
+            match = next((v for v in by_doc.get(doc.pk, [])
+                          if v.pk == wanted), None)
+            if match is None:
                 result.gaps.append({'kind': 'stale_version',
                                     'ref': f'doc:{doc.share_id}',
                                     'detail': 'pinned version no longer exists'})
                 continue
+            chosen[doc.pk] = match
         else:
-            v = doc.versions.filter(is_latest=True).first() or doc.versions.order_by('-version_number').first()
-        if v is None:
-            continue
-        result.version_pins[doc.pk] = v.pk
-        version_ids.append(v.pk)
-    live = {}
-    for vid in version_ids:
-        v = DocumentVersion.objects.filter(pk=vid).first()
-        live[vid] = live_index_version(v) if v else 0
-    result.index_versions = live
+            vs = by_doc.get(doc.pk, [])
+            latest = next((v for v in vs if v.is_latest), None) or \
+                (vs[0] if vs else None)
+            if latest is None:
+                continue
+            chosen[doc.pk] = latest
+
+    result.version_pins = {dpk: v.pk for dpk, v in chosen.items()}
+
+    # Live index generation per chosen version — one grouped query.
+    version_ids = [v.pk for v in chosen.values()]
+    live: Dict[int, int] = {vid: 0 for vid in version_ids}
+    if version_ids:
+        rows = (DocumentCoverageManifest.objects
+                .filter(document_version_id__in=version_ids,
+                        state__in=LIVE_INDEX_STATES)
+                .order_by('document_version_id', '-index_version')
+                .values_list('document_version_id', 'index_version'))
+        seen = set()
+        for vid, iv in rows:
+            if vid in seen:
+                continue
+            seen.add(vid)
+            live[vid] = iv
+    result.index_versions = {v.pk: live[v.pk] for v in chosen.values()}
 
 
 def authorized_chunk_queryset(scope: RetrievalScopeResult,
