@@ -1,22 +1,27 @@
 """
-Ordered traversal (RAG-I02-A, SARA-C01 TraversalRequest/Response).
+Ordered traversal (SP-RI04-A, SARA-C02 TraversalRequest/Response).
 
 Deterministic reading-order traversal of a pinned
 (document_version, index_version) with bounded windows and HMAC-signed
-opaque cursors bound to principal + application + pinned versions.
+opaque cursors bound to principal + application + session + pinned
+versions.
 
 Guarantees:
-- Never mixes index versions: cursor state pins document_version_id and
-  index_version_id; a mismatch is ``invalid_cursor``/``version_unavailable``.
+- Never mixes index versions: cursor state pins document_version +
+  index_version; a mismatch is ``invalid_cursor``/``forbidden``.
 - Client never supplies trusted state — only opaque tokens verified here.
 - Windows bounded by section count, token budget and byte budget.
 - Delivered ≠ analyzed: response reports what was DELIVERED; gaps and
   partial completion are explicit.
+- Cursor payloads carry ONLY opaque ids, indexes and digests — never
+  section headings, document text or user identifiers (contract 2.0
+  cursor confidentiality).
+- Sections deliver canonical ``EvidenceItem`` payloads (origin/trust/
+  provenance), not raw chunk records.
 """
 
+import hashlib
 import logging
-import time
-import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -31,6 +36,8 @@ DEFAULT_WINDOW = 8
 MAX_WINDOW = 50
 DEFAULT_MAX_WINDOW_TOKENS = 20_000
 MAX_WINDOW_TOKENS = 100_000
+DEFAULT_MAX_WINDOW_BYTES = 400_000
+MAX_WINDOW_BYTES = 1_000_000
 CURSOR_KIND = 'trv'
 CURSOR_TTL = 30 * 60
 
@@ -54,17 +61,40 @@ class TraversalWindow:
     completed_at: Optional[str] = None
 
 
-def _binding_for(user, doc_version_id: int, index_version: int,
-                 scope_key: str) -> Dict[str, Any]:
-    principal = getattr(user, 'pk', None) if user else None
-    username = getattr(user, 'username', '') if user else ''
-    return {
-        'principal': str(principal or 'anon'),
-        'user': str(username or ''),
-        'doc_version': str(doc_version_id),
-        'index_version': str(index_version),
-        'scope': scope_key,
+def _cursor_binding(user, session_id: Optional[str]) -> Dict[str, Any]:
+    """Canonical cursor binding — opaque principal id, app + session.
+
+    When no server session exists (token-authenticated API calls), the
+    binding falls back to a deterministic per-principal session scope so
+    cursors remain resumable; it is still bound to the principal.
+    """
+    from ..capabilities import ids as cid
+    pid = cid.principal_id(user)
+    if not session_id:
+        session_id = (f"sess:api:{pid}" if pid != 'principal:anonymous'
+                      else 'sess:anonymous')
+    binding = {
+        'application_id': cid.app_id(),
+        'session_id': session_id,
     }
+    if pid and pid != 'principal:anonymous':
+        binding['principal_id'] = pid
+    return binding
+
+
+def _cursor_expected(user, session_id: Optional[str],
+                     document_id: Optional[str] = None,
+                     document_version_id: Optional[str] = None,
+                     index_version_id: Optional[str] = None
+                     ) -> Dict[str, Any]:
+    expected = dict(_cursor_binding(user, session_id))
+    if document_id:
+        expected['document_id'] = document_id
+    if document_version_id:
+        expected['document_version_id'] = document_version_id
+    if index_version_id:
+        expected['index_version_id'] = index_version_id
+    return expected
 
 
 def _ordered_chunks(document_version_id: int, index_version: int,
@@ -135,13 +165,15 @@ def _scope_filter(scope: Dict[str, Any]) -> Tuple[Optional[Q], List[Dict[str, st
         p_from = int(scope.get('page_from') or 1)
         p_to = int(scope.get('page_to') or p_from)
         if p_to < p_from:
-            gaps.append({'kind': 'invalid_request', 'ref': 'range',
+            gaps.append({'kind': 'unresolved_evidence_requirement',
+                         'ref': 'range',
                          'detail': 'page_to < page_from'})
             return Q(pk__in=[]), gaps
         return (Q(page_number__gte=p_from, page_number__lte=p_to) |
                 Q(page_end__gte=p_from, page_end__lte=p_to) |
                 Q(page_number__lte=p_from, page_end__gte=p_to)), gaps
-    gaps.append({'kind': 'invalid_request', 'ref': str(stype),
+    gaps.append({'kind': 'unresolved_evidence_requirement',
+                 'ref': str(stype)[:256],
                  'detail': 'unknown traversal scope type'})
     return Q(pk__in=[]), gaps
 
@@ -151,7 +183,10 @@ def traverse(user: Any, document_id, document_version_id, index_version,
              cursor_token: Optional[str] = None,
              window: int = DEFAULT_WINDOW,
              max_window_tokens: Optional[int] = None,
+             max_window_bytes: Optional[int] = None,
              authorized_doc_ids: Optional[set] = None,
+             session_id: Optional[str] = None,
+             contract_ids: Optional[Dict[str, str]] = None,
              ) -> TraversalWindow:
     """
     Execute one bounded traversal window.
@@ -159,12 +194,19 @@ def traverse(user: Any, document_id, document_version_id, index_version,
     ``authorized_doc_ids``: the caller MUST pass the authorized document-id
     set (from scope resolution). Traversal re-verifies membership — there is
     no unauthenticated path.
+
+    ``contract_ids``: optional ``{'document_id','document_version_id',
+    'index_version_id'}`` opaque contract ids used for cursor binding and
+    the contract-shaped cursor state.
     """
     scope = scope or {'type': 'document'}
     window = max(1, min(int(window or DEFAULT_WINDOW), MAX_WINDOW))
     token_cap = min(int(max_window_tokens or DEFAULT_MAX_WINDOW_TOKENS),
                     MAX_WINDOW_TOKENS)
+    byte_cap = min(int(max_window_bytes or DEFAULT_MAX_WINDOW_BYTES),
+                   MAX_WINDOW_BYTES)
     result = TraversalWindow()
+    cids = contract_ids or {}
 
     # --- resolve + authorize the pinned version ---
     from documents.models import DocumentVersion
@@ -188,22 +230,26 @@ def traverse(user: Any, document_id, document_version_id, index_version,
         raise TraversalError('invalid_request', 'index_version must be an integer')
 
     # --- resume state ---
-    binding = _binding_for(user, doc_version.pk, index_version,
-                           f'{doc.pk}:{doc_version.pk}')
-    state: Dict[str, Any] = {}
+    binding = _cursor_binding(user, session_id)
+    expected = _cursor_expected(
+        user, session_id,
+        document_id=cids.get('document_id'),
+        document_version_id=cids.get('document_version_id'),
+        index_version_id=cids.get('index_version_id'))
     start_section_idx = 0
     if cursor_token:
         try:
             payload = cursors.verify_cursor(cursor_token, kind=CURSOR_KIND,
-                                            binding=binding)
+                                            expected=expected)
             state = payload.get('state') or {}
-            # pinned versions inside state must match request
-            if (state.get('document_version_id') != doc_version.pk or
+            # Pinned versions inside state must match request (defense in
+            # depth — the signed top-level pins are authoritative).
+            if (state.get('document_version_pk') != doc_version.pk or
                     state.get('index_version') != index_version):
                 raise cursors.CursorError('version mismatch in cursor')
             start_section_idx = int(state.get('next_section_index', 0))
         except cursors.CursorError as exc:
-            raise TraversalError('invalid_cursor', str(exc))
+            raise TraversalError(exc.code, str(exc))
 
     # --- load ordered chunks for the pinned generation ---
     scope_q, scope_gaps = _scope_filter(scope)
@@ -214,6 +260,8 @@ def traverse(user: Any, document_id, document_version_id, index_version,
         result.coverage = {'processed': 0, 'pending': 0, 'failed': 0,
                            'fraction': 1.0}
         result.completed_at = _now_iso()
+        _set_cursor_state(result, doc, doc_version, index_version,
+                          cids, total_sections=0, next_idx=0, state='complete')
         return result
 
     sections = _group_into_sections(chunks)
@@ -224,6 +272,9 @@ def traverse(user: Any, document_id, document_version_id, index_version,
         result.coverage = {'processed': total_sections, 'pending': 0,
                            'failed': 0, 'fraction': 1.0}
         result.completed_at = _now_iso()
+        _set_cursor_state(result, doc, doc_version, index_version,
+                          cids, total_sections=total_sections,
+                          next_idx=total_sections, state='complete')
         return result
 
     # --- token/byte budget enforcement ---
@@ -232,11 +283,12 @@ def traverse(user: Any, document_id, document_version_id, index_version,
     kept_sections = []
     for sec in window_sections:
         sec_tokens = sum(len((it.content or '').split()) for it in sec['items'])
-        sec_bytes = sum(len(it.content or '') for it in sec['items'])
+        sec_bytes = sum(len((it.content or '').encode('utf-8'))
+                        for it in sec['items'])
         if kept_sections and (delivered_tokens + sec_tokens > token_cap or
-                              delivered_bytes + sec_bytes > 400_000):
+                              delivered_bytes + sec_bytes > byte_cap):
             result.gaps.append({'kind': 'budget_truncated',
-                                'ref': sec['section_path'],
+                                'ref': _section_digest(sec['section_path']),
                                 'detail': 'window token/byte budget reached'})
             result.partial = True
             break
@@ -244,18 +296,22 @@ def traverse(user: Any, document_id, document_version_id, index_version,
         delivered_tokens += sec_tokens
         delivered_bytes += sec_bytes
 
-    # --- format sections ---
+    # --- format sections (contract EvidenceItems) ---
     for sec in kept_sections:
         items = []
         for c in sec['items']:
-            items.append(_chunk_to_evidence_item(c, doc))
+            item = _chunk_to_evidence_item(c, doc)
+            if item is not None:
+                items.append(item)
+        if not items:
+            continue
         result.sections.append({
             'section_id': f"sec:{doc.share_id}:{_stable_hash(sec['section_path'])[:12]}",
             'section_path': sec['section_path'][:500],
             'heading': sec['heading'],
             'page_start': sec['page_start'],
             'page_end': sec['page_end'],
-            'items': items,
+            'items': items[:200],
         })
 
     next_idx = start_section_idx + len(kept_sections)
@@ -271,40 +327,82 @@ def traverse(user: Any, document_id, document_version_id, index_version,
     if done:
         result.completed_at = _now_iso()
 
-    # --- mint next cursor bound to principal + pinned versions ---
+    # --- mint next cursor: opaque state only, canonical binding ---
     if not done:
         cursor_state = {
-            'document_version_id': doc_version.pk,
+            # Internal pins for defense-in-depth verification (ints stay
+            # server-side inside the signed payload — they are not
+            # confidential, but contract pins are also carried top-level).
+            'document_version_pk': doc_version.pk,
             'index_version': index_version,
-            'section_path': kept_sections[-1]['section_path'] if kept_sections else '',
-            'last_delivered_item_ref': (
-                f"ev:{doc.share_id}:{(kept_sections[-1]['items'][-1].content_hash or '')[:16]}"
-                if kept_sections and kept_sections[-1]['items'] else ''),
             'next_section_index': next_idx,
-            'processed_sections': [s['section_path'] for s in kept_sections],
-            'pending_sections': [s['section_path'] for s in sections[next_idx:next_idx + 100]],
-            'failed_sections': [],
+            'sections_processed': processed,
+            'sections_total': total_sections,
+            'last_section_digest': _section_digest(
+                kept_sections[-1]['section_path']) if kept_sections else '',
             'state': 'partial' if result.partial else 'in_progress',
         }
         result.next_cursor = cursors.mint_cursor(
-            CURSOR_KIND, cursor_state, binding=binding, ttl_seconds=CURSOR_TTL)
-        result.cursor_state = cursor_state
+            CURSOR_KIND, cursor_state, binding=binding,
+            document_id=cids.get('document_id'),
+            document_version_id=cids.get('document_version_id'),
+            index_version_id=cids.get('index_version_id'),
+            ttl_seconds=CURSOR_TTL)
+        # Response-side cursor state is the CONTRACT shape — opaque
+        # digests only, never section headings or content.
+        _set_cursor_state(
+            result, doc, doc_version, index_version, cids,
+            sections=sections, next_idx=next_idx,
+            state='partial' if result.partial else 'in_progress')
     else:
-        result.cursor_state = {
-            'document_version_id': doc_version.pk,
-            'index_version': index_version,
-            'section_path': '',
-            'next_section_index': total_sections,
-            'processed_sections': [],
-            'pending_sections': [],
-            'failed_sections': [],
-            'state': 'complete',
-        }
+        _set_cursor_state(result, doc, doc_version, index_version,
+                          cids, total_sections=total_sections,
+                          next_idx=total_sections, state='complete')
     return result
 
 
+def _set_cursor_state(result: TraversalWindow, doc, doc_version,
+                      index_version: int, cids: Dict[str, str],
+                      state: str, sections: Optional[List[Dict[str, Any]]] = None,
+                      total_sections: int = 0, next_idx: int = 0) -> None:
+    """Contract-shaped TraversalCursorState (no confidential content).
+
+    ``processed_sections``/``pending_sections`` carry opaque digests of
+    section paths — enough for a client to correlate progress without
+    exposing document structure text.
+    """
+    from ..capabilities import ids as cid
+    processed_digests = []
+    pending_digests = []
+    last_digest = ''
+    if sections is not None:
+        processed_digests = [_section_digest(s['section_path'])
+                             for s in sections[:next_idx]][:100]
+        pending_digests = [_section_digest(s['section_path'])
+                           for s in sections[next_idx:next_idx + 100]]
+        if next_idx > 0 and sections[next_idx - 1]['section_path']:
+            last_digest = _section_digest(sections[next_idx - 1]['section_path'])
+    state_out = {
+        'document_id': cids.get('document_id') or cid.doc_id(doc),
+        'document_version_id': (cids.get('document_version_id')
+                                or cid.docver_id(doc, doc_version)),
+        'index_version_id': (cids.get('index_version_id')
+                             or cid.idxver_id(doc_version.pk, index_version)),
+        'section_path': last_digest or 'document',
+        'processed_sections': processed_digests,
+        'pending_sections': pending_digests,
+        'failed_sections': [],
+        'state': state,
+    }
+    result.cursor_state = state_out
+
+
+def _section_digest(section_path: str) -> str:
+    """Opaque digest of a section path — safe inside client-visible state."""
+    return hashlib.sha256((section_path or '').encode()).hexdigest()[:16]
+
+
 def _stable_hash(text: str) -> str:
-    import hashlib
     return hashlib.sha256((text or '').encode()).hexdigest()
 
 
@@ -313,27 +411,7 @@ def _now_iso() -> str:
     return timezone.now().isoformat()
 
 
-def _chunk_to_evidence_item(chunk: DocumentChunk, doc) -> Dict[str, Any]:
-    """Serialize a chunk as contract-shaped evidence content (internal)."""
-    meta = chunk.metadata or {}
-    return {
-        'evidence_id': f"ev:{doc.share_id}:{(chunk.content_hash or '')[:16] or chunk.pk}",
-        'chunk_id': chunk.pk,
-        'chunk_index': chunk.chunk_index,
-        'content': chunk.content or '',
-        'content_hash': chunk.content_hash or '',
-        'hash_algorithm': 'sha256',
-        'chunk_type': chunk.chunk_type,
-        'page_number': chunk.page_number,
-        'page_end': chunk.page_end,
-        'slide_number': chunk.slide_number,
-        'section_heading': chunk.section_heading,
-        'section_path': meta.get('section_path') or [],
-        'source_kind': meta.get('source_kind', 'native_text'),
-        'extraction_quality': meta.get('extraction_quality', 'verified'),
-        'pipeline_version': meta.get('pipeline_version', ''),
-        'index_version': getattr(chunk, 'index_version', 0),
-        'document_version_id': chunk.document_version_id,
-        'document_id': doc.pk,
-        'document_share_id': str(doc.share_id),
-    }
+def _chunk_to_evidence_item(chunk: DocumentChunk, doc) -> Optional[Dict[str, Any]]:
+    """Serialize a chunk as a contract EvidenceItem (canonical 2.0 shape)."""
+    from ..capabilities.serializers import chunk_to_evidence_item as ser_item
+    return ser_item(chunk, doc)

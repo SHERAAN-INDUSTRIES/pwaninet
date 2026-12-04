@@ -30,8 +30,11 @@ from . import serializers as ser
 
 logger = logging.getLogger(__name__)
 
-CONTRACT_VERSION = '1.0'
-PROVIDER_PIPELINE = 'rag-i02-a-v1'
+CONTRACT_VERSION = '2.0'
+# Contract 2.0: 1.0 payloads MUST be rejected with `unsupported_version` —
+# there is no silent 1.0↔2.0 compatibility. Only 2.0 is served.
+SUPPORTED_CONTRACT_VERSIONS = ('2.0',)
+PROVIDER_PIPELINE = 'rag-i02-a-v2'
 
 # Payload fields that must NEVER appear in a model-visible payload.
 _FORBIDDEN_PAYLOAD_KEYS = {
@@ -75,26 +78,45 @@ class SaraCapabilityService:
     # ------------------------------------------------------------------
     def execute(self, capability: str, payload: Dict[str, Any], user: Any,
                 request_id: str = '', correlation_id: str = '',
+                session_id: Optional[str] = None,
+                offered_contract_version: Optional[str] = None,
                 ) -> Dict[str, Any]:
         """
         Execute one capability. Returns a CapabilityResponseEnvelope-shaped
         dict (status ok|partial|error + payload/error).
+
+        Contract-version negotiation happens BEFORE dispatch: an offered
+        version outside ``SUPPORTED_CONTRACT_VERSIONS`` fails closed with
+        ``unsupported_version`` — never a silent downgrade.
         """
         envelope = {
             'contract_version': CONTRACT_VERSION,
             'capability': capability,
-            'request_id': request_id or _req_id(),
             'status': 'ok',
         }
-        if correlation_id:
-            envelope['correlation_id'] = correlation_id
         envelope['provenance'] = {
             'provider_id': cid.provider_id(),
             'capability': capability,
             'pipeline_revision': PROVIDER_PIPELINE,
             'generated_at': timezone.now().isoformat(),
         }
+        self._session_id = session_id
+        # Envelope ids are contract-namespaced (req:/corr:); normalize
+        # transport-supplied values rather than emitting invalid ids.
+        envelope['request_id'] = _namespaced_id(request_id, 'req') or _req_id()
+        correlation_id = _namespaced_id(correlation_id, 'corr')
+        if correlation_id:
+            envelope['correlation_id'] = correlation_id
         try:
+            offered = (offered_contract_version
+                       or (payload or {}).get('contract_version'))
+            negotiated = _negotiated_version(offered)
+            if negotiated is None:
+                raise CapabilityError(
+                    'unsupported_version',
+                    f'contract version {offered!r} is not supported; '
+                    f'supported: {", ".join(SUPPORTED_CONTRACT_VERSIONS)}')
+            envelope['contract_version'] = negotiated
             self._reject_identity_fields(payload)
             if capability not in SUPPORTED_CAPABILITIES:
                 raise CapabilityError('invalid_request',
@@ -114,7 +136,7 @@ class SaraCapabilityService:
             envelope['error'] = _err(exc.code, exc.message)
         except cursors.CursorError as exc:
             envelope['status'] = 'error'
-            envelope['error'] = _err('invalid_cursor', str(exc))
+            envelope['error'] = _err(exc.code, str(exc))
         except Exception as exc:  # noqa: BLE001
             logger.exception('capability %s failed', capability)
             envelope['status'] = 'error'
@@ -139,15 +161,17 @@ class SaraCapabilityService:
         limit = max(1, min(limit, 100))
         sort = payload.get('sort') or 'updated_desc'
 
-        # Resume cursor for list pagination.
+        # Resume cursor for list pagination (canonical binding).
         start_offset = 0
+        session_id = getattr(self, '_session_id', None)
         if pagination.get('cursor'):
             try:
-                state = cursors.cursor_state(pagination['cursor'], 'lst',
-                                             _list_binding(user))
+                state = cursors.cursor_state(
+                    pagination['cursor'], 'lst',
+                    _cursor_expected_for(user, session_id))
                 start_offset = int(state.get('offset', 0))
             except cursors.CursorError as exc:
-                raise CapabilityError('invalid_cursor', str(exc))
+                raise CapabilityError(exc.code, str(exc))
 
         scope_res = scope_mod.resolve_retrieval_scope(user, {'kind': 'auto'},
                                                       filters=self._list_filters(filters))
@@ -168,13 +192,15 @@ class SaraCapabilityService:
                 from documents.models import DocumentVersion
                 v = DocumentVersion.objects.filter(pk=version).first()
             iv = scope_res.index_versions.get(version, 0) if version else 0
-            refs.append(ser.document_reference(doc, v, iv,
-                                               coverage_state='complete'))
+            refs.append(ser.document_reference(
+                doc, v, iv,
+                coverage_state=ser.coverage_state_for(doc, v, iv)))
         body = {'documents': refs}
         next_offset = start_offset + len(page)
         if next_offset < len(docs):
             body['next_cursor'] = cursors.mint_cursor(
-                'lst', {'offset': next_offset}, _list_binding(user))
+                'lst', {'offset': next_offset},
+                _cursor_binding_for(user, session_id))
         return 'ok', body, {}
 
     # ------------------------------------------------------------------
@@ -327,7 +353,8 @@ class SaraCapabilityService:
                                            str(getattr(r, 'object_id', '')),
                                            'content not representable as contract evidence'))
 
-        # Sufficiency → contract shape.
+        # Sufficiency → contract shape (unresolved refs must be strings
+        # when present — null is not schema-valid).
         suff = result.sufficiency
         sufficiency_payload = {
             'state': suff.state if suff else 'unknown',
@@ -335,7 +362,14 @@ class SaraCapabilityService:
             'unique_documents': suff.unique_documents if suff else 0,
             'evidence_count': suff.evidence_count if suff else 0,
             'reasons': (suff.reasons if suff else [])[:50],
-            'unresolved': (suff.unresolved if suff else [])[:50],
+            'unresolved': [
+                {k: v for k, v in {
+                    'kind': u.get('kind', 'needs_wider_scope'),
+                    'detail': str(u.get('detail', ''))[:500] or 'unspecified',
+                    'ref': (str(u['ref'])[:256] if u.get('ref') else None),
+                }.items() if v is not None}
+                for u in (suff.unresolved if suff else [])[:50]
+            ],
         }
 
         status = 'ok'
@@ -351,14 +385,7 @@ class SaraCapabilityService:
             'evidence': evidence[:200],
             'coverage': result.coverage[:100],
             'sufficiency': sufficiency_payload,
-            'budget': {
-                'max_calls': 4, 'calls_used': 1,
-                'max_iterations': 1, 'iterations_used': 1,
-                'deadline_ms': 10000,
-                'elapsed_ms': int(result.elapsed_ms),
-                'embedding_calls': result.budget.get('embedding_calls', 0),
-                'cache_hits': 0,
-            },
+            'budget': _budget_report(payload.get('budget'), result),
             'partial': status == 'partial',
             'gaps': gaps[:500],
             'widening_path': result.widening_path[:20],
@@ -389,14 +416,28 @@ class SaraCapabilityService:
                 break
         if chosen is None and manifests:
             chosen = manifests[0]
-        coverage = ser.manifest_to_coverage(chosen, doc) if chosen else {
-            'document': ser.document_reference(doc, version, iv),
-            'manifest_state': 'pending',
-            'index_version_id': cid.idxver_id(version.pk, iv),
-            'gaps': [],
-        }
-        return 'ok', {'contract_version': CONTRACT_VERSION,
-                      'coverage': coverage}, {}
+        if chosen is not None:
+            coverage = ser.manifest_to_coverage_report(chosen, doc)
+        else:
+            # No manifest → honest 'unknown' coverage report, never a
+            # fabricated 'complete'.
+            coverage = {
+                'contract_version': CONTRACT_VERSION,
+                'document_id': cid.doc_id(doc),
+                'document_version_id': cid.docver_id(doc, version),
+                'index_version_id': cid.idxver_id(version.pk, iv),
+                'state': 'unknown',
+                'pages': [],
+                'extracted_elements': 0,
+                'expected_chunks': 0,
+                'persisted_chunks': 0,
+                'chunking_complete': False,
+                'lexically_indexed_chunks': 0,
+                'embedded_chunks': 0,
+                'indexing_complete': False,
+                'extraction_complete': False,
+            }
+        return 'ok', {'coverage': coverage}, {}
 
     # ------------------------------------------------------------------
     # documents.structure
@@ -459,24 +500,41 @@ class SaraCapabilityService:
     # documents.traverse
     # ------------------------------------------------------------------
     def _cap_documents_traverse(self, payload, user):
+        # Canonical TraversalRequest (contract 2.0): pinned ids at top
+        # level. The legacy ``document`` pin shape is still accepted for
+        # in-flight consumers but canonical ids take precedence.
         pin = payload.get('document') or {}
-        doc, version = self._resolve_pin(pin, user, require_auth=True)
+        doc_id_str = payload.get('document_id') or pin.get('document_id')
+        docver_id_str = (payload.get('document_version_id')
+                         or pin.get('document_version_id'))
+        idxver_id_str = (payload.get('index_version_id')
+                         or pin.get('index_version_id'))
+        doc, version = self._resolve_ids_pin(
+            doc_id_str, docver_id_str, user, require_auth=True)
         scope = payload.get('scope') or {'type': 'document'}
         cursor_token = payload.get('cursor')
         window = int(payload.get('window') or 8)
         max_tokens = payload.get('max_window_tokens')
+        max_bytes = payload.get('max_window_bytes')
 
         # Contract pins index_version explicitly.
-        iv_scope, iv_val = cid.idxver_parse(pin.get('index_version_id', ''))
+        iv_scope, iv_val = cid.idxver_parse(idxver_id_str or '')
         index_version = iv_val if iv_val is not None else self._live_index_version(version)
 
         auth_ids = self._authorized_doc_ids(user)
+        contract_ids = {
+            'document_id': doc_id_str or cid.doc_id(doc),
+            'document_version_id': docver_id_str or cid.docver_id(doc, version),
+            'index_version_id': idxver_id_str or cid.idxver_id(version.pk, index_version),
+        }
         try:
             res = traversal.traverse(
                 user, doc.pk, version.pk, index_version,
                 scope=scope, cursor_token=cursor_token, window=window,
-                max_window_tokens=max_tokens,
-                authorized_doc_ids=auth_ids)
+                max_window_tokens=max_tokens, max_window_bytes=max_bytes,
+                authorized_doc_ids=auth_ids,
+                session_id=getattr(self, '_session_id', None),
+                contract_ids=contract_ids)
         except traversal.TraversalError:
             raise
 
@@ -489,15 +547,19 @@ class SaraCapabilityService:
             'cursor': res.cursor_state,
             'coverage': res.coverage,
             'done': res.done,
-            'gaps': res.gaps[:500],
+            'gaps': [ser.result_gap(g.get('kind', 'uncertain_region'),
+                                    g.get('ref', ''), g.get('detail', ''))
+                     for g in res.gaps][:500],
         }
         if res.next_cursor:
             body['next_cursor'] = res.next_cursor
         if res.completed_at:
             body['completed_at'] = res.completed_at
+        if res.partial:
+            body['partial'] = {'partial': True, 'gaps': body['gaps']}
         extra = {}
         if status == 'partial':
-            extra['partial'] = {'partial': True, 'gaps': res.gaps[:500]}
+            extra['partial'] = {'partial': True, 'gaps': body['gaps']}
         return status, body, extra
 
     # ------------------------------------------------------------------
@@ -511,8 +573,11 @@ class SaraCapabilityService:
         window = int(payload.get('window') or 2)
         window = max(1, min(window, 10))
 
-        # Resolve evidence ids → chunks (authorized only).
-        chunks = self._chunks_from_evidence_ids(evidence_ids, user)
+        # Resolve evidence ids → chunks (authorized only). Anchors that do
+        # not resolve are reported in unresolved_refs — never silently
+        # substituted with unrelated content.
+        chunks, resolved_ids, unresolved_ids = self._chunks_from_evidence_ids(
+            evidence_ids, user)
         if not chunks:
             raise CapabilityError('not_found',
                                   'no accessible evidence matched the ids')
@@ -521,21 +586,54 @@ class SaraCapabilityService:
         exp = expansion.expand_around(
             chunks, direction=direction, window=window,
             max_items=50, max_tokens=8000, authorized_ids=auth_ids)
-        items = []
-        for c in exp.items:
-            item = ser.chunk_to_evidence_item(c)
-            if item:
-                items.append(item)
+
+        # Contract 2.0 response: sections of EvidenceItems + anchor report.
+        sections = self._expanded_to_sections(exp.items)
         body = {
-            'contract_version': CONTRACT_VERSION,
-            'expanded': items[:200],
-            'relations': {str(k): v for k, v in list(exp.expanded_from.items())[:200]},
-            'gaps': [ser.result_gap(g['kind'], g['ref'], g.get('detail', ''))
-                     for g in exp.gaps][:100],
+            'sections': sections[:50],
+            'resolved_anchors': len(resolved_ids),
+            'unresolved_refs': unresolved_ids[:50],
         }
-        return ('partial' if exp.gaps else 'ok'), body, \
-            ({'partial': {'partial': True,
-                          'gaps': body['gaps']}} if exp.gaps else {})
+        gaps = [ser.result_gap(g.get('kind', 'uncertain_region'),
+                               g.get('ref', ''), g.get('detail', ''))
+                for g in exp.gaps][:100]
+        status = 'partial' if gaps else 'ok'
+        extra = {}
+        if status == 'partial':
+            extra['partial'] = {'partial': True, 'gaps': gaps}
+        return status, body, extra
+
+    def _expanded_to_sections(self, chunks) -> List[Dict[str, Any]]:
+        """Group expanded chunks into contract EvidenceSection objects."""
+        groups: Dict[tuple, Dict[str, Any]] = {}
+        order: List[tuple] = []
+        for c in chunks:
+            item = ser.chunk_to_evidence_item(c)
+            if item is None:
+                continue
+            doc = c.document
+            meta = c.metadata or {}
+            spath = '|'.join(meta.get('section_path') or []) or \
+                f"chunk-{c.chunk_index}"
+            key = (str(doc.share_id), spath)
+            if key not in groups:
+                groups[key] = {
+                    'section_id': cid.section_id(doc, spath),
+                    'section_path': spath[:500],
+                    'heading': str(c.section_heading or doc.title or 'Section')[:500],
+                    'page_start': c.page_number,
+                    'page_end': c.page_end or c.page_number,
+                    'items': [],
+                }
+                order.append(key)
+            groups[key]['items'].append(item)
+        sections = [groups[k] for k in order]
+        for s in sections:
+            s['items'] = s['items'][:200]
+            if not s.get('page_start'):
+                s.pop('page_start', None)
+                s.pop('page_end', None)
+        return sections[:50]
 
     # ------------------------------------------------------------------
     # documents.inspect — consent/egress gated; explicit unsupported errors
@@ -543,22 +641,23 @@ class SaraCapabilityService:
     def _cap_documents_inspect(self, payload, user):
         mode = payload.get('inspect')
         if mode == 'render':
-            # Safe local render: return page metadata only, no pixels/egress.
+            # Safe local render: metadata-only descriptor (no pixels/egress).
+            # Contract InspectResult kind 'render' — no artifact is emitted
+            # because no rasterizer is wired; media_type describes the
+            # descriptor payload, not an image.
             pin = payload.get('document') or {}
             doc, version = self._resolve_pin(pin, user, require_auth=True)
             page = int(payload.get('page') or 1)
-            chunk = (DocumentChunk.objects
-                     .filter(document_version=version, is_active=True,
-                             page_number__lte=page)
-                     .filter(models_q_page_end(page))
-                     .order_by('chunk_index').first())
             return 'ok', {
-                'contract_version': CONTRACT_VERSION,
                 'document': ser.document_reference(doc, version,
                                                    self._live_index_version(version)),
                 'page': page,
-                'available': chunk is not None,
-                'note': 'metadata-only render descriptor; pixel/VLM egress not enabled',
+                'index_version_id': cid.idxver_id(version.pk,
+                                                  self._live_index_version(version)),
+                'result': {
+                    'kind': 'render',
+                    'media_type': 'application/json',
+                },
             }, {}
         # VLM/OCR-region egress is consent-gated and not enabled in this build.
         raise CapabilityError(
@@ -664,6 +763,22 @@ class SaraCapabilityService:
                 return val
         return self._live_index_version(version)
 
+    def _resolve_ids_pin(self, doc_id_str, docver_id_str, user,
+                         require_auth=True):
+        """Resolve contract id strings → (doc, version); authz-checked."""
+        doc = self._doc_from_contract_id(doc_id_str)
+        if doc is None or (require_auth and not self._is_authorized(user, doc)):
+            raise CapabilityError('not_found',
+                                  'document not found or not accessible')
+        version = (self._resolve_version(
+            doc, {'pin': 'version',
+                  'document_version_id': docver_id_str})
+            if docver_id_str else self._latest_version(doc))
+        if version is None:
+            raise CapabilityError('version_unavailable',
+                                  'document has no indexable version')
+        return doc, version
+
     def _resolve_pin(self, pin: Dict[str, Any], user, require_auth=True):
         """Resolve a DocumentVersionPin → (doc, version); authz-checked."""
         doc = self._doc_from_contract_id(pin.get('document_id')) \
@@ -738,12 +853,18 @@ class SaraCapabilityService:
         return out
 
     def _chunks_from_evidence_ids(self, evidence_ids: List[str], user):
-        """Map ev:/cit: ids → authorized chunks."""
+        """Map ev:/cit: ids → (authorized chunks, resolved ids, unresolved ids).
+
+        An anchor whose content hash does not match any chunk is reported
+        unresolved — it is NEVER substituted with an unrelated chunk.
+        """
         from documents.models import Document
         out = []
+        resolved, unresolved = [], []
         auth_ids = self._authorized_doc_ids(user)
         for eid in evidence_ids[:50]:
             eid = str(eid)
+            matched = False
             for prefix in ('ev:', 'cit:'):
                 if eid.startswith(prefix):
                     body = eid[len(prefix):]
@@ -757,16 +878,14 @@ class SaraCapabilityService:
                              .order_by('-document_version__version_number',
                                        'index_version', 'chunk_index')
                              .first())
-                    if chunk is None:
-                        chunk = (DocumentChunk.objects
-                                 .filter(document=doc, is_active=True)
-                                 .order_by('-document_version__version_number',
-                                           'index_version', 'chunk_index')
-                                 .first())
                     if chunk is not None:
                         out.append(chunk)
+                        resolved.append(eid)
+                        matched = True
                     break
-        return out
+            if not matched:
+                unresolved.append(eid)
+        return out, resolved, unresolved
 
 
 def _req_id() -> str:
@@ -774,9 +893,57 @@ def _req_id() -> str:
     return f"req:{_u.uuid4()}"
 
 
-def _list_binding(user) -> Dict[str, Any]:
-    return {'principal': str(getattr(user, 'pk', None) or 'anon'),
-            'user': str(getattr(user, 'username', '') or '')}
+def _negotiated_version(offered: Optional[str]) -> Optional[str]:
+    """Mirror of the TS ``negotiatedContractVersion``: absent → latest;
+    supported → itself; anything else → None (caller fails closed)."""
+    if offered is None or offered == '':
+        return CONTRACT_VERSION
+    return offered if offered in SUPPORTED_CONTRACT_VERSIONS else None
+
+
+def _namespaced_id(value: Optional[str], prefix: str) -> Optional[str]:
+    """Normalize a transport id to the contract ``<prefix>:<value>`` form."""
+    if not value:
+        return None
+    value = str(value).strip()
+    if not value:
+        return None
+    if value.startswith(f'{prefix}:'):
+        return value[:256]
+    # Wrap rather than reject: the caller's correlation intent is preserved
+    # inside the contract namespace.
+    return f'{prefix}:{value}'[:256]
+
+
+def _budget_report(requested: Optional[Dict[str, Any]],
+                   result) -> Dict[str, Any]:
+    """RetrievalBudgetReport — echoes the caller budget honestly."""
+    req = requested or {}
+    internal = getattr(result, 'budget', {}) or {}
+    return {
+        'max_calls': max(1, min(int(req.get('max_calls') or 4), 20)),
+        'calls_used': 1,
+        'max_iterations': max(1, min(int(req.get('max_iterations') or 1), 6)),
+        'iterations_used': 1,
+        'deadline_ms': max(1, min(int(req.get('deadline_ms') or 10_000), 120_000)),
+        'elapsed_ms': int(getattr(result, 'elapsed_ms', 0) or 0),
+        'embedding_calls': int(internal.get('embedding_calls', 0) or 0),
+        'cache_hits': int(internal.get('cache_hits', 0) or 0),
+    }
+
+
+def _cursor_binding_for(user, session_id: Optional[str]) -> Dict[str, Any]:
+    """Canonical cursor binding context (application + session + principal)."""
+    from ..hybrid import traversal as _tr
+    return _tr._cursor_binding(user, session_id)
+
+
+def _cursor_expected_for(user, session_id: Optional[str],
+                         document_id=None, document_version_id=None,
+                         index_version_id=None) -> Dict[str, Any]:
+    from ..hybrid import traversal as _tr
+    return _tr._cursor_expected(user, session_id, document_id,
+                                document_version_id, index_version_id)
 
 
 def models_q_page_end(page: int):

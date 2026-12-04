@@ -91,34 +91,58 @@ class Base(TestCase):
             metadata=m)
 
 
+_BINDING = {'application_id': 'app:vasto', 'session_id': 'sess:test:1',
+            'principal_id': 'principal:user:1'}
+_EXPECTED = dict(_BINDING)
+
+
 class CursorTestCase(Base):
     def test_roundtrip(self):
         tok = cursors.mint_cursor('trv', {'next_section_index': 3},
-                                  {'principal': '1', 'doc_version': '9'})
-        payload = cursors.verify_cursor(tok, kind='trv',
-                                        binding={'principal': '1'})
+                                  _BINDING)
+        payload = cursors.verify_cursor(tok, kind='trv', expected=_EXPECTED)
         self.assertEqual(payload['state']['next_section_index'], 3)
+        self.assertEqual(payload['binding']['application_id'], 'app:vasto')
 
     def test_tamper_rejected(self):
-        tok = cursors.mint_cursor('trv', {'a': 1}, {'principal': '1'})
+        tok = cursors.mint_cursor('trv', {'a': 1}, _BINDING)
         bad = tok[:-2] + ('AA' if not tok.endswith('AA') else 'BB')
         with self.assertRaises(cursors.CursorError):
             cursors.verify_cursor(bad, kind='trv')
 
     def test_binding_mismatch(self):
-        tok = cursors.mint_cursor('trv', {'a': 1}, {'principal': '1'})
+        tok = cursors.mint_cursor('trv', {'a': 1}, _BINDING)
+        with self.assertRaises(cursors.CursorError) as ctx:
+            cursors.verify_cursor(tok, kind='trv',
+                                  expected={**_EXPECTED,
+                                            'principal_id': 'principal:user:2'})
+        self.assertEqual(ctx.exception.code, 'forbidden')
+
+    def test_session_mismatch(self):
+        tok = cursors.mint_cursor('trv', {'a': 1}, _BINDING)
         with self.assertRaises(cursors.CursorError):
-            cursors.verify_cursor(tok, kind='trv', binding={'principal': '2'})
+            cursors.verify_cursor(tok, kind='trv',
+                                  expected={**_EXPECTED,
+                                            'session_id': 'sess:test:other'})
 
     def test_kind_mismatch(self):
-        tok = cursors.mint_cursor('lst', {'offset': 5}, {'principal': '1'})
+        tok = cursors.mint_cursor('lst', {'offset': 5}, _BINDING)
         with self.assertRaises(cursors.CursorError):
             cursors.verify_cursor(tok, kind='trv')
 
     def test_expired(self):
-        tok = cursors.mint_cursor('trv', {'a': 1}, {'principal': '1'}, ttl_seconds=-10)
-        with self.assertRaises(cursors.CursorError):
+        tok = cursors.mint_cursor('trv', {'a': 1}, _BINDING, ttl_seconds=-10)
+        with self.assertRaises(cursors.CursorError) as ctx:
             cursors.verify_cursor(tok, kind='trv')
+        self.assertEqual(ctx.exception.code, 'cursor_expired')
+
+    def test_version_pin_mismatch(self):
+        tok = cursors.mint_cursor('trv', {'a': 1}, _BINDING,
+                                  document_id='doc:abc')
+        with self.assertRaises(cursors.CursorError):
+            cursors.verify_cursor(tok, kind='trv',
+                                  expected={**_EXPECTED,
+                                            'document_id': 'doc:other'})
 
 
 class ScopeTestCase(Base):
@@ -383,7 +407,9 @@ class TraversalTestCase(Base):
         res = traversal.traverse(self.user, doc.pk, ver.pk, 0,
                                  scope={'type': 'range', 'page_from': 2, 'page_to': 3},
                                  window=10, authorized_doc_ids={doc.pk})
-        pages = {it['page_number'] for s in res.sections for it in s['items']}
+        pages = {it['provenance']['page_number']
+                 for s in res.sections for it in s['items']
+                 if it['provenance'].get('page_number') is not None}
         self.assertTrue(all(2 <= p <= 3 for p in pages))
 
     def test_version_pinning_no_mix(self):
@@ -394,8 +420,9 @@ class TraversalTestCase(Base):
         # traverse v1 → only v1 chunks
         res = traversal.traverse(self.user, doc.pk, ver.pk, 0, window=50,
                                  authorized_doc_ids={doc.pk})
-        vids = {it['document_version_id'] for s in res.sections for it in s['items']}
-        self.assertEqual(vids, {ver.pk})
+        vids = {it['provenance']['document_version_id']
+                for s in res.sections for it in s['items']}
+        self.assertEqual(vids, {f"docver:{doc.share_id}:v{ver.version_number}"})
 
 
 class SufficiencyTestCase(Base):
@@ -430,11 +457,11 @@ class CapabilityTestCase(Base):
     def test_retrieve_hybrid_bundle(self):
         doc, ver = self._ready_doc_with_chunks()
         env = self._env('documents.retrieve', {
-            'contract_version': '1.0', 'query': 'vectors and bases',
+            'contract_version': '2.0', 'query': 'vectors and bases',
             'mode': 'hybrid', 'limit': 5})
         self.assertEqual(env['status'], 'ok', env.get('error'))
         body = env['payload']
-        self.assertEqual(body['contract_version'], '1.0')
+        self.assertEqual(body['contract_version'], '2.0')
         self.assertIn('evidence', body)
         self.assertIn('sufficiency', body)
         self.assertTrue(body['evidence'])
@@ -447,9 +474,17 @@ class CapabilityTestCase(Base):
 
     def test_identity_fields_rejected(self):
         env = self._env('documents.retrieve', {
-            'contract_version': '1.0', 'query': 'x', 'principal': {'user_id': 'evil'}})
+            'contract_version': '2.0', 'query': 'x',
+            'principal': {'user_id': 'evil'}})
         self.assertEqual(env['status'], 'error')
         self.assertEqual(env['error']['code'], 'invalid_request')
+
+    def test_unsupported_version_rejected(self):
+        env = self._env('documents.list', {'contract_version': '0.9'})
+        self.assertEqual(env['status'], 'error')
+        self.assertEqual(env['error']['code'], 'unsupported_version')
+        env = self._env('documents.list', {'contract_version': '1.0'})
+        self.assertEqual(env['error']['code'], 'unsupported_version')
 
     def test_cross_user_no_oracle(self):
         priv, _ = self.mkdoc('Private', visibility='private', uploaded_by=self.user)
@@ -543,7 +578,8 @@ class CapabilityTestCase(Base):
         env = self._env('documents.expand', {
             'evidence_ids': [eid], 'direction': 'neighbors', 'window': 1})
         self.assertIn(env['status'], ('ok', 'partial'))
-        self.assertTrue(env['payload']['expanded'])
+        self.assertTrue(env['payload']['sections'])
+        self.assertEqual(env['payload']['resolved_anchors'], 1)
 
     def test_coverage_pending_without_manifest(self):
         doc, ver = self._ready_doc_with_chunks()
