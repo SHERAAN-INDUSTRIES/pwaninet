@@ -6,6 +6,7 @@ the configured EmbeddingProvider, and stores them in PostgreSQL/pgvector.
 """
 
 import logging
+import time
 from typing import Dict, Any, Optional, List
 from celery import shared_task
 from django.conf import settings
@@ -14,6 +15,7 @@ from django.db import transaction
 from documents.models import Document, DocumentVersion
 from ..models import DocumentChunk
 from ..ai.embeddings.factory import get_embedding_provider
+from ..ai.embeddings.selfhosted import SelfHostedEmbeddingProvider
 from ..ai.embeddings.base import (
     BaseEmbeddingProvider,
     EmbeddingProviderError,
@@ -127,12 +129,26 @@ def embed_document_version(
         academic_prefix = ''
     total_embedded = 0
 
+    # RAG-I03: give the self-hosted client a monotonic deadline derived from
+    # the Celery hard time limit so spark-vector can abandon queued slices
+    # for work that can no longer finish. Other providers keep their
+    # existing signatures (no deadline kwarg).
+    embed_deadline = None
+    if isinstance(provider, SelfHostedEmbeddingProvider):
+        budget = max(60, int(getattr(settings, 'CELERY_TASK_TIME_LIMIT', 1800)) - 300)
+        embed_deadline = time.monotonic() + budget
+
     for batch in _chunk_batch_generator(chunks_to_embed, batch_size):
         texts = [f"{academic_prefix} {c.content}" if academic_prefix else c.content
                  for c in batch]
 
         try:
-            vectors = provider.embed_texts(texts, task_type="RETRIEVAL_DOCUMENT")
+            if embed_deadline is not None:
+                vectors = provider.embed_texts(
+                    texts, task_type="RETRIEVAL_DOCUMENT", deadline=embed_deadline
+                )
+            else:
+                vectors = provider.embed_texts(texts, task_type="RETRIEVAL_DOCUMENT")
 
         except EmbeddingConfigurationError as e:
             logger.error(f"[PWANIMATE-EMBEDDINGS] Configuration error during embedding: {e}")
