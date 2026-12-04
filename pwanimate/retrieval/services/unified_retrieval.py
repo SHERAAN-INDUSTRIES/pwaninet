@@ -19,6 +19,12 @@ from pwanimate.retrieval.types import (
 from pwanimate.retrieval.services.document_retrieval import DocumentSemanticRetrievalService
 from pwanimate.retrieval.adapters.pwaninet_search import pwaninetSearchAdapter
 
+
+def hybrid_enabled() -> bool:
+    """Feature flag for the RAG-I02-A hybrid retrieval path (rollback switch)."""
+    from django.conf import settings
+    return bool(getattr(settings, 'PWANIMATE_HYBRID_RETRIEVAL_ENABLED', True))
+
 logger = logging.getLogger(__name__)
 
 
@@ -71,10 +77,32 @@ class UnifiedRetrievalService:
             source_start = time.perf_counter()
             source_results: List[RetrievalResult] = []
             degraded = False
+            leg_metrics = {}
 
             try:
                 if source == SourceType.DOCUMENT:
-                    if mode == RetrievalMode.SEMANTIC:
+                    hybrid_handled = False
+                    if mode == RetrievalMode.HYBRID and hybrid_enabled():
+                        try:
+                            from pwanimate.retrieval.hybrid.service import (
+                                HybridRetrievalService,
+                            )
+                            hres = HybridRetrievalService().retrieve(
+                                query, request.user, mode='hybrid',
+                                limit=max(1, int(request.limit or 10)),
+                                filters=request.filters or {})
+                            source_results = hres.results
+                            degraded = bool(hres.degraded)
+                            leg_metrics['hybrid'] = hres.budget
+                            hybrid_handled = True
+                        except Exception as hybrid_exc:
+                            degraded = True
+                            logger.warning(
+                                'Hybrid retrieval failed; falling back to legacy path: %s',
+                                hybrid_exc, exc_info=True)
+                    if hybrid_handled:
+                        pass
+                    elif mode == RetrievalMode.SEMANTIC:
                         source_results = self.document_service.retrieve(request)
                     elif mode == RetrievalMode.LEXICAL:
                         source_results = self.search_adapter.search_documents_lexical(request)
@@ -183,6 +211,7 @@ class UnifiedRetrievalService:
                 "count": len(source_results),
                 "duration_ms": source_duration_ms,
                 "degraded": degraded,
+                **leg_metrics,
             }
             combined_results.extend(source_results)
 

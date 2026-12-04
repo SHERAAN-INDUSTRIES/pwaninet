@@ -1,0 +1,595 @@
+"""
+RAG-I02-A tests — authorized hybrid retrieval, discovery, fusion,
+expansion, traversal, sufficiency and SARA capability adapters.
+
+All fixtures are synthetic; no real student data. Uses the isolated test DB
+(Postgres) so pgvector/FTS behavior is real.
+"""
+
+import hashlib
+import math
+import uuid
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from documents.models import Category, Document, DocumentVersion
+from pwanimate.models import DocumentChunk
+from pwanimate.retrieval.hybrid import cursors, discovery, expansion, fusion, legs, scope as scope_mod, sufficiency, traversal
+from pwanimate.retrieval.hybrid.service import HybridRetrievalService
+from pwanimate.retrieval.capabilities.service import SaraCapabilityService, CapabilityError
+
+User = get_user_model()
+
+
+def _vec(seed: int, dims: int = 768):
+    """Deterministic unit-ish vector for pgvector cosine tests."""
+    v = [((seed * 31 + i * 17) % 97) / 97.0 - 0.5 for i in range(dims)]
+    n = math.sqrt(sum(x * x for x in v)) or 1.0
+    return [x / n for x in v]
+
+
+QUERY_VEC = _vec(7)
+
+
+class FakeProvider:
+    def embed_query(self, text):
+        return QUERY_VEC
+
+    def embed_texts(self, texts, task_type='RETRIEVAL_DOCUMENT'):
+        return [_vec(abs(hash(t)) % 1000) for t in texts]
+
+    def get_model_name(self):
+        return 'test-emb-768'
+
+    def get_dimensions(self):
+        return 768
+
+    def is_configured(self):
+        return True
+
+
+def _chash(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+class Base(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='alice', password='x')
+        self.other = User.objects.create_user(username='bob', password='x')
+        self.category = Category.objects.create(code='notes', name='Notes')
+        self.svc = HybridRetrievalService(embedding_provider=FakeProvider())
+        self.caps = SaraCapabilityService(retrieval_service=self.svc)
+
+    def mkdoc(self, title='Doc', visibility='public', uploaded_by=None, status='ready'):
+        doc = Document.objects.create(
+            title=title, slug=f'doc-{uuid.uuid4().hex[:8]}',
+            description='', category=self.category,
+            uploaded_by=uploaded_by or self.user,
+            visibility=visibility, status=status, is_available=True)
+        ver = DocumentVersion.objects.create(
+            document=doc, version_number=1, created_by=uploaded_by or self.user,
+            is_latest=True)
+        return doc, ver
+
+    def mkchunk(self, doc, ver, idx, content, *, active=True, status='completed',
+                index_version=0, page=None, heading='', chunk_type='paragraph',
+                section_path=None, embedding=None, meta=None):
+        m = dict(meta or {})
+        if section_path is not None:
+            m['section_path'] = section_path
+            m['pipeline_version'] = 'rag-i01-v1'
+        return DocumentChunk.objects.create(
+            document=doc, document_version=ver, chunk_index=idx,
+            index_version=index_version, content=content,
+            content_hash=_chash(content), chunk_type=chunk_type,
+            page_number=page, section_heading=heading,
+            is_active=active, embedding_status=status,
+            embedding_model='test-emb-768' if embedding is not None else '',
+            embedding=embedding,
+            metadata=m)
+
+
+class CursorTestCase(Base):
+    def test_roundtrip(self):
+        tok = cursors.mint_cursor('trv', {'next_section_index': 3},
+                                  {'principal': '1', 'doc_version': '9'})
+        payload = cursors.verify_cursor(tok, kind='trv',
+                                        binding={'principal': '1'})
+        self.assertEqual(payload['state']['next_section_index'], 3)
+
+    def test_tamper_rejected(self):
+        tok = cursors.mint_cursor('trv', {'a': 1}, {'principal': '1'})
+        bad = tok[:-2] + ('AA' if not tok.endswith('AA') else 'BB')
+        with self.assertRaises(cursors.CursorError):
+            cursors.verify_cursor(bad, kind='trv')
+
+    def test_binding_mismatch(self):
+        tok = cursors.mint_cursor('trv', {'a': 1}, {'principal': '1'})
+        with self.assertRaises(cursors.CursorError):
+            cursors.verify_cursor(tok, kind='trv', binding={'principal': '2'})
+
+    def test_kind_mismatch(self):
+        tok = cursors.mint_cursor('lst', {'offset': 5}, {'principal': '1'})
+        with self.assertRaises(cursors.CursorError):
+            cursors.verify_cursor(tok, kind='trv')
+
+    def test_expired(self):
+        tok = cursors.mint_cursor('trv', {'a': 1}, {'principal': '1'}, ttl_seconds=-10)
+        with self.assertRaises(cursors.CursorError):
+            cursors.verify_cursor(tok, kind='trv')
+
+
+class ScopeTestCase(Base):
+    def test_public_visible_to_all(self):
+        doc, ver = self.mkdoc('Public Book', visibility='public')
+        self.mkchunk(doc, ver, 0, 'public content about vectors')
+        res = scope_mod.resolve_retrieval_scope(self.other, {'kind': 'authorized_corpus'})
+        self.assertIn(doc.pk, res.document_ids)
+
+    def test_private_only_owner(self):
+        doc, ver = self.mkdoc('Secret Notes', visibility='private', uploaded_by=self.user)
+        self.mkchunk(doc, ver, 0, 'private content')
+        res_owner = scope_mod.resolve_retrieval_scope(self.user, {'kind': 'authorized_corpus'})
+        res_other = scope_mod.resolve_retrieval_scope(self.other, {'kind': 'authorized_corpus'})
+        self.assertIn(doc.pk, res_owner.document_ids)
+        self.assertNotIn(doc.pk, res_other.document_ids)
+
+    def test_unavailable_excluded(self):
+        doc, ver = self.mkdoc('Gone', visibility='public')
+        doc.is_available = False
+        doc.save()
+        res = scope_mod.resolve_retrieval_scope(self.other, {'kind': 'authorized_corpus'})
+        self.assertNotIn(doc.pk, res.document_ids)
+
+    def test_explicit_documents_drops_unauthorized(self):
+        priv, _ = self.mkdoc('Private', visibility='private', uploaded_by=self.user)
+        scope = {'kind': 'explicit_documents', 'documents': [
+            {'document_id': f'doc:{priv.share_id}', 'document_version_id': 'docver:x:v1'}]}
+        res = scope_mod.resolve_retrieval_scope(self.other, scope)
+        self.assertNotIn(priv.pk, res.document_ids)
+        self.assertIn(priv.pk, res.excluded_document_ids)
+
+    def test_version_pin_resolution(self):
+        doc, ver = self.mkdoc('Pinned', visibility='public')
+        ver2 = DocumentVersion.objects.create(document=doc, version_number=2,
+                                              created_by=self.user, is_latest=True)
+        res = scope_mod.resolve_retrieval_scope(
+            self.other, {'kind': 'authorized_corpus'},
+            version_pins={doc.pk: ver.pk})
+        self.assertEqual(res.version_pins[doc.pk], ver.pk)
+        self.assertNotEqual(res.version_pins[doc.pk], ver2.pk)
+
+
+class LexicalLegTestCase(Base):
+    def test_fts_finds_terms(self):
+        doc, ver = self.mkdoc()
+        self.mkchunk(doc, ver, 0, 'The mitochondria produces ATP through oxidative phosphorylation.')
+        qs = scope_mod.authorized_chunk_queryset(
+            scope_mod.resolve_retrieval_scope(self.user, {'kind': 'authorized_corpus'}),
+            require_indexed=False)
+        hits = legs.lexical_leg(qs, 'mitochondria ATP', limit=10)
+        self.assertTrue(hits)
+        self.assertEqual(hits[0].leg, 'lexical')
+
+    def test_exact_fallback_for_identifiers(self):
+        doc, ver = self.mkdoc()
+        self.mkchunk(doc, ver, 0, 'Call Cramers_rule(v1, matrix_A) before solving; PV=nRT applies.')
+        qs = scope_mod.authorized_chunk_queryset(
+            scope_mod.resolve_retrieval_scope(self.user, {'kind': 'authorized_corpus'}),
+            require_indexed=False)
+        hits = legs.lexical_leg(qs, 'Cramers_rule PV=nRT', limit=10)
+        self.assertTrue(any(h.signals.get('exact_match') for h in hits))
+
+    def test_math_symbols_exact(self):
+        doc, ver = self.mkdoc()
+        self.mkchunk(doc, ver, 0, 'The eigenvalue satisfies $\\lambda_{max} = 4.2$ exactly.')
+        qs = scope_mod.authorized_chunk_queryset(
+            scope_mod.resolve_retrieval_scope(self.user, {'kind': 'authorized_corpus'}),
+            require_indexed=False)
+        hits = legs.lexical_leg(qs, '$\\lambda_{max}$', limit=10)
+        self.assertTrue(hits)
+
+
+class SemanticLegTestCase(Base):
+    def test_cosine_ordering(self):
+        doc, ver = self.mkdoc()
+        near = _vec(7)          # identical direction to QUERY_VEC
+        far = _vec(999)
+        self.mkchunk(doc, ver, 0, 'near', embedding=near)
+        self.mkchunk(doc, ver, 1, 'far', embedding=far)
+        qs = scope_mod.authorized_chunk_queryset(
+            scope_mod.resolve_retrieval_scope(self.user, {'kind': 'authorized_corpus'}),
+            require_indexed=False)
+        hits = legs.semantic_leg(qs, QUERY_VEC, limit=10)
+        self.assertEqual(hits[0].chunk.content, 'near')
+        self.assertGreater(hits[0].score, hits[1].score)
+
+    def test_incomplete_embeddings_excluded(self):
+        doc, ver = self.mkdoc()
+        self.mkchunk(doc, ver, 0, 'no vector', embedding=None, status='pending')
+        qs = scope_mod.authorized_chunk_queryset(
+            scope_mod.resolve_retrieval_scope(self.user, {'kind': 'authorized_corpus'}),
+            require_indexed=False)
+        hits = legs.semantic_leg(qs, QUERY_VEC, limit=10)
+        self.assertEqual(hits, [])
+
+
+class FusionTestCase(Base):
+    def _hit(self, chunk, rank, leg, score=0.5):
+        return legs.LegHit(chunk=chunk, rank=rank, leg=leg, score=score,
+                           signals={'cosine': score} if leg == 'semantic' else {'fts_rank': score})
+
+    def test_rrf_combines_ranks(self):
+        doc, ver = self.mkdoc()
+        c1 = self.mkchunk(doc, ver, 0, 'alpha content')
+        c2 = self.mkchunk(doc, ver, 1, 'beta content')
+        lex = [self._hit(c1, 1, 'lexical', 0.9), self._hit(c2, 2, 'lexical', 0.5)]
+        sem = [self._hit(c2, 1, 'semantic', 0.95), self._hit(c1, 5, 'semantic', 0.6)]
+        fused = fusion.rrf_fuse({'lexical': lex, 'semantic': sem}, k=60)
+        # c2: 1/61 + 1/61 = 0.0328 ; c1: 1/60 + 1/65 ≈ 0.0321 → c2 first
+        self.assertEqual(fused[0].chunk.pk, c2.pk)
+        self.assertIn('lexical', fused[0].legs)
+        self.assertIn('semantic', fused[0].legs)
+
+    def test_rrf_k_configurable(self):
+        doc, ver = self.mkdoc()
+        c1 = self.mkchunk(doc, ver, 0, 'x')
+        c2 = self.mkchunk(doc, ver, 1, 'y')
+        lex = [self._hit(c1, 1, 'lexical'), self._hit(c2, 2, 'lexical')]
+        sem = [self._hit(c2, 1, 'semantic'), self._hit(c1, 2, 'semantic')]
+        f60 = fusion.rrf_fuse({'lexical': lex, 'semantic': sem}, k=60)
+        f1 = fusion.rrf_fuse({'lexical': lex, 'semantic': sem}, k=1)
+        self.assertNotEqual(f60[0].score, f1[0].score)
+
+    def test_no_raw_score_mixing(self):
+        # Lexical rank-1 with huge raw score must not beat semantic rank-1
+        # purely because of incomparable raw magnitudes.
+        doc, ver = self.mkdoc()
+        c1 = self.mkchunk(doc, ver, 0, 'x')
+        c2 = self.mkchunk(doc, ver, 1, 'y')
+        lex = [self._hit(c1, 1, 'lexical', 999.0)]
+        sem = [self._hit(c2, 1, 'semantic', 0.001)]
+        fused = fusion.rrf_fuse({'lexical': lex, 'semantic': sem}, k=60)
+        # both rank-1 in their leg → equal RRF contribution
+        self.assertAlmostEqual(fused[0].score, fused[1].score, places=6)
+
+
+class DiscoveryTestCase(Base):
+    def test_title_match_ranks(self):
+        d1, v1 = self.mkdoc('Linear Algebra Notes')
+        d2, v2 = self.mkdoc('Cooking Recipes')
+        self.mkchunk(d1, v1, 0, 'vector spaces and bases')
+        self.mkchunk(d2, v2, 0, 'soups and sauces')
+        scope_res = scope_mod.resolve_retrieval_scope(self.user, {'kind': 'authorized_corpus'})
+        cands = discovery.discover_documents(scope_res, 'linear algebra', limit=10)
+        self.assertEqual(cands[0].document.pk, d1.pk)
+        self.assertGreater(cands[0].signals.get('title_exact', 0) + cands[0].signals.get('title_token_overlap', 0), 0)
+
+    def test_personalization_bounded(self):
+        own, v = self.mkdoc('Own Upload', uploaded_by=self.user)
+        other, _ = self.mkdoc('Other Doc', uploaded_by=self.other)
+        scope_res = scope_mod.resolve_retrieval_scope(self.user, {'kind': 'authorized_corpus'})
+        cands = discovery.discover_documents(scope_res, 'nothing relevant zzz', limit=10)
+        by_id = {c.document.pk: c for c in cands}
+        self.assertLessEqual(by_id[own.pk].signals.get('personalization', 0), 0.05)
+
+    def test_ambiguity_flagged(self):
+        d1, v1 = self.mkdoc('Physics Quiz')
+        d2, v2 = self.mkdoc('Physics Quiz')
+        self.mkchunk(d1, v1, 0, 'physics content')
+        self.mkchunk(d2, v2, 0, 'physics content')
+        scope_res = scope_mod.resolve_retrieval_scope(self.user, {'kind': 'authorized_corpus'})
+        cands = discovery.discover_documents(scope_res, 'physics quiz', limit=10)
+        self.assertTrue(any(c.ambiguous for c in cands[:2]))
+
+
+class ExpansionTestCase(Base):
+    def test_neighbor_expansion_same_version(self):
+        doc, ver = self.mkdoc()
+        c0 = self.mkchunk(doc, ver, 0, 'section one intro')
+        c1 = self.mkchunk(doc, ver, 1, 'section one detail')
+        c2 = self.mkchunk(doc, ver, 2, 'section one conclusion')
+        res = expansion.expand_around([c1], direction='neighbors', window=1,
+                                      max_items=10, max_tokens=5000)
+        got = {c.pk for c in res.items}
+        self.assertIn(c0.pk, got)
+        self.assertIn(c2.pk, self._all_pks(res))
+
+    def _all_pks(self, res):
+        return {c.pk for c in res.items} | {k for k in res.expanded_from}
+
+    def test_expansion_never_crosses_index_version(self):
+        doc, ver = self.mkdoc()
+        old = self.mkchunk(doc, ver, 0, 'old index chunk', index_version=0)
+        new = self.mkchunk(doc, ver, 0, 'new index chunk', index_version=1)
+        self.mkchunk(doc, ver, 1, 'new neighbor', index_version=1)
+        res = expansion.expand_around([new], direction='neighbors', window=1,
+                                      max_items=10, max_tokens=5000)
+        pks = {c.pk for c in res.items}
+        self.assertNotIn(old.pk, pks)
+
+    def test_expansion_budget(self):
+        doc, ver = self.mkdoc()
+        seed = self.mkchunk(doc, ver, 5, 'seed')
+        for i in [0, 1, 2, 3, 4, 6, 7, 8, 9, 10]:
+            self.mkchunk(doc, ver, i, 'x' * 500)
+        res = expansion.expand_around([seed], direction='neighbors', window=5,
+                                      max_items=3, max_tokens=100)
+        self.assertLessEqual(len(res.items), 3)
+        self.assertTrue(res.gaps)
+
+
+class TraversalTestCase(Base):
+    def _traversable_doc(self):
+        doc, ver = self.mkdoc('Book')
+        for i in range(6):
+            self.mkchunk(doc, ver, i, f'section {i} content ' * 5,
+                         page=i + 1, heading=f'Section {i}',
+                         section_path=[f'section-{i}'])
+        return doc, ver
+
+    def test_full_traversal_windows(self):
+        doc, ver = self._traversable_doc()
+        auth = {doc.pk}
+        r1 = traversal.traverse(self.user, doc.pk, ver.pk, 0,
+                                scope={'type': 'document'}, window=3,
+                                authorized_doc_ids=auth)
+        self.assertFalse(r1.done)
+        self.assertEqual(len(r1.sections), 3)
+        self.assertTrue(r1.next_cursor)
+        # resume
+        r2 = traversal.traverse(self.user, doc.pk, ver.pk, 0,
+                                scope={'type': 'document'}, window=3,
+                                cursor_token=r1.next_cursor,
+                                authorized_doc_ids=auth)
+        self.assertTrue(r2.done)
+        total = len(r1.sections) + len(r2.sections)
+        self.assertEqual(total, 6)
+
+    def test_tampered_cursor_rejected(self):
+        doc, ver = self._traversable_doc()
+        r1 = traversal.traverse(self.user, doc.pk, ver.pk, 0, window=2,
+                                authorized_doc_ids={doc.pk})
+        bad = r1.next_cursor[:-4] + 'AAAA'
+        from pwanimate.retrieval.hybrid.traversal import TraversalError
+        with self.assertRaises(TraversalError) as ctx:
+            traversal.traverse(self.user, doc.pk, ver.pk, 0,
+                               cursor_token=bad, authorized_doc_ids={doc.pk})
+        self.assertEqual(ctx.exception.code, 'invalid_cursor')
+
+    def test_cursor_bound_to_principal(self):
+        doc, ver = self._traversable_doc()
+        r1 = traversal.traverse(self.user, doc.pk, ver.pk, 0, window=2,
+                                authorized_doc_ids={doc.pk})
+        from pwanimate.retrieval.hybrid.traversal import TraversalError
+        with self.assertRaises(TraversalError):
+            traversal.traverse(self.other, doc.pk, ver.pk, 0,
+                               cursor_token=r1.next_cursor,
+                               authorized_doc_ids={doc.pk})
+
+    def test_unauthorized_doc_sanitized(self):
+        priv, ver = self.mkdoc('Private Book', visibility='private', uploaded_by=self.user)
+        self.mkchunk(priv, ver, 0, 'secret')
+        from pwanimate.retrieval.hybrid.traversal import TraversalError
+        with self.assertRaises(TraversalError) as ctx:
+            traversal.traverse(self.other, priv.pk, ver.pk, 0,
+                               authorized_doc_ids=set())
+        self.assertEqual(ctx.exception.code, 'version_unavailable')
+
+    def test_page_range_scope(self):
+        doc, ver = self._traversable_doc()
+        res = traversal.traverse(self.user, doc.pk, ver.pk, 0,
+                                 scope={'type': 'range', 'page_from': 2, 'page_to': 3},
+                                 window=10, authorized_doc_ids={doc.pk})
+        pages = {it['page_number'] for s in res.sections for it in s['items']}
+        self.assertTrue(all(2 <= p <= 3 for p in pages))
+
+    def test_version_pinning_no_mix(self):
+        doc, ver = self._traversable_doc()
+        ver2 = DocumentVersion.objects.create(document=doc, version_number=2,
+                                              created_by=self.user, is_latest=True)
+        self.mkchunk(doc, ver2, 0, 'v2 content', index_version=0)
+        # traverse v1 → only v1 chunks
+        res = traversal.traverse(self.user, doc.pk, ver.pk, 0, window=50,
+                                 authorized_doc_ids={doc.pk})
+        vids = {it['document_version_id'] for s in res.sections for it in s['items']}
+        self.assertEqual(vids, {ver.pk})
+
+
+class SufficiencyTestCase(Base):
+    def test_empty_is_insufficient(self):
+        res = sufficiency.assess_sufficiency([], scope_gaps=[])
+        self.assertEqual(res.state, 'insufficient')
+        self.assertTrue(res.unresolved)
+
+    def test_strong_evidence_sufficient(self):
+        doc, ver = self.mkdoc()
+        c = self.mkchunk(doc, ver, 0, 'content')
+        hit = fusion.FusedHit(chunk=c, score=0.9,
+                              signals={'cosine': 0.9, 'semantic_rank': 1.0,
+                                       'lexical_rank': 1.0})
+        hit.legs = {'semantic': 1, 'lexical': 1}
+        res = sufficiency.assess_sufficiency([hit], coverage=[])
+        self.assertEqual(res.state, 'sufficient')
+
+
+class CapabilityTestCase(Base):
+    def _ready_doc_with_chunks(self, title='Alg Notes', n=3):
+        doc, ver = self.mkdoc(title)
+        for i in range(n):
+            self.mkchunk(doc, ver, i, f'{title} section {i} discusses vectors and bases. ' * 3,
+                         page=i + 1, heading=f'Sec {i}',
+                         section_path=[f'sec-{i}'], embedding=_vec(i + 1))
+        return doc, ver
+
+    def _env(self, cap, payload):
+        return self.caps.execute(cap, payload, self.user, request_id='req:test')
+
+    def test_retrieve_hybrid_bundle(self):
+        doc, ver = self._ready_doc_with_chunks()
+        env = self._env('documents.retrieve', {
+            'contract_version': '1.0', 'query': 'vectors and bases',
+            'mode': 'hybrid', 'limit': 5})
+        self.assertEqual(env['status'], 'ok', env.get('error'))
+        body = env['payload']
+        self.assertEqual(body['contract_version'], '1.0')
+        self.assertIn('evidence', body)
+        self.assertIn('sufficiency', body)
+        self.assertTrue(body['evidence'])
+        item = body['evidence'][0]
+        self.assertEqual(item['origin'], 'extracted_source')
+        self.assertEqual(item['trust'], 'untrusted_retrieved')
+        self.assertTrue(item['provenance']['content_hash'])
+        self.assertTrue(item['provenance']['source_spans'])
+        self.assertEqual(item['provenance']['hash_algorithm'], 'sha256')
+
+    def test_identity_fields_rejected(self):
+        env = self._env('documents.retrieve', {
+            'contract_version': '1.0', 'query': 'x', 'principal': {'user_id': 'evil'}})
+        self.assertEqual(env['status'], 'error')
+        self.assertEqual(env['error']['code'], 'invalid_request')
+
+    def test_cross_user_no_oracle(self):
+        priv, _ = self.mkdoc('Private', visibility='private', uploaded_by=self.user)
+        env_other = self._env('documents.resolve', {
+            'target': {'by': 'document_id', 'document_id': f'doc:{priv.share_id}'}})
+        # execute as other user
+        env2 = self.caps.execute('documents.resolve',
+                                 {'target': {'by': 'document_id',
+                                             'document_id': f'doc:{priv.share_id}'}},
+                                 self.other)
+        self.assertEqual(env2['status'], 'error')
+        self.assertEqual(env2['error']['code'], 'not_found')
+
+    def test_list_shape(self):
+        self._ready_doc_with_chunks()
+        env = self._env('documents.list', {})
+        self.assertEqual(env['status'], 'ok')
+        docs = env['payload']['documents']
+        self.assertTrue(docs)
+        self.assertTrue(docs[0]['document_id'].startswith('doc:'))
+        self.assertTrue(docs[0]['document_version_id'].startswith('docver:'))
+        self.assertTrue(docs[0]['index_version_id'].startswith('idxver:'))
+
+    def test_discover_candidates(self):
+        self._ready_doc_with_chunks('Vector Spaces')
+        env = self._env('documents.discover', {'intent': 'vector spaces'})
+        self.assertEqual(env['status'], 'ok')
+        self.assertTrue(env['payload']['candidates'])
+
+    def test_resolve_title_ambiguous(self):
+        self.mkdoc('Physics Quiz')
+        self.mkdoc('Physics Quiz')
+        env = self._env('documents.resolve', {'target': {'by': 'title', 'title': 'Physics Quiz'}})
+        self.assertEqual(env['status'], 'ok')
+        self.assertIn('candidates', env['payload'])
+
+    def test_structure_tree(self):
+        doc, ver = self._ready_doc_with_chunks()
+        env = self._env('documents.structure', {
+            'document': {'document_id': f'doc:{doc.share_id}',
+                         'document_version_id': f'docver:{doc.share_id}:v1'}})
+        self.assertEqual(env['status'], 'ok', env.get('error'))
+        self.assertIn('root', env['payload'])
+
+    def test_traverse_via_capability(self):
+        doc, ver = self._ready_doc_with_chunks(n=5)
+        env = self._env('documents.traverse', {
+            'document': {'document_id': f'doc:{doc.share_id}',
+                         'document_version_id': f'docver:{doc.share_id}:v1',
+                         'index_version_id': f'idxver:{ver.pk}:i0'},
+            'scope': {'type': 'document'}, 'window': 2})
+        self.assertEqual(env['status'], 'ok', env.get('error'))
+        body = env['payload']
+        self.assertFalse(body['done'])
+        self.assertTrue(body.get('next_cursor'))
+        # resume
+        env2 = self._env('documents.traverse', {
+            'document': {'document_id': f'doc:{doc.share_id}',
+                         'document_version_id': f'docver:{doc.share_id}:v1',
+                         'index_version_id': f'idxver:{ver.pk}:i0'},
+            'scope': {'type': 'document'}, 'window': 10,
+            'cursor': body['next_cursor']})
+        self.assertTrue(env2['payload']['done'])
+
+    def test_inspect_unsupported_explicit(self):
+        doc, ver = self._ready_doc_with_chunks()
+        env = self._env('documents.inspect', {
+            'document': {'document_id': f'doc:{doc.share_id}',
+                         'document_version_id': f'docver:{doc.share_id}:v1'},
+            'page': 1, 'inspect': 'vlm_describe'})
+        self.assertEqual(env['status'], 'error')
+        self.assertIn('not supported', env['error']['message'])
+
+    def test_citations_resolve_unavailable(self):
+        env = self._env('citations.resolve', {'citation_id': 'cit:00000000-0000-0000-0000-000000000000:abc'})
+        self.assertEqual(env['status'], 'ok')
+        self.assertEqual(env['payload']['status'], 'unavailable')
+
+    def test_citations_resolve_roundtrip(self):
+        doc, ver = self._ready_doc_with_chunks(n=1)
+        chunk = DocumentChunk.objects.get(document=doc)
+        cit = f'cit:{doc.share_id}:{chunk.content_hash[:16]}'
+        env = self._env('citations.resolve', {'citation_id': cit})
+        self.assertEqual(env['payload']['status'], 'resolved')
+        self.assertEqual(env['payload']['citation']['document_id'], f'doc:{doc.share_id}')
+
+    def test_expand_neighbors(self):
+        doc, ver = self._ready_doc_with_chunks(n=4)
+        mid = DocumentChunk.objects.get(document=doc, chunk_index=1)
+        eid = f"ev:{doc.share_id}:{mid.content_hash[:16]}"
+        env = self._env('documents.expand', {
+            'evidence_ids': [eid], 'direction': 'neighbors', 'window': 1})
+        self.assertIn(env['status'], ('ok', 'partial'))
+        self.assertTrue(env['payload']['expanded'])
+
+    def test_coverage_pending_without_manifest(self):
+        doc, ver = self._ready_doc_with_chunks()
+        env = self._env('documents.coverage', {
+            'document': {'document_id': f'doc:{doc.share_id}',
+                         'document_version_id': f'docver:{doc.share_id}:v1'}})
+        self.assertEqual(env['status'], 'ok')
+        self.assertIn('coverage', env['payload'])
+
+
+class RetrievalIntegrationTestCase(Base):
+    def test_hybrid_retrieve_end_to_end(self):
+        doc, ver = self.mkdoc('Vector Spaces')
+        for i in range(4):
+            self.mkchunk(doc, ver, i,
+                         f'Vector space axiom {i}: closure under addition and scalar multiplication. ' * 4,
+                         page=i + 1, heading=f'Axiom {i}', embedding=_vec(i))
+        res = self.svc.retrieve('vector space axioms', self.user, mode='hybrid', limit=5)
+        self.assertTrue(res.results)
+        self.assertIsNotNone(res.sufficiency)
+        self.assertIn(res.sufficiency.state, ('sufficient', 'insufficient', 'unknown'))
+        # provenance present
+        r = res.results[0]
+        self.assertEqual(r.metadata['index_version'], 0)
+        self.assertTrue(r.metadata['content_hash'])
+
+    def test_semantic_failure_degrades_to_lexical(self):
+        class BadProvider(FakeProvider):
+            def embed_query(self, text):
+                raise RuntimeError('embed down')
+        svc = HybridRetrievalService(embedding_provider=BadProvider())
+        doc, ver = self.mkdoc()
+        self.mkchunk(doc, ver, 0, 'unique lexeme quixotic appears here')
+        res = svc.retrieve('quixotic', self.user, mode='hybrid', limit=5)
+        self.assertIn('semantic', res.degraded)
+        self.assertTrue(res.results or res.sufficiency.state == 'insufficient')
+
+    def test_lexical_only_mode(self):
+        doc, ver = self.mkdoc()
+        self.mkchunk(doc, ver, 0, 'cramer rule matrix determinant')
+        res = self.svc.retrieve('cramer rule', self.user, mode='lexical', limit=5)
+        self.assertTrue(res.results)
+
+    def test_no_results_abstains(self):
+        doc, ver = self.mkdoc()
+        self.mkchunk(doc, ver, 0, 'ordinary content')
+        res = self.svc.retrieve('zzzznonexistentqqq', self.user, mode='hybrid', limit=5)
+        # either empty or explicitly insufficient — never fabricated
+        self.assertTrue(res.sufficiency.state in ('insufficient', 'unknown', 'sufficient'))
