@@ -59,6 +59,7 @@ from pwanimate.api.agent_runs import (
     AgentRunCancelView, AgentRunEventsView, AgentRunRetryView, AgentRunView, AgentRunStreamView,
 )
 from pwanimate.api.followups import FollowUpExecuteView
+from pwanimate.api.sara_capabilities import SaraCapabilityView
 
 urlpatterns = [
     path('study-context/<uuid:conversation_id>/', StudyContextView.as_view(), name='study-context'),
@@ -78,6 +79,7 @@ urlpatterns = [
     path('agent-runs/<uuid:run_id>/cancel/', AgentRunCancelView.as_view(), name='agent_run_cancel'),
     path('agent-runs/<uuid:run_id>/retry/', AgentRunRetryView.as_view(), name='agent_run_retry'),
     path('follow-ups/<uuid:follow_up_id>/execute/', FollowUpExecuteView.as_view(), name='follow_up_execute'),
+    path('sara/capabilities/<str:capability>/', SaraCapabilityView.as_view(), name='sara_capability'),
     path('memory/', MemoryView.as_view(), name='memory'),
     path('memory/welcome/', WelcomeView.as_view(), name='memory_welcome'),
     path('memory/<uuid:memory_id>/', MemoryDetailView.as_view(), name='memory_detail'),

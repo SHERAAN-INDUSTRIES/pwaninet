@@ -880,6 +880,12 @@ PWANIMATE_DOCUMENT_OCR_ENABLED = os.environ.get('PWANIMATE_DOCUMENT_OCR_ENABLED'
 # tokenizer-aware chunker (defaults to spark_vector/assets/tokenizer.json).
 PWANIMATE_EMBEDDING_TOKENIZER_PATH = os.environ.get('PWANIMATE_EMBEDDING_TOKENIZER_PATH', '')
 
+# RAG-I02-A hybrid retrieval: authorized doc-first discovery + lexical/
+# semantic legs + RRF fusion + evidence expansion + ordered traversal +
+# SARA capability adapters. Set '0' to fall back to the legacy retrieval
+# path (DocumentSemanticRetrievalService / UnifiedRetrievalService).
+PWANIMATE_HYBRID_RETRIEVAL_ENABLED = os.environ.get('PWANIMATE_HYBRID_RETRIEVAL_ENABLED', '1') == '1'
+
 # --- M-Pesa Daraja (payments) ---------------------------------------------
 # Sandbox by default: with no credentials configured the payment flow runs in
 # DEMO mode (no network, synthetic checkout id, simulated callback). Adding

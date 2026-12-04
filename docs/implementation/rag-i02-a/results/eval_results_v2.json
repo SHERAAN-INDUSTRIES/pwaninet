@@ -1,0 +1,124 @@
+{
+  "variants": {
+    "lexical": {
+      "n": 149,
+      "doc_recall@1": 0.651,
+      "doc_prec@1": 0.6644,
+      "pass_recall@1": 0.2483,
+      "doc_recall@3": 0.7852,
+      "doc_prec@3": 0.4916,
+      "pass_recall@3": 0.3624,
+      "doc_recall@5": 0.8121,
+      "doc_prec@5": 0.3952,
+      "pass_recall@5": 0.3826,
+      "doc_recall@10": 0.8658,
+      "doc_prec@10": 0.3155,
+      "pass_recall@10": 0.4161,
+      "mrr": 0.7263,
+      "ndcg@10": 0.6569,
+      "latency_p50_ms": 969.78,
+      "latency_p95_ms": 1936.71,
+      "latency_p99_ms": 2572.52,
+      "latency_mean_ms": 1099.03
+    },
+    "hybrid": {
+      "n": 149,
+      "doc_recall@1": 0.7114,
+      "doc_prec@1": 0.7114,
+      "pass_recall@1": 0.3356,
+      "doc_recall@3": 0.8389,
+      "doc_prec@3": 0.5056,
+      "pass_recall@3": 0.3893,
+      "doc_recall@5": 0.8523,
+      "doc_prec@5": 0.4161,
+      "pass_recall@5": 0.4094,
+      "doc_recall@10": 0.8725,
+      "doc_prec@10": 0.2919,
+      "pass_recall@10": 0.4228,
+      "mrr": 0.7767,
+      "ndcg@10": 0.6706,
+      "latency_p50_ms": 1906.56,
+      "latency_p95_ms": 2936.88,
+      "latency_p99_ms": 4176.63,
+      "latency_mean_ms": 1961.73
+    },
+    "hybrid_corpus": {
+      "n": 149,
+      "doc_recall@1": 0.7047,
+      "doc_prec@1": 0.7047,
+      "pass_recall@1": 0.3221,
+      "doc_recall@3": 0.8389,
+      "doc_prec@3": 0.4966,
+      "pass_recall@3": 0.3691,
+      "doc_recall@5": 0.8859,
+      "doc_prec@5": 0.4081,
+      "pass_recall@5": 0.4161,
+      "doc_recall@10": 0.8926,
+      "doc_prec@10": 0.2859,
+      "pass_recall@10": 0.4295,
+      "mrr": 0.7794,
+      "ndcg@10": 0.6811,
+      "latency_p50_ms": 1246.35,
+      "latency_p95_ms": 2181.7,
+      "latency_p99_ms": 2605.4,
+      "latency_mean_ms": 1346.33
+    },
+    "hybrid_expand": {
+      "n": 149,
+      "doc_recall@1": 0.7114,
+      "doc_prec@1": 0.7114,
+      "pass_recall@1": 0.3356,
+      "doc_recall@3": 0.8389,
+      "doc_prec@3": 0.5056,
+      "pass_recall@3": 0.3893,
+      "doc_recall@5": 0.8523,
+      "doc_prec@5": 0.4161,
+      "pass_recall@5": 0.4094,
+      "doc_recall@10": 0.8725,
+      "doc_prec@10": 0.2477,
+      "pass_recall@10": 0.4228,
+      "mrr": 0.7767,
+      "ndcg@10": 0.6738,
+      "latency_p50_ms": 2241.78,
+      "latency_p95_ms": 3206.68,
+      "latency_p99_ms": 4155.44,
+      "latency_mean_ms": 2106.21
+    }
+  },
+  "queries_file": "docs/implementation/rag-i02-a/experiments",
+  "n_queries": 149,
+  "split": "all",
+  "limit": 10,
+  "by_tag": {
+    "untagged": {
+      "n": 137,
+      "doc_recall@10": 0.8978,
+      "mrr": 0.801
+    },
+    "injection": {
+      "n": 2,
+      "doc_recall@10": 1.0,
+      "mrr": 0.75
+    },
+    "restricted": {
+      "n": 3,
+      "doc_recall@10": 0.0,
+      "mrr": 0.0
+    },
+    "private": {
+      "n": 2,
+      "doc_recall@10": 0.0,
+      "mrr": 0.0
+    },
+    "ocr": {
+      "n": 2,
+      "doc_recall@10": 1.0,
+      "mrr": 0.75
+    },
+    "personalization": {
+      "n": 3,
+      "doc_recall@10": 1.0,
+      "mrr": 1.0
+    }
+  }
+}
