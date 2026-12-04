@@ -40,8 +40,38 @@ MAX_WAITERS = int(os.environ.get("SPARK_VECTOR_MAX_WAITERS", "32"))
 INFER_CONCURRENCY = max(1, int(os.environ.get("SPARK_VECTOR_INFER_CONCURRENCY", "1")))
 INTRA_THREADS = os.environ.get("SPARK_VECTOR_INTRA_THREADS", "")
 TOKEN = os.environ.get("SPARK_VECTOR_TOKEN", "")
+# RAG-I03 scheduling: document-lane requests are sliced so the inference
+# slot is released between slices — a waiting interactive query waits at
+# most one slice, not a whole bulk batch (RAG-R04 C2).
+DOC_SLICE_TEXTS = max(1, int(os.environ.get("SPARK_VECTOR_DOC_SLICE_TEXTS", "8")))
+DOC_SLICE_TOKENS = max(1, int(os.environ.get("SPARK_VECTOR_DOC_SLICE_TOKENS", "1024")))
 
-state: Dict[str, Any] = {"model": None, "warm": False, "waiting": 0}
+state: Dict[str, Any] = {
+    "model": None,
+    "warm": False,
+    "waiting": 0,
+    "metrics": {
+        "requests_total": {"query": 0, "document": 0},
+        "rejected_total": 0,
+        "deadline_exceeded_total": 0,
+        "cancelled_total": 0,
+        "slices_total": 0,
+        "queue_wait_ms_total": 0.0,
+        "queue_wait_ms_max": 0.0,
+        "inference_ms_total": 0.0,
+        "inference_ms_max": 0.0,
+        "inputs_total": 0,
+    },
+}
+
+
+def _metric_inc(path: str, amount: float = 1.0) -> None:
+    cur = state["metrics"]
+    node = cur
+    for part in path.split(".")[:-1]:
+        node = node.setdefault(part, {})
+    leaf = path.split(".")[-1]
+    node[leaf] = node.get(leaf, 0) + amount
 
 
 class _BacklogFull(Exception):
@@ -175,6 +205,9 @@ class EmbeddingsPayload(BaseModel):
     input: Union[str, List[str]]
     task_type: str = Field(default=DEFAULT_TASK_TYPE)
     user: Optional[str] = None  # OpenAI passthrough, ignored
+    # RAG-I03: optional absolute deadline (epoch ms). When set, the request
+    # abandons remaining slices once past it instead of holding the slot.
+    deadline_ms: Optional[int] = None
 
 
 def _error(status: int, message: str, err_type: str, headers: Optional[Dict[str, str]] = None) -> JSONResponse:
@@ -217,6 +250,77 @@ def list_models(authorization: Optional[str] = Header(default=None)):
         "object": "list",
         "data": [{"object": "model", "id": MODEL_NAME, "owned_by": "spark"}],
     }
+
+
+@app.get("/metrics")
+def metrics_snapshot(authorization: Optional[str] = Header(default=None)):
+    """RAG-I03 structured metrics — counts and timings only, no content."""
+    auth_error = _auth_error(authorization)
+    if auth_error is not None:
+        return auth_error
+    snapshot = _admission.snapshot()
+    return {
+        "admission": snapshot,
+        "counters": state["metrics"],
+    }
+
+
+def _slice_texts(texts: List[str], lane: str) -> List[List[str]]:
+    """Split a document-lane request into bounded slices.
+
+    Query-lane requests always run as a single slice — interactive latency
+    is already bounded by the token budget. Document slices cap both the
+    input count and the estimated token budget so the inference slot is
+    released frequently enough for queries to interleave.
+    """
+    if lane != "document" or len(texts) <= 1:
+        return [texts]
+    slices: List[List[str]] = []
+    current: List[str] = []
+    current_tokens = 0
+    for text in texts:
+        est = _estimate_tokens(text)
+        if current and (
+            len(current) >= DOC_SLICE_TEXTS or current_tokens + est > DOC_SLICE_TOKENS
+        ):
+            slices.append(current)
+            current = []
+            current_tokens = 0
+        current.append(text)
+        current_tokens += est
+    if current:
+        slices.append(current)
+    return slices
+
+
+async def _run_slice(
+    model: EmbeddingModel, texts: List[str], kind: str, lane: str
+) -> tuple:
+    """One admission acquire → executor run → release cycle."""
+    loop = asyncio.get_running_loop()
+    waited_started = time.perf_counter()
+    await _admission.acquire(lane)
+    waited_ms = (time.perf_counter() - waited_started) * 1000.0
+    _metric_inc("queue_wait_ms_total", waited_ms)
+    _metric_inc("queue_wait_ms_max", max(0.0, waited_ms - state["metrics"]["queue_wait_ms_max"]))
+    try:
+        embed_started = time.perf_counter()
+        vectors, prompt_tokens = await loop.run_in_executor(
+            _executor, model.embed, texts, kind
+        )
+        embed_ms = (time.perf_counter() - embed_started) * 1000.0
+        _metric_inc("inference_ms_total", embed_ms)
+        if embed_ms > state["metrics"]["inference_ms_max"]:
+            state["metrics"]["inference_ms_max"] = embed_ms
+        _metric_inc("slices_total")
+        _metric_inc("inputs_total", len(texts))
+        logger.info(
+            "embed lane=%s texts=%d waited=%.1fms inference=%.1fms",
+            lane, len(texts), waited_ms, embed_ms,
+        )
+        return vectors, prompt_tokens
+    finally:
+        _admission.release()
 
 
 @app.post("/v1/embeddings")
@@ -272,58 +376,76 @@ async def embeddings(
             "invalid_request_error",
         )
 
-    # Admission: interactive queries first, bounded backlog, one slot.
     lane = "query" if kind == "query" else "document"
-    wait_started = time.perf_counter()
-    try:
-        await _admission.acquire(lane)
-    except _BacklogFull:
-        return _error(
-            503,
-            "spark-vector is busy — too many requests are queued. Retry shortly.",
-            "service_unavailable",
-            headers={"Retry-After": "5"},
-        )
-    except _AdmissionTimeout:
-        return _error(
-            503,
-            "spark-vector timed out waiting for an inference slot. Retry shortly.",
-            "service_unavailable",
-            headers={"Retry-After": "5"},
-        )
-    waited_ms = (time.perf_counter() - wait_started) * 1000.0
+    _metric_inc(f"requests_total.{lane}")
 
+    # RAG-I03: sliced execution. Each slice acquires/releases the slot, so
+    # interactive queries interleave between document slices instead of
+    # waiting for the whole batch. Deadline/cancellation checked between
+    # slices — abandoning remaining work, never silently continuing.
+    deadline_ms = payload.deadline_ms
+    slices = _slice_texts(texts, lane)
+    all_vectors: List[Any] = []
+    total_prompt_tokens = 0
     try:
-        loop = asyncio.get_running_loop()
-        embed_started = time.perf_counter()
-        vectors, prompt_tokens = await loop.run_in_executor(
-            _executor, model.embed, texts, kind
-        )
-        embed_ms = (time.perf_counter() - embed_started) * 1000.0
-        logger.info(
-            "embed lane=%s texts=%d waited=%.1fms inference=%.1fms",
-            lane, len(texts), waited_ms, embed_ms,
-        )
-    except ModelLoadError as exc:
-        logger.error("embed failed: %s", exc)
-        return _error(503, "Model unavailable.", "service_unavailable")
-    except OversizedInputError as exc:
-        # RAG-I01: explicit rejection — never silently truncate embeddings.
-        logger.warning("oversized embedding input rejected: %s", exc)
-        return _error(400, str(exc), "invalid_request_error")
-    except DimensionError as exc:
-        # Edge guard: never emit a vector that would break the 768 invariant.
-        logger.error("dimension guard tripped: %s", exc)
-        return _error(500, str(exc), "internal_error")
-    finally:
-        _admission.release()
+        for index, slice_texts in enumerate(slices):
+            if deadline_ms is not None and time.time() * 1000.0 > deadline_ms:
+                _metric_inc("deadline_exceeded_total")
+                return _error(
+                    503,
+                    "spark-vector abandoned request: deadline exceeded.",
+                    "service_unavailable",
+                    headers={"Retry-After": "1"},
+                )
+            task = asyncio.current_task()
+            if task is not None and task.cancelling():
+                _metric_inc("cancelled_total")
+                return _error(503, "spark-vector cancelled request.", "service_unavailable")
+            try:
+                vectors, prompt_tokens = await _run_slice(model, slice_texts, kind, lane)
+            except _BacklogFull:
+                _metric_inc("rejected_total")
+                return _error(
+                    503,
+                    "spark-vector is busy — too many requests are queued. Retry shortly.",
+                    "service_unavailable",
+                    headers={"Retry-After": "5"},
+                )
+            except _AdmissionTimeout:
+                _metric_inc("rejected_total")
+                return _error(
+                    503,
+                    "spark-vector timed out waiting for an inference slot. Retry shortly.",
+                    "service_unavailable",
+                    headers={"Retry-After": "5"},
+                )
+            except ModelLoadError as exc:
+                logger.error("embed failed: %s", exc)
+                return _error(503, "Model unavailable.", "service_unavailable")
+            except OversizedInputError as exc:
+                # RAG-I01: explicit rejection — never silently truncate embeddings.
+                logger.warning("oversized embedding input rejected: %s", exc)
+                return _error(400, str(exc), "invalid_request_error")
+            except DimensionError as exc:
+                # Edge guard: never emit a vector that would break the 768 invariant.
+                logger.error("dimension guard tripped: %s", exc)
+                return _error(500, str(exc), "internal_error")
+            all_vectors.extend(vectors)
+            total_prompt_tokens += prompt_tokens
+            # Yield between slices so the event loop can admit waiting
+            # queries before the next slice re-acquires the slot.
+            if index + 1 < len(slices):
+                await asyncio.sleep(0)
+    except asyncio.CancelledError:
+        _metric_inc("cancelled_total")
+        raise
 
     return {
         "object": "list",
         "model": MODEL_NAME,
         "data": [
             {"object": "embedding", "index": index, "embedding": vector}
-            for index, vector in enumerate(vectors)
+            for index, vector in enumerate(all_vectors)
         ],
-        "usage": {"prompt_tokens": prompt_tokens, "total_tokens": prompt_tokens},
+        "usage": {"prompt_tokens": total_prompt_tokens, "total_tokens": total_prompt_tokens},
     }

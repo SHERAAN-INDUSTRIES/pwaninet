@@ -8,6 +8,7 @@ key concept; an optional shared bearer token is supported.
 
 import logging
 import math
+import time
 from typing import List, Optional
 
 import requests
@@ -86,7 +87,20 @@ class SelfHostedEmbeddingProvider(BaseEmbeddingProvider):
         # it triggers a corpus-wide re-embed — change only as a version bump.
         return self.model_name
 
-    def embed_texts(self, texts: List[str], task_type: str = "RETRIEVAL_DOCUMENT") -> List[List[float]]:
+    def embed_texts(
+        self,
+        texts: List[str],
+        task_type: str = "RETRIEVAL_DOCUMENT",
+        deadline: Optional[float] = None,
+    ) -> List[List[float]]:
+        """
+        Embed texts in bounded sub-batches.
+
+        ``deadline`` is an optional ``time.monotonic()`` timestamp: before
+        each sub-batch we check it and propagate the remaining budget to
+        spark-vector as ``deadline_ms`` so the server can abandon queued
+        slices instead of holding the inference slot for abandoned work.
+        """
         if not texts:
             return []
 
@@ -98,12 +112,38 @@ class SelfHostedEmbeddingProvider(BaseEmbeddingProvider):
 
         vectors: List[List[float]] = []
         for start in range(0, len(texts), self.batch_size):
+            if deadline is not None and time.monotonic() > deadline:
+                raise EmbeddingTimeoutError(
+                    f"embedding deadline exhausted before batch at offset {start} "
+                    f"({len(texts) - start} inputs unprocessed)"
+                )
             vectors.extend(
-                self._embed_batch(texts[start:start + self.batch_size], task_type)
+                self._embed_batch_with_split(
+                    texts[start:start + self.batch_size], task_type, deadline=deadline
+                )
             )
         return vectors
 
-    def _embed_batch(self, texts: List[str], task_type: str) -> List[List[float]]:
+    def _embed_batch_with_split(
+        self, texts: List[str], task_type: str, deadline: Optional[float] = None
+    ) -> List[List[float]]:
+        """One sub-batch, auto-splitting on 413 token-budget rejections."""
+        try:
+            return self._embed_batch(texts, task_type, deadline=deadline)
+        except EmbeddingInvalidRequestError as exc:
+            # 413 = token budget exceeded: split rather than fail the whole
+            # ingestion batch (server explicitly requests this).
+            if getattr(exc, 'status_code', None) == 413 and len(texts) > 1:
+                mid = len(texts) // 2
+                return (
+                    self._embed_batch_with_split(texts[:mid], task_type, deadline=deadline)
+                    + self._embed_batch_with_split(texts[mid:], task_type, deadline=deadline)
+                )
+            raise
+
+    def _embed_batch(
+        self, texts: List[str], task_type: str, deadline: Optional[float] = None
+    ) -> List[List[float]]:
         """One HTTP round trip to spark-vector for a single sub-batch."""
         headers = {"Content-Type": "application/json"}
         if self.token:
@@ -114,6 +154,13 @@ class SelfHostedEmbeddingProvider(BaseEmbeddingProvider):
             "input": list(texts),
             "task_type": task_type,
         }
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise EmbeddingTimeoutError("embedding deadline exhausted before request")
+            # Propagate as epoch-ms so the server can abandon remaining
+            # slices once the budget is gone.
+            payload["deadline_ms"] = int((time.time() + remaining) * 1000)
 
         try:
             response = requests.post(self.url, json=payload, headers=headers, timeout=self.timeout)

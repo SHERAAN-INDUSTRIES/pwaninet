@@ -17,6 +17,7 @@ from pwanimate.models import DocumentChunk
 from pwanimate.retrieval.types import RetrievalRequest, RetrievalResult, SourceType
 from pwanimate.ai.embeddings.base import BaseEmbeddingProvider, EmbeddingProviderError
 from pwanimate.ai.embeddings.factory import get_embedding_provider
+from pwanimate.cache.capabilities import cached_capability_read, cached_query_embedding
 
 # Title words too generic to count as "the student named this document".
 _GENERIC_TITLE_TOKENS = {
@@ -139,6 +140,28 @@ class DocumentSemanticRetrievalService:
 
         return enrolled_unit_ids, programme_level_unit_ids, programme_unit_ids
 
+    def _cached_student_academic_sets(self, user: Optional[Any]):
+        """L3-cached academic unit sets; falls back to authoritative lookup
+        on any cache failure (cache outage must never break retrieval)."""
+        if not user or not getattr(user, 'is_authenticated', False):
+            return self._resolve_student_academic_sets(user)
+
+        def _load():
+            enrolled, level, programme = self._resolve_student_academic_sets(user)
+            return (sorted(enrolled), sorted(level), sorted(programme))
+
+        try:
+            enrolled, level, programme = cached_capability_read(
+                "enrolled_units",
+                user,
+                _load,
+                params=None,
+            )
+            return set(enrolled), set(level), set(programme)
+        except Exception as exc:
+            logger.debug("Academic-set cache read failed, using authoritative path: %s", exc)
+            return self._resolve_student_academic_sets(user)
+
     def retrieve_lexical_chunks(self, request: RetrievalRequest) -> List[RetrievalResult]:
         """Search authorized chunk text when query embeddings are unavailable.
 
@@ -183,9 +206,18 @@ class DocumentSemanticRetrievalService:
         if not query:
             return []
 
-        # 1. Generate query embedding vector
+        # 1. Generate query embedding vector (memoized per principal+query;
+        #    private queries never enter shared caches — see pwanimate.cache).
         try:
-            query_vector = self.provider.embed_query(query)
+            if request.user is not None and getattr(request.user, 'is_authenticated', False):
+                query_vector = cached_query_embedding(
+                    request.user,
+                    query,
+                    lambda q: self.provider.embed_query(q),
+                    embedding_model_revision=self.provider.get_model_name(),
+                )
+            else:
+                query_vector = self.provider.embed_query(query)
         except EmbeddingProviderError as exc:
             logger.error("Failed to generate query embedding: %s", exc)
             raise
@@ -215,7 +247,9 @@ class DocumentSemanticRetrievalService:
         )
 
         limit = max(1, int(request.limit or 10))
-        enrolled_unit_ids, programme_level_unit_ids, programme_unit_ids = self._resolve_student_academic_sets(request.user)
+        enrolled_unit_ids, programme_level_unit_ids, programme_unit_ids = (
+            self._cached_student_academic_sets(request.user)
+        )
         has_student_academic_scope = bool(enrolled_unit_ids or programme_unit_ids)
 
         # An explicitly named document must not be buried by the academic
