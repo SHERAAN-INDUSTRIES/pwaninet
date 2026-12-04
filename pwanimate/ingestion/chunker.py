@@ -761,11 +761,15 @@ def chunk_document(
 def create_document_chunks_from_data(
     document_version,
     chunks: List[ChunkData],
-    document=None
+    document=None,
+    index_version: int = 0
 ):
     """
     Thin persistence helper creating DocumentChunk records for a DocumentVersion.
     Leaves all chunks in inactive (is_active=False) state pending Phase 2E validation.
+
+    ``index_version`` (RAG-I01) namespaces the chunk ordering so staged
+    replacement indexes can coexist with the live index.
     """
     from ..models import DocumentChunk
 
@@ -776,6 +780,7 @@ def create_document_chunks_from_data(
             document=doc,
             document_version=document_version,
             chunk_index=chunk.chunk_index,
+            index_version=index_version,
             content=chunk.content,
             content_hash=chunk.content_hash,
             chunk_type=chunk.chunk_type,

@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from embedding_logic import DEFAULT_TASK_TYPE, normalize_task_type
-from model import DimensionError, EmbeddingModel, ModelLoadError
+from model import DimensionError, EmbeddingModel, ModelLoadError, OversizedInputError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logger = logging.getLogger("spark_vector")
@@ -307,6 +307,10 @@ async def embeddings(
     except ModelLoadError as exc:
         logger.error("embed failed: %s", exc)
         return _error(503, "Model unavailable.", "service_unavailable")
+    except OversizedInputError as exc:
+        # RAG-I01: explicit rejection — never silently truncate embeddings.
+        logger.warning("oversized embedding input rejected: %s", exc)
+        return _error(400, str(exc), "invalid_request_error")
     except DimensionError as exc:
         # Edge guard: never emit a vector that would break the 768 invariant.
         logger.error("dimension guard tripped: %s", exc)

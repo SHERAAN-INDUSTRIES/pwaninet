@@ -65,7 +65,7 @@ class DocxExtractor(BaseDocumentExtractor):
                             break
                     meta = {"style": style_name, "level": heading_level}
                 elif "list" in style_lower or "bullet" in style_lower:
-                    elem_type = ElementType.PARAGRAPH
+                    elem_type = ElementType.LIST
                     meta = {"style": style_name, "is_list_item": True}
                 elif "code" in style_lower:
                     elem_type = ElementType.CODE

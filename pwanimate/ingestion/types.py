@@ -22,6 +22,39 @@ class ElementType(str, Enum):
     NOTES = "notes"
     CODE = "code"
     TEXT = "text"
+    # RAG-I01 additive academic types
+    LIST = "list"
+    EQUATION = "equation"
+    DERIVATION = "derivation"
+    FIGURE = "figure"
+    CAPTION = "caption"
+    FOOTNOTE = "footnote"
+    DEFINITION = "definition"
+    THEOREM = "theorem"
+    PROOF = "proof"
+    EXAMPLE = "example"
+    EXERCISE = "exercise"
+    QUESTION = "question"
+    UNKNOWN = "unknown"
+
+
+class SourceKind(str, Enum):
+    """Provenance of an extracted element's text (RAG-R03 doc 03)."""
+    NATIVE_TEXT = "native_text"
+    OCR = "ocr"
+    VLM = "vlm"
+    FORMULA_RECON = "formula_recon"
+    TABLE_STRUCT = "table_struct"
+    UNKNOWN = "unknown"
+
+
+class ExtractionQuality(str, Enum):
+    """Confidence class of extracted content — never conflated with coverage."""
+    VERIFIED = "verified"
+    OCR_HIGH = "ocr_high"
+    OCR_LOW = "ocr_low"
+    RECONSTRUCTED = "reconstructed"
+    UNCERTAIN = "uncertain"
 
 
 @dataclass
@@ -69,14 +102,28 @@ class ExtractedElement:
     text: str
     location: LocationMetadata = field(default_factory=LocationMetadata)
     metadata: Dict[str, Any] = field(default_factory=dict)
+    # RAG-I01 additive provenance fields (all optional; absent = legacy/native)
+    source_kind: Optional[str] = None
+    quality: Optional[str] = None
+    confidence: Optional[float] = None
+    bbox: Optional[Dict[str, float]] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        result = {
             "element_type": self.element_type,
             "text": self.text,
             "location": self.location.to_dict(),
             "metadata": self.metadata,
         }
+        if self.source_kind:
+            result["source_kind"] = self.source_kind
+        if self.quality:
+            result["quality"] = self.quality
+        if self.confidence is not None:
+            result["confidence"] = self.confidence
+        if self.bbox:
+            result["bbox"] = self.bbox
+        return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "ExtractedElement":
@@ -87,6 +134,10 @@ class ExtractedElement:
             text=data.get("text", ""),
             location=location,
             metadata=data.get("metadata", {}),
+            source_kind=data.get("source_kind"),
+            quality=data.get("quality"),
+            confidence=data.get("confidence"),
+            bbox=data.get("bbox"),
         )
 
 

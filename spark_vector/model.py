@@ -10,6 +10,7 @@ Load-time guarantees (design doc §4):
 
 import json
 import logging
+import os
 from pathlib import Path
 from typing import List, Sequence, Tuple
 
@@ -23,6 +24,16 @@ logger = logging.getLogger("spark_vector.model")
 
 MODEL_REL_PATH = "onnx/model_int8.onnx"
 _KNOWN_GRAPH_INPUTS = {"input_ids", "attention_mask", "token_type_ids"}
+
+# RAG-I01: silent truncation is a data-integrity defect — embeddings must
+# represent the *complete* input or fail loudly. Strict mode is the default;
+# SPARK_VECTOR_STRICT_INPUT=0 restores legacy truncation for emergency
+# rollback only (documented, not recommended).
+STRICT_INPUT = os.environ.get("SPARK_VECTOR_STRICT_INPUT", "1") != "0"
+
+
+class OversizedInputError(Exception):
+    """An input exceeds max_length; embedding it would silently drop content."""
 
 
 class ModelLoadError(Exception):
@@ -117,11 +128,34 @@ class EmbeddingModel:
             raise ModelLoadError("Model not loaded.")
 
         prefixed = prefix_texts(texts, kind)
+        if STRICT_INPUT:
+            # Measure first: reject any input whose *complete* token sequence
+            # (prefix + specials + content) exceeds max_length instead of
+            # silently truncating the tail.
+            probe = self.tokenizer(
+                list(prefixed),
+                return_tensors=None,
+                padding=False,
+                truncation=False,
+                add_special_tokens=True,
+            )
+            ids_list = probe["input_ids"] if isinstance(probe, dict) else probe
+            oversized = [
+                (idx, len(ids)) for idx, ids in enumerate(ids_list)
+                if len(ids) > self.max_length
+            ]
+            if oversized:
+                idx, length = oversized[0]
+                raise OversizedInputError(
+                    f"Input {idx} tokenizes to {length} tokens, exceeding "
+                    f"max_length={self.max_length}. Split the content before "
+                    f"submitting; silent truncation is disabled."
+                )
         encoded = self.tokenizer(
             list(prefixed),
             return_tensors="np",
             padding=True,
-            truncation=True,
+            truncation=not STRICT_INPUT,
             max_length=self.max_length,
         )
         feed = {

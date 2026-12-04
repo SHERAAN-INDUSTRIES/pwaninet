@@ -87,6 +87,11 @@ from .search.models import (
     DocumentSearchIndex,
 )
 
+# Intelligence Domain (RAG-I01 coverage manifests / index lifecycle)
+from .intelligence.models import (
+    DocumentCoverageManifest,
+)
+
 __all__ = [
     # Academic Domain
     'AcademicYear',
@@ -137,4 +142,6 @@ __all__ = [
     'DocumentRequestVote',
     # Search Domain
     'DocumentSearchIndex',
+    # Intelligence Domain
+    'DocumentCoverageManifest',
 ]

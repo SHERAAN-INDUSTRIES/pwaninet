@@ -159,4 +159,17 @@ def _extract_from_local_path(
         )
 
     extractor = EXTRACTORS[resolved_ext]
-    return extractor.extract(file_path=file_path, filename=filename, **kwargs)
+    result = extractor.extract(file_path=file_path, filename=filename, **kwargs)
+
+    # RAG-I01: stamp provenance defaults on elements that don't carry them.
+    # Extractors that perform OCR or reconstruction set their own values.
+    from ..types import SourceKind, ExtractionQuality
+    for elem in result.elements:
+        if elem.source_kind is None:
+            elem.source_kind = SourceKind.NATIVE_TEXT
+        if elem.quality is None:
+            elem.quality = (ExtractionQuality.OCR_LOW if elem.source_kind == SourceKind.OCR
+                            else ExtractionQuality.VERIFIED)
+        if elem.confidence is None and elem.source_kind == SourceKind.NATIVE_TEXT:
+            elem.confidence = 1.0
+    return result

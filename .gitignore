@@ -123,3 +123,6 @@ serve.sh
 
 # Agent/runtime caches
 .cache/
+
+# spark_vector local tokenizer assets (fetched at image build; never commit)
+spark_vector/assets/

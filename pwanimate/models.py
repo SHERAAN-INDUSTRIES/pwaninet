@@ -13,6 +13,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.utils import timezone
 from pgvector.django import VectorField
+from django.contrib.postgres.search import SearchVector, SearchVectorField
+from django.contrib.postgres.indexes import GinIndex
 
 
 class DocumentChunk(models.Model):
@@ -23,6 +25,9 @@ class DocumentChunk(models.Model):
     its relationship to the root Document. Chunks preserve structural provenance
     (page numbers, slide numbers, section headings, element types) without duplicating
     the full academic hierarchy, keeping retrieval grounded and citation-ready.
+
+    RAG-I01: ``index_version`` scopes the deterministic ordering namespace so a
+    staged replacement index can coexist with the live one (0 = legacy/live).
     """
 
     CHUNK_TYPE_CHOICES = [
@@ -33,6 +38,13 @@ class DocumentChunk(models.Model):
         ('notes', 'Notes'),
         ('code', 'Code'),
         ('text', 'Text'),
+        # RAG-I01 additive types
+        ('list', 'List'),
+        ('equation', 'Equation'),
+        ('figure', 'Figure'),
+        ('caption', 'Caption'),
+        ('unknown', 'Unknown / Unsupported'),
+        ('unsupported', 'Unsupported Oversize'),
     ]
 
     EMBEDDING_STATUS_CHOICES = [
@@ -60,7 +72,21 @@ class DocumentChunk(models.Model):
     # Deterministic Ordering
     chunk_index = models.PositiveIntegerField(
         validators=[MinValueValidator(0)],
-        help_text="Zero-based sequence index within the document version"
+        help_text="Zero-based sequence index within the document version + index version"
+    )
+    index_version = models.PositiveIntegerField(
+        default=0,
+        db_index=True,
+        help_text="Index generation this chunk belongs to (0 = legacy/live index)"
+    )
+
+    # Lexical search vector (RAG-I01): DB-generated tsvector over the exact
+    # stored content. Independent of vector embeddings; never alters ranking.
+    search_vector = models.GeneratedField(
+        expression=SearchVector('content', config='english'),
+        output_field=SearchVectorField(null=True),
+        db_persist=True,
+        help_text="Generated PostgreSQL tsvector for lexical retrieval",
     )
 
     # Content & Integrity
@@ -148,7 +174,7 @@ class DocumentChunk(models.Model):
         verbose_name_plural = "Document Chunks"
         constraints = [
             models.UniqueConstraint(
-                fields=['document_version', 'chunk_index'],
+                fields=['document_version', 'index_version', 'chunk_index'],
                 name='pwanimate_chunk_version_index_uniq'
             ),
             models.CheckConstraint(
@@ -162,8 +188,9 @@ class DocumentChunk(models.Model):
         ]
         indexes = [
             models.Index(fields=['document_version', 'chunk_index']),
-            models.Index(fields=['document_version', 'is_active']),
+            models.Index(fields=['document_version', 'index_version', 'is_active']),
             models.Index(fields=['document', 'is_active']),
+            GinIndex(fields=['search_vector'], name='docchunk_sv_gin'),
             models.Index(fields=['page_number']),
             models.Index(fields=['slide_number']),
         ]

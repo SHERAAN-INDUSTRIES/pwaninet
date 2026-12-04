@@ -871,6 +871,15 @@ PWANIMATE_SELFHOSTED_EMBEDDINGS_TOKEN = os.environ.get('PWANIMATE_SELFHOSTED_EMB
 # can face while ingestion runs.
 PWANIMATE_SELFHOSTED_EMBEDDING_BATCH_SIZE = int(os.environ.get('PWANIMATE_SELFHOSTED_EMBEDDING_BATCH_SIZE', '4'))
 
+# RAG-I01 document intelligence: selective OCR for scanned/low-text PDF pages.
+# Native text extraction always runs first; OCR only fires for pages whose
+# text layer is absent/thin but which contain images or drawings. When no
+# OCR engine is available the page is recorded as an explicit gap.
+PWANIMATE_DOCUMENT_OCR_ENABLED = os.environ.get('PWANIMATE_DOCUMENT_OCR_ENABLED', '1') == '1'
+# Optional override for the embedding tokenizer assets used by the
+# tokenizer-aware chunker (defaults to spark_vector/assets/tokenizer.json).
+PWANIMATE_EMBEDDING_TOKENIZER_PATH = os.environ.get('PWANIMATE_EMBEDDING_TOKENIZER_PATH', '')
+
 # --- M-Pesa Daraja (payments) ---------------------------------------------
 # Sandbox by default: with no credentials configured the payment flow runs in
 # DEMO mode (no network, synthetic checkout id, simulated callback). Adding
