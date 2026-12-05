@@ -11,6 +11,14 @@ from .models import WorkspaceSyncState
 # OAuth2 application client_id registered for Vasto Workspaces.
 WORKSPACES_CLIENT_ID = 'ltC7TdAlzIzQAPw0Xcz9nPe0tMkm5EVjY25WVRuY'
 
+# SP-AUTH-02: registered OAuth clients that render the React consent
+# experience. client_id → React route path (relative to VASTO_REACT_APP_URL).
+# Clients absent from this map keep the django-oauth-toolkit template.
+REACT_CONSENT_PATHS = {
+    WORKSPACES_CLIENT_ID: '/workspace/authorize',
+    'spark-cli': '/spark/sync',
+}
+
 
 def workspaces_application():
     """Return the registered Workspaces OAuth application, or None."""
@@ -102,29 +110,41 @@ class VastoWorkspaceAuthorizationView(AuthorizationView):
 
         return context
 
+    def _react_consent_path(self):
+        """React consent route for the validated client, or None."""
+        application = (getattr(self, 'oauth2_data', None) or {}).get(
+            'application')
+        return REACT_CONSENT_PATHS.get(
+            getattr(application, 'client_id', None))
+
     def get(self, request, *args, **kwargs):
         response = super().get(request, *args, **kwargs)
         # When a React app origin is configured, hand the already-validated
-        # consent request to the React consent page. Only the rendered
-        # consent form is redirected; protocol responses (login redirects,
-        # auto-approval redirects, error responses) pass through untouched.
+        # consent request to the React consent page for this client. Only
+        # the rendered consent form is redirected; protocol responses
+        # (login redirects, auto-approval redirects, error responses) pass
+        # through untouched.
         react_app_url = getattr(settings, 'VASTO_REACT_APP_URL', '') or ''
-        if not react_app_url:
+        react_path = self._react_consent_path()
+        if not react_app_url or not react_path:
             return response
         template_name = getattr(response, 'template_name', None)
+        templates = (
+            [template_name] if isinstance(template_name, str)
+            else list(template_name or [])
+        )
         rendered_consent = (
             getattr(response, 'status_code', None) == 200
-            and isinstance(template_name, (str, list, tuple))
-            and self.template_name in (
-                [template_name] if isinstance(template_name, str)
-                else list(template_name)
+            and (
+                self.template_name in templates
+                or self.DOT_TEMPLATE_NAME in templates
             )
         )
         if not rendered_consent:
             return response
         from django.http import HttpResponseRedirect
         query = request.GET.urlencode()
-        target = f"{react_app_url.rstrip('/')}/workspace/authorize"
+        target = f"{react_app_url.rstrip('/')}{react_path}"
         if query:
             target = f"{target}?{query}"
         return HttpResponseRedirect(target)

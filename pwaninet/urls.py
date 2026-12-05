@@ -326,6 +326,7 @@ urlpatterns = [
     path('api/v1/onboarding/', include('users.api_onboarding')),
     path('api/v1/bootstrap/', include('pwaninet.api_bootstrap')),
     path('api/v1/workspace/', include('workspace.api')),
+    path('api/v1/oauth/', include('users.api_oauth')),
     path('api/v1/settings/', include('users.api_settings')),
     path('api/v1/admin/', include('admin_dashboard.api')),
     path('api/v1/ops/', include('ops.api')),

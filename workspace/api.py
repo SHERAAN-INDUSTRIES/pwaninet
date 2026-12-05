@@ -8,30 +8,19 @@ secrets, session keys or token material.
 
 Mounted at /api/v1/workspace/ (see pwaninet/urls.py).
 """
-import json
-import logging
-
 from django.conf import settings
 from django.urls import path
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
-
-from oauth2_provider.exceptions import OAuthToolkitError
-from oauth2_provider.models import Application
-from oauth2_provider.scopes import get_scopes_backend
 
 from pwaninet.api_bootstrap import _auth_gate
 from users.api_auth import _error, _json
 
 from .models import WorkspaceSyncState
 from .views import (
-    VastoWorkspaceAuthorizationView,
-    token_state_for,
     user_has_workspace_authorization,
     workspaces_application,
 )
-
-logger = logging.getLogger('workspace.api')
 
 app_name = 'workspace_api'
 
@@ -115,85 +104,22 @@ def revoke(request):
 
 
 def _consent_context(request):
-    """Re-validate the OAuth authorization request exactly like DOT's
-    AuthorizationView.get() and return only display-safe fields.
+    """Workspace-flavored consent context on top of the shared builder.
 
-    The React page never decides authorization itself: approval still
-    submits a real form POST to /o/authorize/, where DOT re-validates and
-    issues the redirect. This endpoint exists so the React page can render
-    the same application/scopes/identity information the Django template
-    received through context.
+    ``pwaninet.oauth_consent.consent_context`` re-validates the OAuth
+    authorization request exactly like DOT's AuthorizationView.get() and
+    returns only display-safe fields plus the server-side client
+    presentation. The React page never decides authorization itself:
+    approval still submits a real form POST to /o/authorize/, where DOT
+    re-validates and issues the redirect.
     """
-    view = VastoWorkspaceAuthorizationView()
-    try:
-        scopes, credentials = view.validate_authorization_request(request)
-    except OAuthToolkitError as error:
-        description = getattr(error, 'description', '') or str(error)
-        return None, _error(
-            'invalid_authorization_request',
-            description or 'The authorization request is invalid.',
-            status=400,
-        )
-    except Exception:
-        logger.exception('workspace authorize-context validation failed')
-        return None, _error(
-            'invalid_authorization_request',
-            'The authorization request could not be validated.',
-            status=400,
-        )
-
-    client_id = credentials.get('client_id')
-    try:
-        application = Application.objects.get(client_id=client_id)
-    except (Application.DoesNotExist, Application.MultipleObjectsReturned,
-            TypeError):
-        return None, _error(
-            'unknown_client',
-            'The requesting application is not registered.',
-            status=400,
-        )
-
-    all_scopes = get_scopes_backend().get_all_scopes()
-    scope_descriptions = [
-        all_scopes.get(scope, scope) for scope in scopes
-    ]
-
-    # Hidden fields required by oauth2_provider.forms.AllowForm on POST.
-    form = {
-        'redirect_uri': credentials.get('redirect_uri'),
-        'scope': ' '.join(scopes),
-        'nonce': credentials.get('nonce'),
-        'client_id': credentials.get('client_id'),
-        'state': credentials.get('state'),
-        'response_type': credentials.get('response_type'),
-        'code_challenge': credentials.get('code_challenge'),
-        'code_challenge_method': credentials.get('code_challenge_method'),
-        'claims': (
-            json.dumps(credentials['claims'])
-            if credentials.get('claims') else None
-        ),
-        'resource': (
-            ' '.join(request.GET.getlist('resource'))
-            if 'resource' in request.GET else None
-        ),
-    }
-
-    has_active, has_refresh = token_state_for(request.user, application)
-
-    from django.middleware.csrf import get_token
-    return {
-        'state': 'consent',
-        'application': {'name': application.name},
-        'scopes': scope_descriptions,
-        'is_already_authorized': has_active or has_refresh,
-        'has_active_tokens': has_active,
-        'has_refresh_tokens': has_refresh,
-        'form': form,
-        'authorize_url': request.build_absolute_uri('/o/authorize/'),
-        'csrf_token': get_token(request),
-        'workspace_app_url': _workspace_app_url(),
-        'account': _account_section(request.user),
-    }, None
+    from pwaninet.oauth_consent import consent_context
+    payload, error = consent_context(request)
+    if error is not None:
+        code, message, status = error
+        return None, _error(code, message, status=status)
+    payload['workspace_app_url'] = _workspace_app_url()
+    return payload, None
 
 
 @require_GET
