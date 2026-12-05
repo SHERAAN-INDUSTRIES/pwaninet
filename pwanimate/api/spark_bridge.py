@@ -63,18 +63,28 @@ ACADEMIC_SECTIONS = {
     'timetable', 'planner',
 }
 
+# Canonical contract error → HTTP map (coordination/05_ERRORS_AND_CANCELLATION).
 _ERROR_HTTP = {
     'invalid_request': status.HTTP_400_BAD_REQUEST,
-    'invalid_scope': status.HTTP_400_BAD_REQUEST,
-    'insufficient_scope': status.HTTP_403_FORBIDDEN,
-    'forbidden': status.HTTP_403_FORBIDDEN,
-    'not_found': status.HTTP_404_NOT_FOUND,
     'invalid_cursor': status.HTTP_400_BAD_REQUEST,
-    'version_unavailable': status.HTTP_404_NOT_FOUND,
-    'ambiguous': status.HTTP_409_CONFLICT,
-    'unavailable': status.HTTP_503_SERVICE_UNAVAILABLE,
+    'cursor_expired': status.HTTP_400_BAD_REQUEST,
+    'unsupported_version': status.HTTP_400_BAD_REQUEST,
     'unsupported_capability': status.HTTP_400_BAD_REQUEST,
     'unsupported_inspection': status.HTTP_400_BAD_REQUEST,
+    'invalid_scope': status.HTTP_400_BAD_REQUEST,
+    'version_unavailable': status.HTTP_404_NOT_FOUND,
+    'not_found': status.HTTP_404_NOT_FOUND,
+    'forbidden': status.HTTP_403_FORBIDDEN,
+    'insufficient_scope': status.HTTP_403_FORBIDDEN,
+    'ambiguous': status.HTTP_409_CONFLICT,
+    'unauthenticated': status.HTTP_401_UNAUTHORIZED,
+    'authorization_expired': status.HTTP_403_FORBIDDEN,
+    'consent_revoked': status.HTTP_403_FORBIDDEN,
+    'upstream_unavailable': status.HTTP_503_SERVICE_UNAVAILABLE,
+    'embedding_unavailable': status.HTTP_503_SERVICE_UNAVAILABLE,
+    'unavailable': status.HTTP_503_SERVICE_UNAVAILABLE,
+    'budget_exceeded': status.HTTP_429_TOO_MANY_REQUESTS,
+    'cancelled': 499,
 }
 
 
@@ -232,10 +242,17 @@ class SparkCapabilityBridgeView(APIView):
 
         from pwanimate.retrieval.capabilities.service import SaraCapabilityService
         service = SaraCapabilityService()
+        offered_version = (
+            request.headers.get('X-SARA-Contract-Version', '')
+            or payload.get('contract_version'))
+        # No Django session exists on the service-token path; the service
+        # falls back to the spec-defined deterministic per-principal session
+        # binding (sess:api:principal:user:<pk>) for cursor mint/verify.
         envelope = service.execute(
             capability, payload, user,
             request_id=request.headers.get('X-Request-ID', ''),
-            correlation_id=request.headers.get('X-Correlation-ID', ''))
+            correlation_id=request.headers.get('X-Correlation-ID', ''),
+            offered_contract_version=offered_version or None)
 
         # Audit: service + delegated user + jti + capability — never payload.
         logger.info('spark bridge capability=%s jti=%s uid=%s status=%s',
