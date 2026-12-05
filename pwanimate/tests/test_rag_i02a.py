@@ -529,6 +529,39 @@ class CapabilityTestCase(Base):
         self.assertEqual(env['status'], 'ok', env.get('error'))
         self.assertIn('root', env['payload'])
 
+    def test_structure_contract_valid_paths(self):
+        # SP-CON-R02 regression: every node path must be non-empty —
+        # the contract rejects an empty-string root path.
+        doc, ver = self._ready_doc_with_chunks()
+        env = self._env('documents.structure', {
+            'document': {'document_id': f'doc:{doc.share_id}',
+                         'document_version_id': f'docver:{doc.share_id}:v1'}})
+        self.assertEqual(env['status'], 'ok', env.get('error'))
+        root = env['payload']['root']
+        self.assertEqual(root['path'], '/')
+        stack = list(root.get('children') or [])
+        while stack:
+            node = stack.pop()
+            self.assertTrue(node['path'])
+            self.assertLessEqual(len(node['path']), 500)
+            self.assertLessEqual(len(node['heading']), 500)
+            stack.extend(node.get('children') or [])
+
+    def test_structure_subtree_segments(self):
+        # section_path arrives as a display string ('/' or '|' joined);
+        # filtering must match normalized segment arrays, not substrings.
+        doc, ver = self._ready_doc_with_chunks()
+        env = self._env('documents.structure', {
+            'document': {'document_id': f'doc:{doc.share_id}',
+                         'document_version_id': f'docver:{doc.share_id}:v1'},
+            'section_path': 'sec-1'})
+        self.assertEqual(env['status'], 'ok', env.get('error'))
+        root = env['payload']['root']
+        self.assertEqual(root['path'], 'sec-1')
+        # sec-1's own chunks collapse onto the root — no phantom children
+        # from sibling sections.
+        self.assertFalse(root.get('children'))
+
     def test_traverse_via_capability(self):
         doc, ver = self._ready_doc_with_chunks(n=5)
         env = self._env('documents.traverse', {

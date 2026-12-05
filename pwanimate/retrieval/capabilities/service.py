@@ -448,24 +448,37 @@ class SaraCapabilityService:
         doc, version = self._resolve_pin(pin, user, require_auth=True)
         iv = self._pin_index_version(pin, version)
         subtree = payload.get('section_path')
+        # section_path arrives as a display string; segments may be joined
+        # by '/' or '|' (same convention as traversal scope). Chunk
+        # metadata stores normalized segment arrays, so filter per segment.
+        subtree_segs = ([s for s in str(subtree).replace('/', '|').split('|')
+                         if s] if subtree else [])
 
         chunks = (DocumentChunk.objects
                   .filter(document_version=version, index_version=iv,
                           is_active=True)
                   .exclude(content='')
                   .order_by('chunk_index'))
-        if subtree:
-            chunks = chunks.filter(metadata__section_path__contains=[subtree])
+        for seg in subtree_segs:
+            chunks = chunks.filter(metadata__section_path__contains=[seg])
 
-        # Build section tree from section_path metadata.
+        # Build section tree from section_path metadata. The canonical
+        # contract requires every node path to be non-empty; the tree is
+        # rooted at '/' (or the requested subtree path), matching the
+        # sp-ri04-c bridge doc.
+        root_path = '|'.join(subtree_segs)[:500] if subtree_segs else '/'
         root = {'section_id': cid.section_id(doc, ''),
-                'path': '', 'heading': doc.title or 'Document',
+                'path': root_path,
+                'heading': (str(subtree_segs[-1])[:500] if subtree_segs
+                            else (doc.title or 'Document')),
                 'depth': 0, 'children': []}
         nodes = {(): root}
         for c in chunks[:2000]:
             path = tuple((c.metadata or {}).get('section_path') or [])
-            if subtree:
-                path = tuple([s for s in path if s != subtree]) or path
+            if subtree_segs:
+                if path[:len(subtree_segs)] != tuple(subtree_segs):
+                    continue
+                path = path[len(subtree_segs):]
             node = nodes.get(path)
             if node is None:
                 # create ancestors
