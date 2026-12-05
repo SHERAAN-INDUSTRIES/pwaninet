@@ -394,8 +394,9 @@ urlpatterns = [
     # OAuth 2.0 / OpenID Connect Provider
     path('o/authorize/', VastoWorkspaceAuthorizationView.as_view(), name='vasto_workspace_authorize'),
     path('o/', include('oauth2_provider.urls')),
-    # RFC 8414 metadata at root (for issuer /o)
-    path('.well-known/oauth-authorization-server/', include(metadata_urlpatterns)),
+    # RFC 8414 metadata at root (for issuer /o). metadata_urlpatterns
+    # already carry their own ".well-known/..." prefixes, so mount at "".
+    path('', include(metadata_urlpatterns)),
     # Push Notification API routes
     path('api/push/vapid-public-key/', notification_views.VapidPublicKeyView.as_view(), name='vapid_public_key'),
     path('api/push/subscribe/', notification_views.SubscribeView.as_view(), name='push_subscribe'),

@@ -318,6 +318,8 @@ OAUTH2_PROVIDER = {
         'openid': 'OpenID Connect identity',
         'profile': 'User profile information',
         'email': 'User email address',
+        # SP-AUTH-01: gates delegated Spark capability-bridge access.
+        'spark:bridge': 'Spark CLI capability bridge access',
     },
 
     # Token Lifetimes
@@ -367,8 +369,8 @@ OAUTH2_PROVIDER = {
     'OAUTH2_GRANT_TYPES_SUPPORTED': ["authorization_code", "refresh_token"],
 
     # Token Endpoint Authentication Metadata
-    'OAUTH_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED': ['client_secret_basic'],
-    'OAUTH2_REVOCATION_ENDPOINT_AUTH_METHODS_SUPPORTED': ['client_secret_basic'],
+    'OAUTH_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED': ['client_secret_basic', 'none'],
+    'OAUTH2_REVOCATION_ENDPOINT_AUTH_METHODS_SUPPORTED': ['client_secret_basic', 'none'],
     'OAUTH2_INTROSPECTION_ENDPOINT_AUTH_METHODS_SUPPORTED': ['client_secret_basic'],
 
     # Consent Behavior

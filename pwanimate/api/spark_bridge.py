@@ -43,6 +43,11 @@ logger = logging.getLogger(__name__)
 BRIDGE_APP_ID = 'spark'
 DELEGATION_HEADER = 'X-Spark-Delegation'
 APP_HEADER = 'X-Spark-App'
+# SP-AUTH-01: OAuth public client allowed to mint delegations. Only access
+# tokens issued to this client AND carrying the ``spark:bridge`` scope may
+# anchor a delegation — other DOT clients cannot mint Spark authority.
+OAUTH_CLIENT_ID = 'spark-cli'
+OAUTH_BRIDGE_SCOPE = 'spark:bridge'
 
 # Capability → required delegation scope. Anything unmapped is denied.
 CAPABILITY_SCOPES = {
@@ -162,10 +167,53 @@ def _delegation_error_response(exc: DelegationError) -> Response:
 
 
 class SparkDelegationView(APIView):
-    """Issue / revoke delegated tokens. Interactive session auth only —
-    the service account can never mint user delegations for itself."""
+    """Issue / revoke delegated tokens.
+
+    Two interactive authentication paths are accepted (SP-AUTH-01):
+
+    - Django session auth (legacy password login) — unchanged.
+    - OAuth2 Bearer access token from the DOT provider, restricted to the
+      ``spark-cli`` public client with the ``spark:bridge`` scope. The
+      delegation is anchored to that access token: revoking or rotating it
+      ends every delegation it minted.
+
+    Service-account tokens are still rejected — the service credential can
+    never mint user delegations for itself.
+    """
 
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_authenticators(self):
+        from rest_framework.authentication import (
+            SessionAuthentication, TokenAuthentication)
+        from users.oauth_bearer import OAuth2AccessTokenAuthentication
+        # OAuth first: DRF derives WWW-Authenticate (and thus 401 vs 403)
+        # from authenticators[0] only. Bearer failures must stay 401.
+        return [OAuth2AccessTokenAuthentication(), SessionAuthentication(),
+                TokenAuthentication()]
+
+    @staticmethod
+    def _oauth_access_token(request):
+        """Return the DOT AccessToken when the caller authenticated via OAuth."""
+        from oauth2_provider.models import get_access_token_model
+        AccessToken = get_access_token_model()
+        auth = getattr(request, 'auth', None)
+        if isinstance(auth, AccessToken):
+            return auth
+        return None
+
+    @staticmethod
+    def _check_oauth_scope(request, access_token):
+        application = getattr(access_token, 'application', None)
+        client_id = getattr(application, 'client_id', None)
+        if client_id != OAUTH_CLIENT_ID:
+            # Authenticated but issued to a different client — an
+            # authorization failure (403), not an authentication one.
+            raise PermissionDenied('access token was not issued to spark-cli')
+        scopes = set(str(access_token.scope or '').split())
+        if OAUTH_BRIDGE_SCOPE not in scopes:
+            raise PermissionDenied(
+                f'access token lacks required scope {OAUTH_BRIDGE_SCOPE}')
 
     def post(self, request):
         if not _bridge_enabled():
@@ -180,9 +228,16 @@ class SparkDelegationView(APIView):
                             status=status.HTTP_403_FORBIDDEN)
         payload = request.data if isinstance(request.data, dict) else {}
         scopes = payload.get('scopes')
+        access_token = self._oauth_access_token(request)
         try:
-            issued = delegation.issue_delegation_token(
-                request.user, request.session, scopes=scopes)
+            if access_token is not None:
+                self._check_oauth_scope(request, access_token)
+                issued = delegation.issue_delegation_token(
+                    request.user, scopes=scopes,
+                    oauth_access_token=access_token)
+            else:
+                issued = delegation.issue_delegation_token(
+                    request.user, request.session, scopes=scopes)
         except DelegationError as exc:
             return _delegation_error_response(exc)
         return Response({
@@ -199,8 +254,15 @@ class SparkDelegationView(APIView):
             return Response({'error': {'code': 'unavailable',
                                        'message': 'spark bridge is disabled'}},
                             status=status.HTTP_404_NOT_FOUND)
-        jti = (request.data.get('jti') if isinstance(request.data, dict)
-               else request.query_params.get('jti'))
+        payload = request.data if isinstance(request.data, dict) else {}
+        if payload.get('all'):
+            # Logout semantics: revoke every active delegation for this user.
+            # For OAuth-anchored delegations the caller should additionally
+            # revoke the OAuth token at /o/revoke_token/ — anchored entries
+            # then fail closed even if the cache marker was lost.
+            count = delegation.revoke_all_for_user(request.user.pk)
+            return Response({'revoked': True, 'count': count})
+        jti = payload.get('jti') or request.query_params.get('jti')
         if not jti:
             return Response({'error': {'code': 'invalid_request',
                                        'message': 'jti is required'}},
