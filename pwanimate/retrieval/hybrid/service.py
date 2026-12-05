@@ -112,12 +112,29 @@ class HybridRetrievalService:
             out.sufficiency = sufficiency.assess_sufficiency([], scope_gaps=out.gaps)
             return out
 
-        # 2. Document-first discovery (bounded personalization inside).
+        # 2. Query embedding — computed AT MOST ONCE per retrieve, and only
+        # for modes that consume it (semantic leg and/or semantic discovery
+        # signals). Lexical-only retrieval never pays embedding latency.
+        query_vec = None
+        wants_semantic = mode in ('semantic', 'hybrid')
+        if wants_semantic:
+            query_vec = legs.embed_query_safe(self.provider, query, user=user)
+            if query_vec is None:
+                out.degraded.append('semantic')
+                out.gaps.append({'kind': 'failed_embedding', 'ref': 'query',
+                                 'detail': 'query embedding unavailable; lexical only'})
+
+        # 3. Document-first discovery (bounded personalization inside).
+        # ``query_vec`` is reused for the semantic-signal aggregation —
+        # previously discovery embedded the query a second time.
         doc_candidates = []
         scoped_qs = chunk_qs
         if doc_first and mode in ('hybrid', 'semantic', 'lexical'):
-            # Aggregate cheap leg signals for discovery.
-            sem_map, lex_map = self._discovery_signals(chunk_qs, query)
+            # Aggregate cheap leg signals for discovery. For lexical-only
+            # mode pass None explicitly so discovery does NOT embed.
+            discovery_vec = query_vec if wants_semantic else None
+            sem_map, lex_map = self._discovery_signals(
+                chunk_qs, query, query_vec=discovery_vec, user=user)
             doc_candidates = discovery.discover_documents(
                 scope_res, query, limit=min(limit * 2, 25),
                 chunk_scores=sem_map, lexical_doc_hits=lex_map, user=user)
@@ -127,18 +144,11 @@ class HybridRetrievalService:
                 scoped_qs = chunk_qs.filter(document_id__in=top_doc_ids)
                 out.widening_path.append('doc_first_scope')
 
-        # 3. Legs (each independently testable; failures degrade, never fabricate).
+        # 4. Legs (each independently testable; failures degrade, never fabricate).
         leg_hits: Dict[str, List[LegHit]] = {}
-        query_vec = None
-        if mode in ('semantic', 'hybrid'):
-            query_vec = legs.embed_query_safe(self.provider, query)
-            if query_vec is None:
-                out.degraded.append('semantic')
-                out.gaps.append({'kind': 'failed_embedding', 'ref': 'query',
-                                 'detail': 'query embedding unavailable; lexical only'})
-            else:
-                leg_hits['semantic'] = legs.semantic_leg(
-                    scoped_qs, query_vec, limit=DEFAULT_POOL)
+        if wants_semantic and query_vec is not None:
+            leg_hits['semantic'] = legs.semantic_leg(
+                scoped_qs, query_vec, limit=DEFAULT_POOL)
         if mode in ('lexical', 'hybrid') or 'semantic' not in leg_hits:
             leg_hits['lexical'] = legs.lexical_leg(
                 scoped_qs if doc_first else chunk_qs, query, limit=DEFAULT_POOL)
@@ -232,15 +242,26 @@ class HybridRetrievalService:
             chunk_qs = chunk_qs.filter(metadata__extraction_quality__in=keep)
         return chunk_qs
 
-    def _discovery_signals(self, chunk_qs, query: str):
-        """Cheap per-document signal aggregation for discovery (bounded)."""
+    _EMBED_UNSET = object()
+
+    def _discovery_signals(self, chunk_qs, query: str,
+                           query_vec=_EMBED_UNSET, user=None):
+        """Cheap per-document signal aggregation for discovery (bounded).
+
+        ``query_vec``: a precomputed embedding is reused as-is; ``None``
+        explicitly disables the semantic aggregation (lexical-only mode —
+        no embedding call is made); the ``_EMBED_UNSET`` default preserves
+        the legacy behavior of embedding on demand.
+        """
         from pwanimate.models import DocumentChunk
         sem_map: Dict[int, float] = {}
         lex_map: Dict[int, float] = {}
+        vec = query_vec
+        if vec is self._EMBED_UNSET:
+            vec = legs.embed_query_safe(self.provider, query, user=user)
         try:
             # Aggregate cosine per document — bounded sample.
             from pgvector.django import CosineDistance
-            vec = legs.embed_query_safe(self.provider, query)
             if vec is not None:
                 rows = (chunk_qs
                         .filter(embedding__isnull=False)

@@ -223,7 +223,8 @@ class SaraCapabilityService:
 
         # Signal aggregation for discovery.
         sem_map, lex_map = self._retrieval._discovery_signals(
-            scope_mod.authorized_chunk_queryset(scope_res), intent)
+            scope_mod.authorized_chunk_queryset(scope_res), intent,
+            user=user)
         from ..hybrid import discovery as disc
         cands = disc.discover_documents(scope_res, intent, limit=limit,
                                         chunk_scores=sem_map,

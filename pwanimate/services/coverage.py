@@ -21,6 +21,10 @@ logger = logging.getLogger(__name__)
 # Manifest states that mean "this index generation is (or was) live".
 _LIVE_STATES = ('published', 'complete_with_gaps')
 
+# Public alias for bulk readers (e.g. batched scope resolution) that must
+# apply the same live-generation rule as ``live_index_version``.
+LIVE_INDEX_STATES = _LIVE_STATES
+
 
 def get_or_create_manifest(document_version, index_version: int,
                            pipeline_version: str = '', **defaults) -> DocumentCoverageManifest:
