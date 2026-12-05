@@ -254,6 +254,16 @@ class SparkCapabilityBridgeView(APIView):
             correlation_id=request.headers.get('X-Correlation-ID', ''),
             offered_contract_version=offered_version or None)
 
+        # Transport sanitation: the canonical EvidenceBundle schema has no
+        # `degraded_legs` key; the same signal is already carried by
+        # `gaps` (e.g. failed_embedding). Drop the non-contract key so
+        # strict-schema clients fail closed only on real violations.
+        if (isinstance(envelope.get('payload'), dict)
+                and 'degraded_legs' in envelope['payload']):
+            envelope['payload'] = {
+                k: v for k, v in envelope['payload'].items()
+                if k != 'degraded_legs'}
+
         # Audit: service + delegated user + jti + capability — never payload.
         logger.info('spark bridge capability=%s jti=%s uid=%s status=%s',
                     capability, claims.get('jti'), user.pk, envelope.get('status'))
