@@ -52,12 +52,35 @@ def token_state_for(user, application):
 
 
 class VastoWorkspaceAuthorizationView(AuthorizationView):
-    """Use Vasto's Workspace connection page for the OAuth consent step."""
+    """Use Vasto's Workspace connection page for the OAuth consent step.
+
+    Only the registered Workspaces client gets the Workspace sync consent
+    page. Every other OAuth client (e.g. the Spark CLI public client,
+    SP-AUTH-01) falls back to django-oauth-toolkit's standard authorize
+    template so CLI authorization works without touching the React app.
+    """
 
     template_name = "workspace/sync.html"
+    DOT_TEMPLATE_NAME = "oauth2_provider/authorize.html"
+
+    def _is_workspaces_application(self):
+        application = (getattr(self, 'oauth2_data', None) or {}).get(
+            'application')
+        return (
+            getattr(application, 'client_id', None)
+            == WORKSPACES_CLIENT_ID
+        )
+
+    def get_template_names(self):
+        if self._is_workspaces_application():
+            return [self.template_name]
+        return [self.DOT_TEMPLATE_NAME]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+
+        if not self._is_workspaces_application():
+            return context
 
         # Check if user has already authorized this application
         application = getattr(self, 'oauth2_request', {}).get('application')

@@ -111,21 +111,43 @@ def _normalize_scopes(scopes: Optional[List[str]]) -> List[str]:
     return out
 
 
-def issue_delegation_token(user, session: SessionBase,
-                           scopes: Optional[List[str]] = None
+def issue_delegation_token(user, session: Optional[SessionBase] = None,
+                           scopes: Optional[List[str]] = None,
+                           oauth_access_token=None
                            ) -> Dict[str, Any]:
-    """Mint a delegation token for ``user`` bound to ``session``.
+    """Mint a delegation token for ``user``.
+
+    Two mutually exclusive anchors are supported:
+
+    - ``session`` — an interactive Django session (password login). The
+      delegation dies when that session ends.
+    - ``oauth_access_token`` — a DOT ``AccessToken`` instance (SP-AUTH-01
+      browser OAuth flow). The delegation dies when the OAuth token is
+      revoked, rotated out or expires.
 
     Returns a dict with ``token``, ``jti``, ``expires_at`` (ISO-8601) and
-    ``scopes``. The caller must already have authenticated ``user`` via the
-    interactive session — this function performs no authentication itself.
+    ``scopes``. The caller must already have authenticated ``user`` — this
+    function performs no authentication itself.
     """
     if not getattr(user, 'is_authenticated', False):
         raise DelegationError('unauthenticated', 'an authenticated user is required')
     if not getattr(user, 'is_active', True):
         raise DelegationError('account_disabled', 'user account is disabled')
-    session_key = getattr(session, 'session_key', None)
-    if not session_key:
+
+    session_key = getattr(session, 'session_key', None) if session else None
+    oauth_token_id = None
+    if oauth_access_token is not None:
+        if session_key:
+            raise DelegationError('invalid_request',
+                                  'session and oauth anchors are mutually exclusive')
+        oauth_token_id = getattr(oauth_access_token, 'pk', None)
+        token_user_id = getattr(oauth_access_token, 'user_id', None)
+        if not oauth_token_id or token_user_id != user.pk:
+            raise DelegationError('invalid_token',
+                                  'oauth access token does not belong to user')
+        if not oauth_access_token.is_valid():
+            raise DelegationError('token_expired', 'oauth access token is not active')
+    elif not session_key:
         raise DelegationError('no_session', 'an active auth session is required')
 
     granted = _normalize_scopes(scopes)
@@ -153,6 +175,7 @@ def issue_delegation_token(user, session: SessionBase,
     registry = {
         'uid': user.pk,
         'session_key': session_key,
+        'oauth_token_id': oauth_token_id,
         'scopes': granted,
         'exp': int(expires_at.timestamp()),
     }
@@ -173,6 +196,32 @@ def issue_delegation_token(user, session: SessionBase,
 def _load_registry(jti: str) -> Optional[Dict[str, Any]]:
     entry = _cache().get(_registry_key(jti))
     return entry if isinstance(entry, dict) else None
+
+
+def _oauth_anchor_still_valid(token_id: int, user_id: int) -> bool:
+    """The delegation dies with the OAuth access token that minted it.
+
+    DOT deletes access-token rows on revocation and enforces expiry, so a
+    missing or invalid row means the anchor is gone. Refresh-token rotation
+    also revokes the associated access token.
+    """
+    try:
+        from oauth2_provider.models import get_access_token_model
+        AccessToken = get_access_token_model()
+        token = AccessToken.objects.filter(pk=token_id).first()
+        if token is None or token.user_id != user_id:
+            return False
+        return bool(token.is_valid())
+    except Exception:  # noqa: BLE001 — fail closed on lookup errors
+        logger.warning('spark delegation oauth anchor check failed', exc_info=True)
+        return False
+
+
+def _anchor_still_valid(entry: Dict[str, Any], user_id: int) -> bool:
+    oauth_token_id = entry.get('oauth_token_id')
+    if oauth_token_id:
+        return _oauth_anchor_still_valid(int(oauth_token_id), user_id)
+    return _session_still_valid(entry.get('session_key') or '', user_id)
 
 
 def _session_still_valid(session_key: str, user_id: int) -> bool:
@@ -239,9 +288,9 @@ def verify_delegation_token(token: str, required_scope: str,
     if user is None or not user.is_active:
         raise DelegationError('account_disabled', 'delegated account is unavailable')
 
-    if not _session_still_valid(entry.get('session_key') or '', uid):
+    if not _anchor_still_valid(entry, uid):
         raise DelegationError('session_ended',
-                              'the session that authorized this token has ended')
+                              'the credential that authorized this token has ended')
 
     return {'user_id': uid, 'jti': jti, 'scopes': list(scopes),
             'app_id': payload['app'], 'expires_at': exp}
