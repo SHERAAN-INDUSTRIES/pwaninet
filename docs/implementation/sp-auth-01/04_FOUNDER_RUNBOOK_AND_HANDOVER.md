@@ -4,7 +4,7 @@
 
 | Repo | Worktree | Branch | Commit |
 |---|---|---|---|
-| pwaninet (Vasto) | `/home/zayne/projects/pwaninet-sp-auth-01` | `feat/sp-auth-01` | `cefe3ff` |
+| pwaninet (Vasto) | `/home/zayne/projects/pwaninet-sp-auth-01` | `feat/sp-auth-01` | `e84d227` (+ this hash fix) |
 | Spark | `/home/zayne/projects/Spark/Spark-sp-auth-01` | `feat/sp-auth-01` | `8cbc568` |
 
 The integrated baseline both branches sit on:
