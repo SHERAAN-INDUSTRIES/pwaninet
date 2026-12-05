@@ -30,8 +30,8 @@ from . import serializers as ser
 
 logger = logging.getLogger(__name__)
 
-CONTRACT_VERSION = '1.0'
-PROVIDER_PIPELINE = 'rag-i02-a-v1'
+CONTRACT_VERSION = '2.0'
+PROVIDER_PIPELINE = 'rag-i02-a-v2'
 
 # Payload fields that must NEVER appear in a model-visible payload.
 _FORBIDDEN_PAYLOAD_KEYS = {
@@ -162,14 +162,20 @@ class SaraCapabilityService:
         page = docs[start_offset:start_offset + limit]
         refs = []
         for doc in page:
-            version = scope_res.version_pins.get(doc.pk)
+            pin_pk = scope_res.version_pins.get(doc.pk)
             v = None
-            if version:
+            if pin_pk:
                 from documents.models import DocumentVersion
-                v = DocumentVersion.objects.filter(pk=version).first()
-            iv = scope_res.index_versions.get(version, 0) if version else 0
-            refs.append(ser.document_reference(doc, v, iv,
-                                               coverage_state='complete'))
+                v = DocumentVersion.objects.filter(pk=pin_pk).first()
+            if v is None:
+                v = (doc.versions.filter(is_latest=True).first()
+                     or doc.versions.order_by('-version_number').first())
+            if v is None:
+                continue  # no pinnable version → not contract-referenceable
+            iv = scope_res.index_versions.get(pin_pk or v.pk, 0)
+            refs.append(ser.document_reference(
+                doc, v, iv,
+                coverage_state=self._coverage_state_for(v, iv)))
         body = {'documents': refs}
         next_offset = start_offset + len(page)
         if next_offset < len(docs):
@@ -205,17 +211,21 @@ class SaraCapabilityService:
         candidates = []
         for c in cands:
             version = None
-            if c.document.pk in scope_res.version_pins:
+            pin_pk = scope_res.version_pins.get(c.document.pk)
+            if pin_pk:
                 from documents.models import DocumentVersion
-                version = DocumentVersion.objects.filter(
-                    pk=scope_res.version_pins[c.document.pk]).first()
-            iv = scope_res.index_versions.get(scope_res.version_pins.get(c.document.pk), 0)
+                version = DocumentVersion.objects.filter(pk=pin_pk).first()
+            if version is None:
+                version = (c.document.versions.filter(is_latest=True).first()
+                           or c.document.versions.order_by('-version_number').first())
+            iv = scope_res.index_versions.get(pin_pk or (version.pk if version else 0), 0)
             candidates.append({
-                'document': ser.document_reference(c.document, version, iv),
-                'score': c.score,
+                'document': ser.document_reference(
+                    c.document, version, iv,
+                    coverage_state=self._coverage_state_for(version, iv)),
+                'score': max(0.0, min(1.0, float(c.score or 0.0))),
                 'signals': {k: round(float(v), 4) for k, v in c.signals.items()},
-                'matched_units': [cid.unit_id(u) if ':' not in str(u) else str(u)
-                                  for u in c.matched_units],
+                'matched_units': [self._unit_ref(u) for u in c.matched_units],
                 'edition': c.edition or None,
             })
             candidates[-1] = {k: v for k, v in candidates[-1].items() if v is not None}
@@ -272,8 +282,13 @@ class SaraCapabilityService:
 
         if candidates:
             # Ambiguous: return candidates, never silently pick an edition.
-            refs = [ser.document_reference(d, self._latest_version(d), 0)
-                    for d in candidates[:10]]
+            refs = []
+            for d in candidates[:10]:
+                v = self._latest_version(d)
+                refs.append(ser.document_reference(
+                    d, v, self._live_index_version(v),
+                    coverage_state=self._coverage_state_for(
+                        v, self._live_index_version(v))))
             return 'ok', {'document': refs[0], 'candidates': refs[1:]}, \
                 {'partial': {'partial': True,
                              'gaps': [{'kind': 'unresolved_evidence_requirement',
@@ -282,7 +297,9 @@ class SaraCapabilityService:
 
         version = self._resolve_version(doc, version_pin)
         iv = self._live_index_version(version)
-        return 'ok', {'document': ser.document_reference(doc, version, iv)}, {}
+        return 'ok', {'document': ser.document_reference(
+            doc, version, iv,
+            coverage_state=self._coverage_state_for(version, iv))}, {}
 
     # ------------------------------------------------------------------
     # documents.retrieve
@@ -302,15 +319,16 @@ class SaraCapabilityService:
         expand = bool((payload.get('filters') or {}).get('expand'))
 
         t0 = time.perf_counter()
+        contract_scope = payload.get('scope') or {'kind': 'auto'}
         result = self._retrieval.retrieve(
-            query, user, mode=mode if mode in ('lexical', 'semantic', 'hybrid', 'direct') else 'hybrid',
+            query, user, mode=mode if mode in ('lexical', 'semantic', 'hybrid', 'direct', 'iterative') else 'hybrid',
             limit=limit, scope=scope, filters=filters,
             version_pins=version_pins, expand=expand)
 
         # Serialize evidence.
         evidence = []
-        gaps = [ser.result_gap(g.get('kind', 'unknown'), g.get('ref', ''),
-                               g.get('detail', '')) for g in result.gaps]
+        result_gaps, gap_unresolved = ser.split_gaps(result.gaps)
+        gaps = list(result_gaps)
         for r in result.results:
             item = ser.retrieval_result_to_evidence(r)
             if item is not None:
@@ -323,19 +341,22 @@ class SaraCapabilityService:
                     }
                 evidence.append(item)
             else:
-                gaps.append(ser.result_gap('uncertain_region',
-                                           str(getattr(r, 'object_id', '')),
-                                           'content not representable as contract evidence'))
+                gaps.append({'kind': 'uncertain_region',
+                             'ref': str(getattr(r, 'object_id', '')) or 'unknown',
+                             'detail': 'content not representable as contract evidence'})
 
-        # Sufficiency → contract shape.
+        # Sufficiency → contract shape. Unresolved requirements merge the
+        # semantic shortfalls from sufficiency with partitioned delivery gaps.
         suff = result.sufficiency
+        unresolved = list(suff.unresolved if suff else [])
+        unresolved.extend(gap_unresolved)
         sufficiency_payload = {
             'state': suff.state if suff else 'unknown',
             'top_score': round(suff.top_score, 4) if suff else 0.0,
             'unique_documents': suff.unique_documents if suff else 0,
             'evidence_count': suff.evidence_count if suff else 0,
-            'reasons': (suff.reasons if suff else [])[:50],
-            'unresolved': (suff.unresolved if suff else [])[:50],
+            'reasons': [str(r)[:300] for r in (suff.reasons if suff else [])][:50],
+            'unresolved': self._contract_unresolved(unresolved),
         }
 
         status = 'ok'
@@ -346,10 +367,10 @@ class SaraCapabilityService:
 
         body = {
             'contract_version': CONTRACT_VERSION,
-            'mode': 'hybrid' if mode == 'direct' else mode,
-            'scope_used': self._scope_used_contract(scope if not isinstance(scope, tuple) else scope[0]),
+            'mode': mode if mode in ('lexical', 'semantic', 'hybrid', 'direct', 'iterative') else 'hybrid',
+            'scope_used': self._scope_used_contract(contract_scope),
             'evidence': evidence[:200],
-            'coverage': result.coverage[:100],
+            'coverage': self._contract_coverage(result.coverage),
             'sufficiency': sufficiency_payload,
             'budget': {
                 'max_calls': 4, 'calls_used': 1,
@@ -361,14 +382,19 @@ class SaraCapabilityService:
             },
             'partial': status == 'partial',
             'gaps': gaps[:500],
-            'widening_path': result.widening_path[:20],
+            'widening_path': [str(w)[:128] for w in result.widening_path[:20]],
             'retrieved_at': timezone.now().isoformat(),
         }
+        if result.degraded:
+            body['gaps'] = (gaps + [{'kind': 'uncertain_region',
+                                     'ref': 'retrieval',
+                                     'detail': 'degraded legs: ' + ','.join(
+                                         str(d) for d in result.degraded)[:200]}]
+                            )[:500]
+            gaps = body['gaps']
         extra = {}
         if status == 'partial':
             extra['partial'] = {'partial': True, 'gaps': gaps[:500]}
-        if result.degraded:
-            body['degraded_legs'] = result.degraded
         return status, body, extra
 
     # ------------------------------------------------------------------
@@ -389,14 +415,9 @@ class SaraCapabilityService:
                 break
         if chosen is None and manifests:
             chosen = manifests[0]
-        coverage = ser.manifest_to_coverage(chosen, doc) if chosen else {
-            'document': ser.document_reference(doc, version, iv),
-            'manifest_state': 'pending',
-            'index_version_id': cid.idxver_id(version.pk, iv),
-            'gaps': [],
-        }
-        return 'ok', {'contract_version': CONTRACT_VERSION,
-                      'coverage': coverage}, {}
+        report_iv = chosen.index_version if chosen else iv
+        report = ser.coverage_report_for(chosen, doc, version, report_iv)
+        return 'ok', {'coverage': report}, {}
 
     # ------------------------------------------------------------------
     # documents.structure
@@ -417,7 +438,7 @@ class SaraCapabilityService:
 
         # Build section tree from section_path metadata.
         root = {'section_id': cid.section_id(doc, ''),
-                'path': '', 'heading': doc.title or 'Document',
+                'path': '/', 'heading': doc.title or 'Document',
                 'depth': 0, 'children': []}
         nodes = {(): root}
         for c in chunks[:2000]:
@@ -459,7 +480,16 @@ class SaraCapabilityService:
     # documents.traverse
     # ------------------------------------------------------------------
     def _cap_documents_traverse(self, payload, user):
+        # Contract 2.0 pins are flat; the legacy RAG-I02-A web payload nests
+        # them under ``document``. Both resolve through the same authz path.
         pin = payload.get('document') or {}
+        if payload.get('document_version_id'):
+            pin = {
+                'document_id': payload.get('document_id'),
+                'document_version_id': payload.get('document_version_id'),
+                'index_version_id': payload.get('index_version_id'),
+                'share_ref': pin.get('share_ref'),
+            }
         doc, version = self._resolve_pin(pin, user, require_auth=True)
         scope = payload.get('scope') or {'type': 'document'}
         cursor_token = payload.get('cursor')
@@ -480,24 +510,32 @@ class SaraCapabilityService:
         except traversal.TraversalError:
             raise
 
-        status = 'ok'
-        if res.partial or res.gaps:
-            status = 'partial'
+        status = 'partial' if (res.partial or res.gaps) else 'ok'
+        result_gaps, _ = ser.split_gaps(res.gaps)
+        gaps = result_gaps[:500]
+        sections, dropped = self._traversal_sections(res.sections, doc)
+        if dropped:
+            gaps = (gaps + [{'kind': 'uncertain_region', 'ref': 'traversal',
+                             'detail': f'{dropped} chunk(s) not representable as contract evidence'}])[:500]
+
         body = {
             'contract_version': CONTRACT_VERSION,
-            'sections': res.sections[:50],
-            'cursor': res.cursor_state,
+            'sections': sections[:50],
+            'cursor': self._contract_cursor_state(res.cursor_state, doc, version,
+                                                  index_version, res.next_cursor),
             'coverage': res.coverage,
             'done': res.done,
-            'gaps': res.gaps[:500],
+            'gaps': gaps,
         }
         if res.next_cursor:
             body['next_cursor'] = res.next_cursor
         if res.completed_at:
             body['completed_at'] = res.completed_at
+        if status == 'partial':
+            body['partial'] = {'partial': True, 'gaps': gaps}
         extra = {}
         if status == 'partial':
-            extra['partial'] = {'partial': True, 'gaps': res.gaps[:500]}
+            extra['partial'] = {'partial': True, 'gaps': gaps}
         return status, body, extra
 
     # ------------------------------------------------------------------
@@ -511,8 +549,10 @@ class SaraCapabilityService:
         window = int(payload.get('window') or 2)
         window = max(1, min(window, 10))
 
-        # Resolve evidence ids → chunks (authorized only).
-        chunks = self._chunks_from_evidence_ids(evidence_ids, user)
+        # Resolve evidence ids → chunks (authorized only), keeping the
+        # anchor→chunk mapping so unresolved refs can be reported honestly.
+        anchor_map = self._resolve_evidence_anchors(evidence_ids, user)
+        chunks = list(anchor_map.values())
         if not chunks:
             raise CapabilityError('not_found',
                                   'no accessible evidence matched the ids')
@@ -521,50 +561,90 @@ class SaraCapabilityService:
         exp = expansion.expand_around(
             chunks, direction=direction, window=window,
             max_items=50, max_tokens=8000, authorized_ids=auth_ids)
-        items = []
-        for c in exp.items:
-            item = ser.chunk_to_evidence_item(c)
-            if item:
-                items.append(item)
+
+        # Group delivered chunks into contract EvidenceSections (reading order).
+        sections, dropped = self._chunks_to_sections(exp.items)
+        result_gaps, _ = ser.split_gaps(exp.gaps)
+        status = 'partial' if result_gaps or dropped else 'ok'
+        gaps = (result_gaps + ([{'kind': 'uncertain_region', 'ref': 'expand',
+                                'detail': f'{dropped} chunk(s) not representable as contract evidence'}]
+                               if dropped else []))[:500]
         body = {
-            'contract_version': CONTRACT_VERSION,
-            'expanded': items[:200],
-            'relations': {str(k): v for k, v in list(exp.expanded_from.items())[:200]},
-            'gaps': [ser.result_gap(g['kind'], g['ref'], g.get('detail', ''))
-                     for g in exp.gaps][:100],
+            'sections': sections[:50],
+            'resolved_anchors': len(anchor_map),
+            'unresolved_refs': [str(eid) for eid in evidence_ids
+                                if str(eid) not in anchor_map][:50],
         }
-        return ('partial' if exp.gaps else 'ok'), body, \
-            ({'partial': {'partial': True,
-                          'gaps': body['gaps']}} if exp.gaps else {})
+        extra = {}
+        if status == 'partial':
+            extra['partial'] = {'partial': True, 'gaps': gaps}
+        return status, body, extra
 
     # ------------------------------------------------------------------
     # documents.inspect — consent/egress gated; explicit unsupported errors
     # ------------------------------------------------------------------
     def _cap_documents_inspect(self, payload, user):
         mode = payload.get('inspect')
-        if mode == 'render':
-            # Safe local render: return page metadata only, no pixels/egress.
-            pin = payload.get('document') or {}
-            doc, version = self._resolve_pin(pin, user, require_auth=True)
-            page = int(payload.get('page') or 1)
-            chunk = (DocumentChunk.objects
-                     .filter(document_version=version, is_active=True,
-                             page_number__lte=page)
-                     .filter(models_q_page_end(page))
-                     .order_by('chunk_index').first())
-            return 'ok', {
-                'contract_version': CONTRACT_VERSION,
-                'document': ser.document_reference(doc, version,
-                                                   self._live_index_version(version)),
+        if mode != 'layout':
+            # render/ocr_region/vlm_describe require pixel egress or a VLM
+            # provider — neither is enabled in this build. Explicit error,
+            # never a fabricated interpretation.
+            raise CapabilityError(
+                'invalid_request',
+                f'inspect mode "{mode}" is not supported by this provider '
+                '(page-render artifacts and VLM/OCR egress are not enabled)')
+        pin = payload.get('document') or {}
+        doc, version = self._resolve_pin(pin, user, require_auth=True)
+        iv = self._pin_index_version(pin, version)
+        page = int(payload.get('page') or 1)
+
+        # Layout is served from the stored RAG-I01 extraction snapshot —
+        # real extracted structure, no re-interpretation.
+        from documents.intelligence.models import DocumentCoverageManifest
+        manifest = (DocumentCoverageManifest.objects
+                     .filter(document_version=version, index_version=iv)
+                     .order_by('-index_version').first())
+        if manifest is None:
+            manifest = (DocumentCoverageManifest.objects
+                        .filter(document_version=version)
+                        .order_by('-index_version').first())
+        elements = []
+        snapshot = (manifest.extraction_snapshot or {}) if manifest else {}
+        for el in (snapshot.get('elements') or [])[:5000]:
+            if not isinstance(el, dict):
+                continue
+            loc = el.get('location') or {}
+            pg = loc.get('page_number') if isinstance(loc, dict) else None
+            if pg != page:
+                continue
+            entry = {
+                'element_kind': str(el.get('element_type') or 'element')[:64],
                 'page': page,
-                'available': chunk is not None,
-                'note': 'metadata-only render descriptor; pixel/VLM egress not enabled',
-            }, {}
-        # VLM/OCR-region egress is consent-gated and not enabled in this build.
-        raise CapabilityError(
-            'invalid_request',
-            f'inspect mode "{mode}" is not supported by this provider '
-            '(consent-gated egress disabled)')
+            }
+            bbox = el.get('bbox')
+            if (isinstance(bbox, dict)
+                    and all(isinstance(bbox.get(k), (int, float))
+                            for k in ('x', 'y', 'w', 'h'))
+                    and 0 <= bbox['x'] <= 1 and 0 <= bbox['y'] <= 1
+                    and 0 < bbox['w'] <= 1 and 0 < bbox['h'] <= 1
+                    and bbox['x'] + bbox['w'] <= 1.000001
+                    and bbox['y'] + bbox['h'] <= 1.000001):
+                entry['bbox'] = {k: float(bbox[k]) for k in ('x', 'y', 'w', 'h')}
+            text = el.get('text')
+            if isinstance(text, str) and text.strip():
+                entry['text_preview'] = text[:500]
+            elements.append(entry)
+            if len(elements) >= 2000:
+                break
+
+        return 'ok', {
+            'document': ser.document_reference(
+                doc, version, iv,
+                coverage_state=self._coverage_state_for(version, iv)),
+            'page': page,
+            'index_version_id': cid.idxver_id(version.pk, iv, doc),
+            'result': {'kind': 'layout', 'elements': elements},
+        }, {}
 
     # ------------------------------------------------------------------
     # citations.resolve
@@ -601,13 +681,16 @@ class SaraCapabilityService:
         item = ser.chunk_to_evidence_item(chunk, doc)
         citation = {
             'citation_id': cit_id,
-            'label': f"[{doc.title}, v{chunk.document_version.version_number}, p. {chunk.page_number or chunk.chunk_index + 1}]",
+            'label': (f"[{doc.title}, v{chunk.document_version.version_number}, "
+                      f"p. {chunk.page_number or chunk.chunk_index + 1}]")[:300],
             'evidence_id': cid.evidence_id(doc, chunk),
             'document_id': cid.doc_id(doc),
             'resolvable': True,
         }
-        return 'ok', {'status': 'resolved', 'citation': citation,
-                      'evidence': item}, {}
+        body = {'status': 'resolved', 'citation': citation}
+        if item is not None:
+            body['evidence'] = item
+        return 'ok', body, {}
 
     # ------------------------------------------------------------------
     # Shared helpers
@@ -727,7 +810,35 @@ class SaraCapabilityService:
         return out
 
     def _scope_used_contract(self, scope) -> Dict[str, Any]:
-        return {'kind': (scope or {}).get('kind', 'auto')}
+        """Echo a normalized, schema-valid RetrievalScope for scope_used."""
+        s = scope if isinstance(scope, dict) else {}
+        kind = s.get('kind', 'auto')
+        if kind == 'auto':
+            out = {'kind': 'auto'}
+            if s.get('unit_ids'):
+                out['unit_ids'] = s['unit_ids'][:50]
+            return out
+        if kind == 'explicit_documents' and s.get('documents'):
+            return {'kind': 'explicit_documents',
+                    'documents': s['documents'][:25]}
+        if kind == 'document_collection' and s.get('collection_id'):
+            out = {'kind': 'document_collection',
+                   'collection_id': s['collection_id']}
+            if s.get('document_ids'):
+                out['document_ids'] = s['document_ids'][:50]
+            return out
+        if kind == 'academic_unit' and s.get('unit_ids'):
+            out = {'kind': 'academic_unit',
+                   'unit_ids': s['unit_ids'][:20]}
+            if s.get('collection_id'):
+                out['collection_id'] = s['collection_id']
+            return out
+        if kind == 'authorized_corpus':
+            out = {'kind': 'authorized_corpus'}
+            if s.get('exclude_document_ids'):
+                out['exclude_document_ids'] = s['exclude_document_ids'][:50]
+            return out
+        return {'kind': 'auto'}
 
     def _list_filters(self, filters: Dict[str, Any]) -> Dict[str, Any]:
         out = {}
@@ -737,10 +848,220 @@ class SaraCapabilityService:
             out['academic_units'] = filters['unit_ids']
         return out
 
-    def _chunks_from_evidence_ids(self, evidence_ids: List[str], user):
-        """Map ev:/cit: ids → authorized chunks."""
-        from documents.models import Document
+    # ------------------------------------------------------------------
+    # Contract 2.0 serialization helpers
+    # ------------------------------------------------------------------
+    def _coverage_state_for(self, version, index_version: int) -> str:
+        """Manifest state for a (version, index_version) pin → contract enum."""
+        if version is None:
+            return 'unknown'
+        from documents.intelligence.models import DocumentCoverageManifest
+        m = (DocumentCoverageManifest.objects
+             .filter(document_version=version, index_version=index_version)
+             .first())
+        if m is None:
+            m = (DocumentCoverageManifest.objects
+                 .filter(document_version=version)
+                 .order_by('-index_version').first())
+        return ser._manifest_state(m.state) if m else 'unknown'
+
+    @staticmethod
+    def _unit_ref(unit) -> str:
+        """Normalize a matched-unit value to a ``unit:`` contract id."""
+        raw = str(unit or '')
+        if raw.startswith('unit:'):
+            return raw[:128]
+        code = getattr(unit, 'code', None) or raw
+        return f"unit:{str(code)[:120]}" if code else 'unit:unknown'
+
+    def _contract_coverage(self, raw_coverage) -> List[Dict[str, Any]]:
+        """Hybrid internal coverage entries → contract RetrievalCoverage[]."""
+        from documents.models import DocumentVersion
+        from documents.intelligence.models import DocumentCoverageManifest
         out = []
+        for cov in (raw_coverage or [])[:100]:
+            doc_id_raw = str(cov.get('document_id') or '')
+            iv_raw = str(cov.get('index_version_id') or '')
+            version = None
+            iv = 0
+            if doc_id_raw.startswith('docver:'):
+                try:
+                    version = DocumentVersion.objects.select_related(
+                        'document').get(pk=int(doc_id_raw.split(':', 1)[1]))
+                except Exception:  # noqa: BLE001
+                    version = None
+            if iv_raw.startswith('idxver:') and ':' in iv_raw:
+                try:
+                    iv = int(iv_raw.rsplit(':', 1)[1])
+                except ValueError:
+                    iv = 0
+            if version is None:
+                continue
+            manifest = (DocumentCoverageManifest.objects
+                        .filter(document_version=version, index_version=iv)
+                        .first())
+            if manifest is not None:
+                out.append(ser.manifest_to_coverage(manifest, version.document))
+            else:
+                doc = version.document
+                out.append({
+                    'document': ser.document_reference(doc, version, iv,
+                                                       coverage_state='unknown'),
+                    'manifest_state': 'unknown',
+                    'index_version_id': cid.idxver_id(version.pk, iv, doc),
+                    'gaps': [],
+                })
+        return out
+
+    _UNRESOLVED_KINDS = {
+        'document_not_covered', 'section_not_indexed', 'page_failed',
+        'needs_semantic_search', 'needs_traversal', 'needs_wider_scope',
+        'needs_user_clarification',
+    }
+
+    @classmethod
+    def _contract_unresolved(cls, raw) -> List[Dict[str, Any]]:
+        out = []
+        for u in raw or []:
+            if isinstance(u, str):
+                u = {'kind': 'needs_wider_scope', 'detail': u}
+            kind = str((u or {}).get('kind') or 'needs_wider_scope')
+            if kind not in cls._UNRESOLVED_KINDS:
+                kind = 'needs_wider_scope'
+            detail = str((u or {}).get('detail') or kind)[:500] or kind
+            entry = {'kind': kind, 'detail': detail}
+            ref = (u or {}).get('ref')
+            if ref:
+                entry['ref'] = str(ref)[:256]
+            out.append(entry)
+            if len(out) >= 50:
+                break
+        return out
+
+    def _contract_cursor_state(self, internal: Dict[str, Any], doc, version,
+                               index_version: int,
+                               next_cursor: Optional[str]) -> Dict[str, Any]:
+        """Internal traversal cursor state → contract TraversalCursorState."""
+        internal = internal or {}
+        state = str(internal.get('state') or 'in_progress')
+        if state not in ('in_progress', 'complete', 'partial', 'cancelled'):
+            state = 'in_progress'
+        section_path = str(internal.get('section_path') or 'document')[:500]
+        cursor = {
+            'document_id': cid.doc_id(doc),
+            'document_version_id': cid.docver_id(doc, version),
+            'index_version_id': cid.idxver_id(version.pk, index_version, doc),
+            'section_path': section_path or 'document',
+            'processed_sections': [str(s)[:500]
+                                   for s in (internal.get('processed_sections') or [])][:10_000],
+            'pending_sections': [str(s)[:500]
+                                 for s in (internal.get('pending_sections') or [])][:10_000],
+            'failed_sections': [
+                {'path': str(f.get('path') or 'unknown')[:500],
+                 'reason': str(f.get('reason') or 'failed')[:300]}
+                for f in (internal.get('failed_sections') or [])
+                if isinstance(f, dict)
+            ][:10_000],
+            'state': state,
+        }
+        last_ref = internal.get('last_delivered_item_ref')
+        if last_ref:
+            cursor['last_delivered_item_ref'] = str(last_ref)[:128]
+        if section_path and section_path != 'document':
+            cursor['section_id'] = cid.section_id(doc, section_path)
+        if next_cursor:
+            cursor['cursor_token'] = next_cursor
+            from datetime import timedelta
+            cursor['expires_at'] = (
+                timezone.now() + timedelta(seconds=traversal.CURSOR_TTL)
+            ).isoformat()
+        return cursor
+
+    def _traversal_sections(self, internal_sections, doc):
+        """Traversal internal sections → contract EvidenceSection[]."""
+        pks = [it.get('chunk_pk') for sec in internal_sections
+               for it in (sec.get('items') or []) if it.get('chunk_pk')]
+        chunks = {}
+        if pks:
+            chunks = {c.pk: c for c in DocumentChunk.objects
+                      .filter(pk__in=set(pks))
+                      .select_related('document', 'document_version')}
+        out = []
+        dropped = 0
+        for sec in internal_sections:
+            items = []
+            for it in (sec.get('items') or []):
+                chunk = chunks.get(it.get('chunk_pk'))
+                item = ser.chunk_to_evidence_item(chunk, doc) if chunk else None
+                if item is not None:
+                    items.append(item)
+                else:
+                    dropped += 1
+            section_path = str(sec.get('section_path') or 'document')[:500] or 'document'
+            entry = {
+                'section_id': sec.get('section_id') or cid.section_id(doc, section_path),
+                'section_path': section_path,
+                'heading': str(sec.get('heading') or '')[:500],
+                'items': items[:200],
+            }
+            if sec.get('page_start'):
+                entry['page_start'] = int(sec['page_start'])
+            if sec.get('page_end'):
+                entry['page_end'] = int(sec['page_end'])
+            out.append(entry)
+        return out, dropped
+
+    def _chunks_to_sections(self, chunks):
+        """Ordered DocumentChunks → contract EvidenceSection[] (expand)."""
+        from collections import OrderedDict
+        groups = OrderedDict()
+        dropped = 0
+        for c in chunks:
+            doc = getattr(c, 'document', None)
+            if doc is None:
+                dropped += 1
+                continue
+            meta = c.metadata or {}
+            path = '|'.join(meta.get('section_path') or []) or 'document'
+            key = (doc.pk, path)
+            group = groups.get(key)
+            if group is None:
+                group = {'doc': doc, 'path': path, 'items': [],
+                         'heading': c.section_heading or path.split('|')[-1] or 'Section',
+                         'page_start': None, 'page_end': None}
+                groups[key] = group
+            item = ser.chunk_to_evidence_item(c, doc)
+            if item is None:
+                dropped += 1
+                continue
+            group['items'].append(item)
+            if c.page_number:
+                group['page_start'] = (min(group['page_start'], c.page_number)
+                                       if group['page_start'] else c.page_number)
+                end = c.page_end or c.page_number
+                group['page_end'] = (max(group['page_end'], end)
+                                     if group['page_end'] else end)
+        sections = []
+        for group in groups.values():
+            if not group['items']:
+                continue
+            entry = {
+                'section_id': cid.section_id(group['doc'], group['path']),
+                'section_path': group['path'][:500],
+                'heading': str(group['heading'] or '')[:500],
+                'items': group['items'][:200],
+            }
+            if group['page_start']:
+                entry['page_start'] = group['page_start']
+            if group['page_end']:
+                entry['page_end'] = group['page_end']
+            sections.append(entry)
+        return sections, dropped
+
+    def _resolve_evidence_anchors(self, evidence_ids: List[str], user):
+        """Map ev:/cit: ids → {eid: authorized chunk} (existence-safe)."""
+        from documents.models import Document
+        out: Dict[str, Any] = {}
         auth_ids = self._authorized_doc_ids(user)
         for eid in evidence_ids[:50]:
             eid = str(eid)
@@ -764,7 +1085,7 @@ class SaraCapabilityService:
                                            'index_version', 'chunk_index')
                                  .first())
                     if chunk is not None:
-                        out.append(chunk)
+                        out[eid] = chunk
                     break
         return out
 

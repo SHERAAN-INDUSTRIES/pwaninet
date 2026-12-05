@@ -109,10 +109,11 @@ def discover_documents(scope, query: str, limit: int = 10,
         # Academic-unit association (relevance, not personalization):
         # documents tagged to units named/hinted in the query.
         doc_units = unit_map.get(doc.pk, [])
-        unit_text = ' '.join(doc_units).lower()
+        unit_text = ' '.join(
+            f"{code} {name}" for _, code, name in doc_units).lower()
         if unit_text and any(t in unit_text for t in q_tokens if len(t) >= 3):
             sig['unit_mentioned'] = 0.6
-            matched = [u for u in doc_units]
+            matched = [f"unit:{pk}" for pk, _, _ in doc_units]
         else:
             matched = []
 
@@ -132,7 +133,7 @@ def discover_documents(scope, query: str, limit: int = 10,
             pers += 0.03
         if doc.pk in saved_ids:
             pers += 0.04
-        if enrolled_units and set(unit_map.get(doc.pk, [])) & enrolled_units:
+        if enrolled_units and {pk for pk, _, _ in doc_units} & enrolled_units:
             pers += 0.02   # enrolled-unit association — relevance-adjacent but capped
         sig['personalization'] = round(min(pers, PERSONALIZATION_CAP), 4)
 
@@ -163,16 +164,20 @@ def discover_documents(scope, query: str, limit: int = 10,
     return candidates[:limit]
 
 
-def _document_units(doc_ids: List[int]) -> Dict[int, List[str]]:
+def _document_units(doc_ids: List[int]) -> Dict[int, List[tuple]]:
+    """doc_id -> [(unit_pk, code, name)] for contract-safe unit ids."""
     from documents.models import DocumentAcademicUnit
-    out: Dict[int, List[str]] = {}
+    out: Dict[int, List[tuple]] = {}
     try:
         for du in (DocumentAcademicUnit.objects
                    .filter(document_id__in=doc_ids)
                    .select_related('academic_unit')):
-            code = getattr(du.academic_unit, 'code', '') or ''
-            name = getattr(du.academic_unit, 'name', '') or ''
-            out.setdefault(du.document_id, []).extend([code, name])
+            unit = du.academic_unit
+            out.setdefault(du.document_id, []).append((
+                unit.pk,
+                getattr(unit, 'code', '') or '',
+                getattr(unit, 'name', '') or '',
+            ))
     except Exception:  # noqa: BLE001
         pass
     return out

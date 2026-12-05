@@ -419,6 +419,8 @@ urlpatterns = [
     # Pwanimate AI Assistant UI & API
     path('pwanimate/', include(('pwanimate.urls', 'pwanimate'), namespace='pwanimate')),
     path('api/pwanimate/', include(('pwanimate.api.urls', 'pwanimate_api'), namespace='pwanimate_api')),
+    # SP-RI04-C: authenticated Spark capability bridge (service token + delegated user)
+    path('api/spark/', include('pwanimate.api.spark_bridge')),
     # JWT Token endpoints (temporarily disabled due to pkg_resources issue)
     # path('api/token/', include('rest_framework_simplejwt.urls')),
 ]

@@ -430,11 +430,11 @@ class CapabilityTestCase(Base):
     def test_retrieve_hybrid_bundle(self):
         doc, ver = self._ready_doc_with_chunks()
         env = self._env('documents.retrieve', {
-            'contract_version': '1.0', 'query': 'vectors and bases',
+            'contract_version': '2.0', 'query': 'vectors and bases',
             'mode': 'hybrid', 'limit': 5})
         self.assertEqual(env['status'], 'ok', env.get('error'))
         body = env['payload']
-        self.assertEqual(body['contract_version'], '1.0')
+        self.assertEqual(body['contract_version'], '2.0')
         self.assertIn('evidence', body)
         self.assertIn('sufficiency', body)
         self.assertTrue(body['evidence'])
@@ -447,7 +447,7 @@ class CapabilityTestCase(Base):
 
     def test_identity_fields_rejected(self):
         env = self._env('documents.retrieve', {
-            'contract_version': '1.0', 'query': 'x', 'principal': {'user_id': 'evil'}})
+            'contract_version': '2.0', 'query': 'x', 'principal': {'user_id': 'evil'}})
         self.assertEqual(env['status'], 'error')
         self.assertEqual(env['error']['code'], 'invalid_request')
 
@@ -543,7 +543,7 @@ class CapabilityTestCase(Base):
         env = self._env('documents.expand', {
             'evidence_ids': [eid], 'direction': 'neighbors', 'window': 1})
         self.assertIn(env['status'], ('ok', 'partial'))
-        self.assertTrue(env['payload']['expanded'])
+        self.assertTrue(env['payload']['sections'])
 
     def test_coverage_pending_without_manifest(self):
         doc, ver = self._ready_doc_with_chunks()

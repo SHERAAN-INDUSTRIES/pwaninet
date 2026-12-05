@@ -258,7 +258,17 @@ CACHES = {
     'fallback': {
         'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
         'LOCATION': 'pwaninet-fallback-cache',
-    }
+    },
+    # SP-RI04-C: Spark bridge delegation-token registry. Dedicated alias so
+    # revocation state is shared across workers and never silently degraded
+    # to DummyCache (pwanimate.services.spark_delegation falls back safely
+    # when this alias is absent).
+    'sparkbridge': {
+        'BACKEND': 'pwaninet.cache_backends.FallbackRedisCache',
+        'LOCATION': os.environ.get('REDIS_URL', 'redis://127.0.0.1:6379/1'),
+        'TIMEOUT': 3600,
+        'KEY_PREFIX': 'pwaninet:sparkbridge',
+    },
 }
 
 # REST Framework configuration
@@ -1051,6 +1061,12 @@ PWANIMATE_MAX_EXTRACT_CHARS = int(os.environ.get('PWANIMATE_MAX_EXTRACT_CHARS', 
 VASTO_SERVICE_TOKEN = os.environ.get('VASTO_SERVICE_TOKEN', '')
 VASTO_INTERNAL_API_ENABLED = os.environ.get('VASTO_INTERNAL_API_ENABLED', 'false').lower() == 'true'
 INTERNAL_API_ALLOWED_IPS = os.environ.get('INTERNAL_API_ALLOWED_IPS', '127.0.0.1').split(',')
+
+# SP-RI04-C: Spark capability bridge. Disabled by default; enable only in
+# development. Service accounts must be explicitly allowlisted by name.
+SPARK_BRIDGE_ENABLED = os.environ.get('SPARK_BRIDGE_ENABLED', 'false').lower() == 'true'
+SPARK_BRIDGE_SERVICE_ACCOUNTS = os.environ.get('SPARK_BRIDGE_SERVICE_ACCOUNTS', 'spark-cli')
+SPARK_BRIDGE_DELEGATION_TTL_SECONDS = int(os.environ.get('SPARK_BRIDGE_DELEGATION_TTL_SECONDS', '900'))
 
 # Voice backend foundation. Enable only in a controlled development environment
 # until media cleanup and native incoming-call adapters are verified.

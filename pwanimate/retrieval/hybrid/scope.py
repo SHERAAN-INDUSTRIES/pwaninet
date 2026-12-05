@@ -45,13 +45,18 @@ class RetrievalScopeResult:
 
 
 def _unit_code_to_id_map(unit_ids: List[str]) -> List[int]:
-    """Resolve contract ``unit:<code>`` ids to AcademicUnit pks."""
+    """Resolve contract ``unit:<pk>``/``unit:<code>`` ids to AcademicUnit pks."""
     from documents.models import AcademicUnit
     out = []
     for raw in unit_ids or []:
-        code = str(raw).split(':', 1)[1] if ':' in str(raw) else str(raw)
-        unit = (AcademicUnit.objects.filter(code__iexact=code).first()
-                or AcademicUnit.objects.filter(code__iexact=AcademicUnit.format_canonical_code(code)).first())
+        value = str(raw).split(':', 1)[1] if ':' in str(raw) else str(raw)
+        unit = None
+        if value.isdigit():
+            unit = AcademicUnit.objects.filter(pk=int(value)).first()
+        if unit is None:
+            unit = (AcademicUnit.objects.filter(code__iexact=value).first()
+                    or AcademicUnit.objects.filter(
+                        code__iexact=AcademicUnit.format_canonical_code(value)).first())
         if unit:
             out.append(unit.pk)
         else:

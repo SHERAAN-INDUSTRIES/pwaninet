@@ -67,7 +67,8 @@ def idxver_parse(idxver_id_str: str) -> Tuple[Optional[int], Optional[int]]:
 
 
 def unit_id(academic_unit) -> str:
-    return f"unit:{academic_unit.code}"
+    """``unit:<pk>`` — codes contain spaces which are invalid in contract ids."""
+    return f"unit:{academic_unit.pk}"
 
 
 def unit_code_from_id(unit_id_str: str) -> Optional[str]:

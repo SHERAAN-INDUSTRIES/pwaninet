@@ -317,6 +317,7 @@ def _chunk_to_evidence_item(chunk: DocumentChunk, doc) -> Dict[str, Any]:
     """Serialize a chunk as contract-shaped evidence content (internal)."""
     meta = chunk.metadata or {}
     return {
+        'chunk_pk': chunk.pk,
         'evidence_id': f"ev:{doc.share_id}:{(chunk.content_hash or '')[:16] or chunk.pk}",
         'chunk_id': chunk.pk,
         'chunk_index': chunk.chunk_index,
