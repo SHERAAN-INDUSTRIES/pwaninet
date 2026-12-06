@@ -93,10 +93,10 @@ def _spark_presentation():
             'you can revoke this connection at any time.'
         ),
         'completion': {
-            'title': "You're connected!",
+            'title': 'Successfully connected',
             'body': (
-                'Your Vasto account has been successfully connected to '
-                'Spark CLI. You can now return to your terminal.'
+                'Your Vasto account has been securely connected to '
+                'Spark. You can now return to your Spark app or CLI.'
             ),
         },
     }
