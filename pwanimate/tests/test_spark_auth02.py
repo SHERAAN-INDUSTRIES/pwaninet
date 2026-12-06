@@ -148,7 +148,9 @@ class OAuthAuthorizeContextTests(ConsentContextBase):
         self.assertIn('openid', scopes)
         self.assertTrue(client['security_note'])
         self.assertEqual(
-            client['completion']['title'], "You're connected!")
+            client['completion']['title'], 'Successfully connected')
+        self.assertIn('securely connected to Spark',
+                      client['completion']['body'])
         # Validated form fields echo back for the consent POST.
         form = body['form']
         self.assertEqual(form['client_id'], SPARK_CLIENT_ID)
