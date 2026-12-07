@@ -154,6 +154,14 @@ class SparkEngineProxyView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    def perform_content_negotiation(self, request, force=False):
+        # Raw byte passthrough: upstream content types (text/event-stream,
+        # arbitrary JSON) are forwarded verbatim, so DRF renderer negotiation
+        # must not reject requests whose Accept header matches no renderer.
+        # Error paths still render through the default JSON renderer.
+        from rest_framework.renderers import JSONRenderer
+        return (JSONRenderer(), 'application/json')
+
     # -- helpers ---------------------------------------------------------
 
     def _upstream_path(self, path: str) -> str:
@@ -195,17 +203,19 @@ class SparkEngineProxyView(APIView):
             timeout=_STREAM_READ_TIMEOUT,
         )
         if upstream.status_code >= 400:
-            # Error responses are small — read fully and return as JSON-ish
-            # passthrough instead of holding a stream open.
+            # Error responses are small — read fully and return as passthrough
+            # instead of holding a stream open. HttpResponse (not DRF Response):
+            # event-stream clients send Accept: text/event-stream, which DRF
+            # content negotiation would reject with 406 and mask the real error.
             payload = upstream.content
             upstream.close()
             session.close()
-            resp = Response(
-                payload,
-                status=upstream.status_code,
+            logger.warning('spark engine stream upstream %s: %s',
+                           upstream.status_code, payload[:500])
+            return HttpResponse(
+                payload, status=upstream.status_code,
                 content_type=upstream.headers.get('Content-Type',
                                                   'application/json'))
-            return resp
 
         def _events():
             try:
@@ -221,7 +231,7 @@ class SparkEngineProxyView(APIView):
         response['X-Accel-Buffering'] = 'no'
         return response
 
-    def _proxy_json(self, request, upstream_url: str) -> Response:
+    def _proxy_json(self, request, upstream_url: str) -> HttpResponse:
         headers = self._forward_headers(request)
         upstream = requests.request(
             method=request.method,
@@ -232,8 +242,10 @@ class SparkEngineProxyView(APIView):
             timeout=_REQUEST_TIMEOUT,
         )
         content_type = upstream.headers.get('Content-Type', 'application/json')
-        return Response(upstream.content, status=upstream.status_code,
-                        content_type=content_type)
+        # HttpResponse, not DRF Response: upstream bytes must pass through
+        # verbatim — DRF would re-serialize the payload as a JSON string.
+        return HttpResponse(upstream.content, status=upstream.status_code,
+                            content_type=content_type)
 
     # -- entry point -----------------------------------------------------
 
