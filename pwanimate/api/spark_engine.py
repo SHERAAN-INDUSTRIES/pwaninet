@@ -1,0 +1,282 @@
+"""
+SP-LIVE-01 — authenticated Vasto gateway to the independent Spark Engine.
+
+Path: React Spark page → ``/api/spark/engine/v0/...`` (Django session +
+CSRF, same as every other ``/api/pwanimate`` surface) → this gateway →
+Spark API (Fastify ``/v0/*``) → native unified runtime.
+
+Security model
+--------------
+- The browser only ever holds its normal Vasto session. No Spark service
+  credential, delegation token or assertion ever reaches the client.
+- Per proxied request the gateway mints a SHORT-LIVED delegated identity
+  (``spark_delegation.issue_delegation_token`` anchored to the live Django
+  session) and wraps it in an HMAC-SHA256 principal assertion signed with
+  ``SPARK_ENGINE_ASSERTION_SECRET`` — the same secret the Spark event
+  server verifies. Identity comes only from ``request.user``; no client
+  header is trusted.
+- The assertion binds app id ``spark``, the stable user id, an expiry
+  (~120s) and a nonce. The delegated Vasto credential travels inside the
+  signed meta so the Spark runtime can call the authorized capability
+  bridge as that user.
+- SSE responses are streamed through unbuffered
+  (``X-Accel-Buffering: no``); the event protocol is passed through
+  byte-for-byte — this gateway never parses or fabricates run events.
+- When ``SPARK_ENGINE_ENABLED`` is false every endpoint returns 404 so
+  the legacy Pwanimate path remains the only surface (controlled
+  rollback).
+"""
+
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import time
+import uuid
+
+import requests
+from django.conf import settings
+from django.http import HttpResponse, StreamingHttpResponse
+from rest_framework import permissions, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from pwanimate.services import spark_delegation as delegation
+from pwanimate.services.spark_delegation import DelegationError
+
+logger = logging.getLogger(__name__)
+
+BRIDGE_APP_ID = 'spark'
+ASSERTION_VERSION = 'v1'
+# Hop-by-hop headers never forwarded in either direction.
+_HOP_BY_HOP = {
+    'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+    'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'content-length',
+}
+# The engine needs both read scopes for its academic/document tools.
+ENGINE_SCOPES = ['academic:read', 'documents:read']
+# Upstream timeouts: connect is short; reads are long because a run's SSE
+# stream legitimately stays open for minutes.
+_CONNECT_TIMEOUT = 5
+_STREAM_READ_TIMEOUT = (10, None)  # (connect, read) — read=None blocks on stream
+_REQUEST_TIMEOUT = 30
+
+
+def _engine_enabled() -> bool:
+    return bool(getattr(settings, 'SPARK_ENGINE_ENABLED', False))
+
+
+def _engine_base() -> str:
+    return str(getattr(settings, 'SPARK_ENGINE_URL',
+                       'http://127.0.0.1:3100')).rstrip('/')
+
+
+def _assertion_secret() -> str:
+    return str(getattr(settings, 'SPARK_ENGINE_ASSERTION_SECRET', '') or '')
+
+
+def _assertion_ttl() -> int:
+    return int(getattr(settings, 'SPARK_ENGINE_ASSERTION_TTL_SECONDS', 120))
+
+
+def _unavailable() -> Response:
+    return Response(
+        {'error': {'code': 'unavailable',
+                   'message': 'spark engine is not enabled'}},
+        status=status.HTTP_404_NOT_FOUND)
+
+
+def _assertion_headers(request) -> dict:
+    """Signed principal assertion headers for the authenticated user."""
+    user = request.user
+    issued = delegation.issue_delegation_token(
+        user, getattr(request, 'session', None), scopes=ENGINE_SCOPES)
+    ttl = _assertion_ttl()
+    now = int(time.time())
+    exp = now + ttl
+    nonce = uuid.uuid4().hex
+    meta = {
+        'username': getattr(user, 'username', ''),
+        'displayName': (user.get_full_name() or '')[:256],
+        'delegation': {
+            'token': issued['token'],
+            'jti': issued['jti'],
+            'expiresAt': issued['expires_at'],
+            'scopes': issued['scopes'],
+        },
+    }
+    meta_b64 = base64.urlsafe_b64encode(
+        json.dumps(meta, separators=(',', ':')).encode()).decode().rstrip('=')
+    exp_raw = str(exp)
+    message = '\n'.join(
+        [ASSERTION_VERSION, BRIDGE_APP_ID, str(user.pk), exp_raw, nonce,
+         meta_b64])
+    secret = _assertion_secret()
+    if not secret:
+        raise DelegationError('unavailable',
+                              'spark engine assertion secret is not configured')
+    sig = hmac.new(secret.encode(), message.encode(),
+                   hashlib.sha256).hexdigest()
+    return {
+        'x-spark-app': BRIDGE_APP_ID,
+        'x-spark-user': str(user.pk),
+        'x-spark-exp': exp_raw,
+        'x-spark-nonce': nonce,
+        'x-spark-meta': meta_b64,
+        'x-spark-assertion': sig,
+    }
+
+
+class SparkEngineConfigView(APIView):
+    """GET /api/spark/engine/config/ — server-controlled engine routing flag.
+
+    The React shell asks this once per session; when ``enabled`` is false
+    the legacy Pwanimate chat remains the only path (explicit rollback).
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response({
+            'enabled': _engine_enabled(),
+            'engine': 'spark' if _engine_enabled() else None,
+        })
+
+
+class SparkEngineProxyView(APIView):
+    """Catch-all authenticated proxy for the Spark Engine ``/v0/*`` API.
+
+    Mounted at ``/api/spark/engine/v0/<path>``. Every method is forwarded
+    verbatim (method, query string, JSON body, content type) to
+    ``SPARK_ENGINE_URL`` with fresh signed assertion headers added.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    # -- helpers ---------------------------------------------------------
+
+    def _upstream_path(self, path: str) -> str:
+        # Mounted under engine/v0/ — ``path`` is everything after the v0/
+        # prefix. Only plain path segments are forwarded upstream; anything
+        # else is refused before it can touch the Spark API.
+        clean = 'v0/' + (path or '').strip('/')
+        segments = clean.split('/')
+        for i, seg in enumerate(segments):
+            last = i == len(segments) - 1
+            if seg == '' and last:
+                continue  # single trailing slash is fine
+            if seg in ('', '.', '..') or '\\' in seg or '\x00' in seg:
+                raise DelegationError('invalid_request', 'invalid engine path')
+        return clean
+
+    def _forward_headers(self, request) -> dict:
+        headers = {
+            k: v for k, v in request.headers.items()
+            if k.lower() not in _HOP_BY_HOP and k.lower() != 'accept-encoding'
+        }
+        headers['Accept-Encoding'] = 'identity'  # SSE must not be compressed
+        headers.update(_assertion_headers(request))
+        return headers
+
+    def _is_event_stream(self, path: str, request) -> bool:
+        return path.endswith('/events') or 'text/event-stream' in (
+            request.headers.get('Accept') or '')
+
+    def _proxy_stream(self, request, upstream_url: str) -> HttpResponse:
+        session = requests.Session()
+        upstream = session.request(
+            method=request.method,
+            url=upstream_url,
+            headers=self._forward_headers(request),
+            data=request.body if request.method not in ('GET', 'HEAD') else None,
+            params=request.GET,
+            stream=True,
+            timeout=_STREAM_READ_TIMEOUT,
+        )
+        if upstream.status_code >= 400:
+            # Error responses are small — read fully and return as JSON-ish
+            # passthrough instead of holding a stream open.
+            payload = upstream.content
+            upstream.close()
+            session.close()
+            resp = Response(
+                payload,
+                status=upstream.status_code,
+                content_type=upstream.headers.get('Content-Type',
+                                                  'application/json'))
+            return resp
+
+        def _events():
+            try:
+                for chunk in upstream.raw.stream(4096, decode_content=True):
+                    yield chunk
+            finally:
+                upstream.close()
+                session.close()
+
+        response = StreamingHttpResponse(
+            _events(), content_type='text/event-stream')
+        response['Cache-Control'] = 'no-cache'
+        response['X-Accel-Buffering'] = 'no'
+        return response
+
+    def _proxy_json(self, request, upstream_url: str) -> Response:
+        headers = self._forward_headers(request)
+        upstream = requests.request(
+            method=request.method,
+            url=upstream_url,
+            headers=headers,
+            data=request.body if request.method not in ('GET', 'HEAD') else None,
+            params=request.GET,
+            timeout=_REQUEST_TIMEOUT,
+        )
+        content_type = upstream.headers.get('Content-Type', 'application/json')
+        return Response(upstream.content, status=upstream.status_code,
+                        content_type=content_type)
+
+    # -- entry point -----------------------------------------------------
+
+    def dispatch(self, request, *args, **kwargs):
+        try:
+            return super().dispatch(request, *args, **kwargs)
+        except DelegationError as exc:
+            http = (status.HTTP_400_BAD_REQUEST
+                    if exc.code == 'invalid_request'
+                    else status.HTTP_503_SERVICE_UNAVAILABLE)
+            return Response({'error': {'code': exc.code,
+                                       'message': exc.message}},
+                            status=http)
+        except requests.RequestException as exc:
+            logger.warning('spark engine upstream failure: %s', exc)
+            return Response(
+                {'error': {'code': 'engine_unavailable',
+                           'message': 'spark engine is unavailable'}},
+                status=status.HTTP_502_BAD_GATEWAY)
+
+    def _handle(self, request, path: str):
+        if not _engine_enabled():
+            return _unavailable()
+        try:
+            upstream_path = self._upstream_path(path)
+        except DelegationError:
+            raise
+        upstream_url = f'{_engine_base()}/{upstream_path}'
+        if self._is_event_stream(upstream_path, request):
+            return self._proxy_stream(request, upstream_url)
+        return self._proxy_json(request, upstream_url)
+
+    def get(self, request, path=''):
+        return self._handle(request, path)
+
+    def post(self, request, path=''):
+        return self._handle(request, path)
+
+    def put(self, request, path=''):
+        return self._handle(request, path)
+
+    def patch(self, request, path=''):
+        return self._handle(request, path)
+
+    def delete(self, request, path=''):
+        return self._handle(request, path)

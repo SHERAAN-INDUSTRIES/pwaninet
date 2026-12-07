@@ -589,6 +589,10 @@ class SparkAcademicBridgeView(APIView):
         return {'study_plans': plans, 'upcoming_blocks': blocks}
 
 
+from pwanimate.api.spark_engine import (
+    SparkEngineConfigView, SparkEngineProxyView)
+
+
 urlpatterns = [
     # User-facing delegation management (interactive session auth).
     path('delegation/', SparkDelegationView.as_view(), name='spark_delegation'),
@@ -597,4 +601,13 @@ urlpatterns = [
          SparkCapabilityBridgeView.as_view(), name='spark_capability'),
     path('academic/<str:section>/',
          SparkAcademicBridgeView.as_view(), name='spark_academic'),
+    # SP-LIVE-01: session-authenticated gateway to the independent Spark
+    # Engine. ``config/`` reports the server-controlled routing flag;
+    # ``v0/<path>`` proxies the engine protocol with signed assertions.
+    path('engine/config/', SparkEngineConfigView.as_view(),
+         name='spark_engine_config'),
+    path('engine/v0/<path:path>', SparkEngineProxyView.as_view(),
+         name='spark_engine_proxy'),
+    path('engine/v0/', SparkEngineProxyView.as_view(),
+         name='spark_engine_proxy_root'),
 ]

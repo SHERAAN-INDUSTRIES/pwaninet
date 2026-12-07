@@ -17,7 +17,7 @@ from pwanimate.ai.gateway.types import LLMRequest
 
 logger = logging.getLogger(__name__)
 
-SUPPORTED_PROVIDERS = {"gemini", "groq", "openrouter", "cloudflare", "ollama", "mock", "zai", "alibaba", "tencent", "deepseek"}
+SUPPORTED_PROVIDERS = {"gemini", "groq", "openrouter", "nvidia", "cloudflare", "ollama", "mock", "zai", "alibaba", "tencent", "deepseek"}
 
 
 class LLMRouter:
@@ -60,6 +60,9 @@ class LLMRouter:
         elif normalized_name == "openrouter":
             from pwanimate.ai.providers.openrouter import OpenRouterLLMProvider
             provider = OpenRouterLLMProvider()
+        elif normalized_name == "nvidia":
+            from pwanimate.ai.providers.nvidia import NVIDIALLMProvider
+            provider = NVIDIALLMProvider()
         elif normalized_name == "cloudflare":
             from pwanimate.ai.providers.cloudflare import CloudflareLLMProvider
             provider = CloudflareLLMProvider()

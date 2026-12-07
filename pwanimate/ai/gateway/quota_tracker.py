@@ -236,6 +236,37 @@ class QuotaTracker:
                 "provider_label": "OpenRouter",
                 "description": "NVIDIA 120B reasoning model (Free Tier)",
             },
+            # NVIDIA NIM
+            ("nvidia", "nvidia/nemotron-3.5-lightning-30b-a3b"): {
+                "display_name": "Nemotron 3.5 Lightning 30B",
+                "provider_label": "NVIDIA",
+                "description": "NVIDIA NIM fast reasoning model",
+            },
+            ("nvidia", "nvidia/nemotron-3-ultra-550b-a55b"): {
+                "display_name": "Nemotron 3 Ultra 550B",
+                "provider_label": "NVIDIA",
+                "description": "NVIDIA NIM flagship reasoning model",
+            },
+            ("nvidia", "google/gemma-3-12b-it"): {
+                "display_name": "Gemma 3 12B",
+                "provider_label": "NVIDIA",
+                "description": "Google Gemma instruct model on NVIDIA NIM",
+            },
+            ("nvidia", "z-ai/glm-5.3-flash"): {
+                "display_name": "GLM 5.3 Flash",
+                "provider_label": "NVIDIA",
+                "description": "Z.ai GLM flash model on NVIDIA NIM",
+            },
+            ("nvidia", "moonshotai/kimi-k3.1-pro"): {
+                "display_name": "Kimi K3.1 Pro",
+                "provider_label": "NVIDIA",
+                "description": "Moonshot Kimi Pro model on NVIDIA NIM",
+            },
+            ("nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b"): {
+                "display_name": "Nemotron 3.5 Super VL 120B",
+                "provider_label": "NVIDIA",
+                "description": "NVIDIA NIM vision-language model",
+            },
         }
 
         def _is_configured(prov: str) -> bool:
@@ -245,6 +276,8 @@ class QuotaTracker:
                 return bool(getattr(settings, "PWANIMATE_GROQ_API_KEY", "").strip())
             elif prov == "openrouter":
                 return bool(getattr(settings, "PWANIMATE_OPENROUTER_API_KEY", "").strip())
+            elif prov == "nvidia":
+                return bool(getattr(settings, "PWANIMATE_NVIDIA_API_KEY", "").strip())
             elif prov == "mock":
                 return True
             return False

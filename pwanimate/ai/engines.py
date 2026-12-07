@@ -19,6 +19,7 @@ PROVIDER_LABELS = {
     "gemini": "Google",
     "groq": "Groq",
     "openrouter": "OpenRouter",
+    "nvidia": "NVIDIA",
     "cloudflare": "Cloudflare",
     "mock": "Dev",
 }
@@ -36,6 +37,10 @@ def _load_engines() -> List[Dict[str, Any]]:
     gemini_model = getattr(settings, "PWANIMATE_GEMINI_MODEL", "gemini-3.8-flash")
     groq_model = getattr(settings, "PWANIMATE_GROQ_MODEL", "openai/gpt-oss-120b")
     openrouter_model = getattr(settings, "PWANIMATE_OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free")
+    nvidia_model = getattr(settings, "PWANIMATE_NVIDIA_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b")
+    nvidia_vision_model = getattr(
+        settings, "PWANIMATE_NVIDIA_VISION_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    )
     vision_model = getattr(settings, "PWANIMATE_VISION_MODEL", "gemini-3.8-flash")
     cloudflare_vision_model = getattr(
         settings, "PWANIMATE_CLOUDFLARE_VISION_MODEL", "@cf/meta/llama-3.2-11b-vision-instruct"
@@ -53,13 +58,16 @@ def _load_engines() -> List[Dict[str, Any]]:
         {"provider": "gemini", "model": "gemini-3.7-flash"},
         {"provider": "groq", "model": "qwen/qwen3.8-27b"},
         {"provider": "openrouter", "model": "nvidia/nemotron-3.5-lightning:free"},
+        {"provider": "nvidia", "model": "google/gemma-3-12b-it"},
         {"provider": "gemini", "model": "gemini-3.6-flash"},
         {"provider": "groq", "model": "openai/gpt-oss-20b"},
         {"provider": "openrouter", "model": "google/gemma-4-31b-it:free"},
+        {"provider": "nvidia", "model": "z-ai/glm-5.3-flash"},
         {"provider": "gemini", "model": "gemini-3.5-flash-lite"},
         {"provider": "openrouter", "model": "xingchen-agi/xing4.0-29b-a4b:free"},
         {"provider": "gemini", "model": "gemini-flash-lite-latest"},
         {"provider": "openrouter", "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"},
+        {"provider": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b"},
         {"provider": "gemini", "model": "gemini-flash-latest"},
         {"provider": "openrouter", "model": "liquid/lfm-3-1.7b:free"},
         {"provider": "openrouter", "model": "google/gemma-4-26b-a4b-it:free"},
@@ -68,6 +76,7 @@ def _load_engines() -> List[Dict[str, Any]]:
         {"provider": "openrouter", "model": "thinkingmachines/inkling-2-small:free"},
         {"provider": "openrouter", "model": "dots-studio/dots-3-note-preview:free"},
         {"provider": "openrouter", "model": "recursive/flint-v1.0:free"},
+        {"provider": "nvidia", "model": "moonshotai/kimi-k3.1-pro"},
         {"provider": "mock", "model": "unavailable"},
     ]
 
@@ -83,6 +92,7 @@ def _load_engines() -> List[Dict[str, Any]]:
                 {"provider": "gemini", "model": gemini_model},
                 {"provider": "groq", "model": groq_model},
                 {"provider": "openrouter", "model": openrouter_model},
+                {"provider": "nvidia", "model": nvidia_model},
                 # Resilience ladder: known-good IDs from the global Auto chain,
                 # interleaved across providers so one provider outage never
                 # drains the engine.
@@ -100,6 +110,7 @@ def _load_engines() -> List[Dict[str, Any]]:
                 {"provider": "groq", "model": groq_model},
                 {"provider": "gemini", "model": gemini_model},
                 {"provider": "openrouter", "model": openrouter_model},
+                {"provider": "nvidia", "model": nvidia_model},
                 # Code-quality ladder: capable coders first (Qwen, gpt-oss-20b);
                 # tiny models only as true last resorts — liquid-* rungs are
                 # filtered out of the shared tail for Coda.
@@ -117,6 +128,7 @@ def _load_engines() -> List[Dict[str, Any]]:
                 {"provider": "gemini", "model": gemini_model},
                 {"provider": "openrouter", "model": openrouter_model},
                 {"provider": "groq", "model": groq_model},
+                {"provider": "nvidia", "model": nvidia_model},
                 # Long-context quality first; lite/tiny models only late.
                 *_SHARED_CHAT_TAIL,
             ],
@@ -142,6 +154,7 @@ def _load_engines() -> List[Dict[str, Any]]:
                 {"provider": "cloudflare", "model": cloudflare_vision_model},
                 {"provider": "cloudflare", "model": cloudflare_vision_backup_model},
                 {"provider": "gemini", "model": vision_model},
+                {"provider": "nvidia", "model": nvidia_vision_model},
                 {"provider": "groq", "model": "qwen/qwen3.8-27b"},
             ],
         },
@@ -193,6 +206,7 @@ def _provider_configured(provider: str) -> bool:
         "gemini": "PWANIMATE_GEMINI_API_KEY",
         "groq": "PWANIMATE_GROQ_API_KEY",
         "openrouter": "PWANIMATE_OPENROUTER_API_KEY",
+        "nvidia": "PWANIMATE_NVIDIA_API_KEY",
     }
     if provider == "mock":
         return True

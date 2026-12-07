@@ -35,6 +35,8 @@ class GroqLLMProvider(BaseLLMProvider):
     """
 
     provider_name: str = "groq"
+    chat_url: str = GROQ_CHAT_URL
+    vision_models = GROQ_VISION_MODELS
 
     def __init__(
         self,
@@ -62,7 +64,7 @@ class GroqLLMProvider(BaseLLMProvider):
         """
         if not self.is_available():
             raise AIProviderConfigurationError(
-                "Groq API key is not configured.",
+                f"{self.provider_name.title()} API key is not configured.",
                 provider=self.provider_name,
             )
 
@@ -76,7 +78,7 @@ class GroqLLMProvider(BaseLLMProvider):
             any(getattr(a, "attachment_type", "") == "image" for a in (getattr(msg, "attachments", []) or []))
             for msg in request.messages
         )
-        if has_images and model.strip().lower() not in GROQ_VISION_MODELS:
+        if has_images and model.strip().lower() not in self.vision_models:
             raise AIProviderConfigurationError(
                 f"Selected AI model '{model}' on provider '{self.provider_name}' does not support image attachments.",
                 provider=self.provider_name,
@@ -90,39 +92,39 @@ class GroqLLMProvider(BaseLLMProvider):
 
         try:
             resp = self.session.post(
-                GROQ_CHAT_URL,
+                self.chat_url,
                 json=payload,
                 headers=headers,
                 timeout=(self.connect_timeout, self.timeout),
             )
         except requests.exceptions.Timeout as exc:
             raise AIProviderTimeoutError(
-                f"Groq API request timed out after {self.timeout}s: {exc}",
+                f"{self.provider_name.title()} API request timed out after {self.timeout}s: {exc}",
                 provider=self.provider_name,
             ) from exc
         except requests.exceptions.RequestException as exc:
             raise AIProviderAPIError(
-                f"Groq HTTP connection error: {exc}",
+                f"{self.provider_name.title()} HTTP connection error: {exc}",
                 provider=self.provider_name,
             ) from exc
 
         # Handle HTTP status codes
         if resp.status_code == 401 or resp.status_code == 403:
             raise AIProviderAuthenticationError(
-                "Groq API authentication failed (invalid or forbidden key).",
+                f"{self.provider_name.title()} API authentication failed (invalid or forbidden key).",
                 provider=self.provider_name,
                 status_code=resp.status_code,
             )
         elif resp.status_code == 429:
             raise AIProviderRateLimitError(
-                "Groq API rate limit or quota exceeded.",
+                f"{self.provider_name.title()} API rate limit or quota exceeded.",
                 provider=self.provider_name,
                 status_code=resp.status_code,
             )
         elif resp.status_code != 200:
             err_msg = self._extract_error_message(resp)
             raise AIProviderAPIError(
-                f"Groq API error ({resp.status_code}): {err_msg}",
+                f"{self.provider_name.title()} API error ({resp.status_code}): {err_msg}",
                 provider=self.provider_name,
                 status_code=resp.status_code,
             )
@@ -131,7 +133,7 @@ class GroqLLMProvider(BaseLLMProvider):
             data = resp.json()
         except Exception as exc:
             raise AIProviderAPIError(
-                f"Malformed JSON in Groq response: {exc}",
+                f"Malformed JSON in {self.provider_name.title()} response: {exc}",
                 provider=self.provider_name,
             ) from exc
 
@@ -146,7 +148,7 @@ class GroqLLMProvider(BaseLLMProvider):
         """
         if not self.is_available():
             raise AIProviderConfigurationError(
-                "Groq API key is not configured.",
+                f"{self.provider_name.title()} API key is not configured.",
                 provider=self.provider_name,
             )
 
@@ -161,7 +163,7 @@ class GroqLLMProvider(BaseLLMProvider):
             any(getattr(a, "attachment_type", "") == "image" for a in (getattr(msg, "attachments", []) or []))
             for msg in request.messages
         )
-        if has_images and model.strip().lower() not in GROQ_VISION_MODELS:
+        if has_images and model.strip().lower() not in self.vision_models:
             raise AIProviderConfigurationError(
                 f"Selected AI model '{model}' on provider '{self.provider_name}' does not support image attachments.",
                 provider=self.provider_name,
@@ -177,7 +179,7 @@ class GroqLLMProvider(BaseLLMProvider):
 
         try:
             resp = self.session.post(
-                GROQ_CHAT_URL,
+                self.chat_url,
                 json=payload,
                 headers=headers,
                 timeout=(self.connect_timeout, self.timeout),
@@ -185,31 +187,31 @@ class GroqLLMProvider(BaseLLMProvider):
             )
         except requests.exceptions.Timeout as exc:
             raise AIProviderTimeoutError(
-                f"Groq API request timed out after {self.timeout}s: {exc}",
+                f"{self.provider_name.title()} API request timed out after {self.timeout}s: {exc}",
                 provider=self.provider_name,
             ) from exc
         except requests.exceptions.RequestException as exc:
             raise AIProviderAPIError(
-                f"Groq HTTP connection error: {exc}",
+                f"{self.provider_name.title()} HTTP connection error: {exc}",
                 provider=self.provider_name,
             ) from exc
 
         if resp.status_code == 401 or resp.status_code == 403:
             raise AIProviderAuthenticationError(
-                "Groq API authentication failed (invalid or forbidden key).",
+                f"{self.provider_name.title()} API authentication failed (invalid or forbidden key).",
                 provider=self.provider_name,
                 status_code=resp.status_code,
             )
         elif resp.status_code == 429:
             raise AIProviderRateLimitError(
-                "Groq API rate limit or quota exceeded.",
+                f"{self.provider_name.title()} API rate limit or quota exceeded.",
                 provider=self.provider_name,
                 status_code=resp.status_code,
             )
         elif resp.status_code != 200:
             err_msg = self._extract_error_message(resp)
             raise AIProviderAPIError(
-                f"Groq API error ({resp.status_code}): {err_msg}",
+                f"{self.provider_name.title()} API error ({resp.status_code}): {err_msg}",
                 provider=self.provider_name,
                 status_code=resp.status_code,
             )
@@ -279,7 +281,7 @@ class GroqLLMProvider(BaseLLMProvider):
             any(getattr(a, "attachment_type", "") == "image" for a in (getattr(msg, "attachments", []) or []))
             for msg in request.messages
         )
-        if has_images and model.strip().lower() not in GROQ_VISION_MODELS:
+        if has_images and model.strip().lower() not in self.vision_models:
             raise AIProviderConfigurationError(
                 f"Selected AI model '{model}' on provider '{self.provider_name}' does not support image attachments.",
                 provider=self.provider_name,
@@ -364,7 +366,7 @@ class GroqLLMProvider(BaseLLMProvider):
         choices = data.get("choices", [])
         if not choices:
             raise AIProviderAPIError(
-                "Groq response contained no completion choices.",
+                f"{self.provider_name.title()} response contained no completion choices.",
                 provider=self.provider_name,
                 details=data,
             )
@@ -401,19 +403,19 @@ class GroqLLMProvider(BaseLLMProvider):
         if not content:
             if finish_reason == "length":
                 raise AIProviderAPIError(
-                    f"Groq model '{model}' reached maximum token limit ({request.max_tokens}) during reasoning without generating visible content.",
+                    f"{self.provider_name.title()} model '{model}' reached maximum token limit ({request.max_tokens}) during reasoning without generating visible content.",
                     provider=self.provider_name,
                 )
             else:
                 raise AIProviderAPIError(
-                    f"Groq model '{model}' generated empty content (finish_reason={raw_finish}).",
+                    f"{self.provider_name.title()} model '{model}' generated empty content (finish_reason={raw_finish}).",
                     provider=self.provider_name,
                 )
 
         citations = list(request.context.citations) if request.context else []
 
         metadata: Dict[str, Any] = {
-            "groq_id": data.get("id"),
+            f"{self.provider_name}_id": data.get("id"),
             "provider_finish_reason": raw_finish,
             "terminal_finish_received": bool(raw_finish),
             "max_output_tokens": request.max_tokens,

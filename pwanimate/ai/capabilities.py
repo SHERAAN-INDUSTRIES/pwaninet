@@ -96,6 +96,13 @@ def model_capability(provider: str, model: str) -> ModelCapability:
             return ModelCapability(images=True, max_images=1)
         return TEXT_ONLY
 
+    if provider == "nvidia":
+        allowed = _configured_vision_models().get("nvidia", [])
+        if model and model in allowed:
+            max_images = getattr(settings, "PWANIMATE_VISION_MAX_IMAGES", DEFAULT_MAX_IMAGES)
+            return ModelCapability(images=True, max_images=int(max_images))
+        return TEXT_ONLY
+
     if provider == "cloudflare":
         allowed = _configured_vision_models().get("cloudflare", [])
         if not model:

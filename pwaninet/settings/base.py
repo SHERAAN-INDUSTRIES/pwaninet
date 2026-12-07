@@ -858,6 +858,7 @@ PWANIMATE_SPEECH_TO_TEXT_MODEL = os.environ.get('PWANIMATE_SPEECH_TO_TEXT_MODEL'
 PWANIMATE_SPEECH_TO_TEXT_TIMEOUT = int(os.environ.get('PWANIMATE_SPEECH_TO_TEXT_TIMEOUT', '60'))
 PWANIMATE_VOICE_MAX_BYTES = int(os.environ.get('PWANIMATE_VOICE_MAX_BYTES', str(25 * 1024 * 1024)))
 PWANIMATE_OPENROUTER_API_KEY = os.environ.get('PWANIMATE_OPENROUTER_API_KEY', '')
+PWANIMATE_NVIDIA_API_KEY = os.environ.get('PWANIMATE_NVIDIA_API_KEY', '')
 PWANIMATE_TTS_PROVIDER = os.environ.get('PWANIMATE_TTS_PROVIDER', 'azure')
 PWANIMATE_AZURE_SPEECH_KEY = os.environ.get('PWANIMATE_AZURE_SPEECH_KEY', '')
 PWANIMATE_AZURE_SPEECH_REGION = os.environ.get('PWANIMATE_AZURE_SPEECH_REGION', '')
@@ -1001,6 +1002,11 @@ PWANIMATE_CLOUDFLARE_VISION_MODEL = os.environ.get(
 PWANIMATE_CLOUDFLARE_VISION_BACKUP_MODEL = os.environ.get(
     'PWANIMATE_CLOUDFLARE_VISION_BACKUP_MODEL', '@cf/meta/llama-4-scout-17b-16e-instruct'
 )
+# NVIDIA NIM (build.nvidia.com) — OpenAI-compatible catalog endpoint.
+PWANIMATE_NVIDIA_MODEL = os.environ.get('PWANIMATE_NVIDIA_MODEL', 'nvidia/nemotron-3.5-lightning-30b-a3b')
+PWANIMATE_NVIDIA_VISION_MODEL = os.environ.get(
+    'PWANIMATE_NVIDIA_VISION_MODEL', 'nvidia/nemotron-3.5-super-vl-120b-a12b'
+)
 # Which (provider, model) pairs may receive images. Anything not listed is
 # treated as text-only. See pwanimate/ai/capabilities.py.
 PWANIMATE_VISION_CAPABLE_MODELS = {
@@ -1008,13 +1014,16 @@ PWANIMATE_VISION_CAPABLE_MODELS = {
         PWANIMATE_CLOUDFLARE_VISION_MODEL,
         PWANIMATE_CLOUDFLARE_VISION_BACKUP_MODEL,
     ],
+    'nvidia': [
+        PWANIMATE_NVIDIA_VISION_MODEL,
+    ],
 }
 PWANIMATE_GROQ_MODEL = os.environ.get('PWANIMATE_GROQ_MODEL', 'openai/gpt-oss-120b')
 PWANIMATE_OPENROUTER_MODEL = os.environ.get('PWANIMATE_OPENROUTER_MODEL', 'nvidia/nemotron-3-ultra-550b-a55b:free')
 PWANIMATE_LLM_TIMEOUT = float(os.environ.get('PWANIMATE_LLM_TIMEOUT', '30.0'))
 PWANIMATE_LLM_CONNECT_TIMEOUT = float(os.environ.get('PWANIMATE_LLM_CONNECT_TIMEOUT', '2.0'))
 PWANIMATE_PROVIDER_FALLBACK_ORDER = os.environ.get(
-    'PWANIMATE_PROVIDER_FALLBACK_ORDER', 'gemini,groq,openrouter'
+    'PWANIMATE_PROVIDER_FALLBACK_ORDER', 'gemini,groq,openrouter,nvidia'
 ).split(',')
 PWANIMATE_RATE_LIMIT_COOLDOWN = float(os.environ.get('PWANIMATE_RATE_LIMIT_COOLDOWN', '60'))
 
@@ -1029,13 +1038,16 @@ PWANIMATE_LLM_FALLBACK_CHAIN = [
     {"provider": "gemini", "model": "gemini-3.7-flash"},
     {"provider": "groq", "model": "qwen/qwen3.8-27b"},
     {"provider": "openrouter", "model": "nvidia/nemotron-3.5-lightning:free"},
+    {"provider": "nvidia", "model": "google/gemma-3-12b-it"},
     {"provider": "gemini", "model": "gemini-3.6-flash"},
     {"provider": "groq", "model": "openai/gpt-oss-20b"},
     {"provider": "openrouter", "model": "google/gemma-4-31b-it:free"},
+    {"provider": "nvidia", "model": "z-ai/glm-5.3-flash"},
     {"provider": "gemini", "model": "gemini-3.5-flash-lite"},
     {"provider": "openrouter", "model": "xingchen-agi/xing4.0-29b-a4b:free"},
     {"provider": "gemini", "model": "gemini-flash-lite-latest"},
     {"provider": "openrouter", "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"},
+    {"provider": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b"},
     {"provider": "gemini", "model": "gemini-flash-latest"},
     {"provider": "openrouter", "model": "liquid/lfm-3-1.7b:free"},
     {"provider": "openrouter", "model": "google/gemma-4-26b-a4b-it:free"},
@@ -1044,6 +1056,7 @@ PWANIMATE_LLM_FALLBACK_CHAIN = [
     {"provider": "openrouter", "model": "thinkingmachines/inkling-2-small:free"},
     {"provider": "openrouter", "model": "dots-studio/dots-3-note-preview:free"},
     {"provider": "openrouter", "model": "recursive/flint-v1.0:free"},
+    {"provider": "nvidia", "model": "moonshotai/kimi-k3.1-pro"},
     # Final fallback: mock provider returns a friendly error message
     # instead of raising a 502 when all real providers are unreachable
     {"provider": "mock", "model": "unavailable"},
@@ -1069,6 +1082,16 @@ INTERNAL_API_ALLOWED_IPS = os.environ.get('INTERNAL_API_ALLOWED_IPS', '127.0.0.1
 SPARK_BRIDGE_ENABLED = os.environ.get('SPARK_BRIDGE_ENABLED', 'false').lower() == 'true'
 SPARK_BRIDGE_SERVICE_ACCOUNTS = os.environ.get('SPARK_BRIDGE_SERVICE_ACCOUNTS', 'spark-cli')
 SPARK_BRIDGE_DELEGATION_TTL_SECONDS = int(os.environ.get('SPARK_BRIDGE_DELEGATION_TTL_SECONDS', '900'))
+
+# SP-LIVE-01: session-authenticated gateway to the independent Spark Engine
+# (React Spark page -> /api/spark/engine/v0/* -> Spark API /v0/*). Disabled
+# by default; when off the legacy Pwanimate chat is the only path.
+# SPARK_ENGINE_ASSERTION_SECRET must equal Spark's SPARK_GATEWAY_SECRET —
+# it is the ONLY credential the engine trusts for delegated web identity.
+SPARK_ENGINE_ENABLED = os.environ.get('SPARK_ENGINE_ENABLED', 'false').lower() == 'true'
+SPARK_ENGINE_URL = os.environ.get('SPARK_ENGINE_URL', 'http://127.0.0.1:3100')
+SPARK_ENGINE_ASSERTION_SECRET = os.environ.get('SPARK_ENGINE_ASSERTION_SECRET', '')
+SPARK_ENGINE_ASSERTION_TTL_SECONDS = int(os.environ.get('SPARK_ENGINE_ASSERTION_TTL_SECONDS', '120'))
 
 # Voice backend foundation. Enable only in a controlled development environment
 # until media cleanup and native incoming-call adapters are verified.

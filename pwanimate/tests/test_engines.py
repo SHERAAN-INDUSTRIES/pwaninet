@@ -71,10 +71,11 @@ class SparkEngineRegistryTests(SimpleTestCase):
             self.assertEqual(chain[-1], {"provider": "mock", "model": "unavailable"}, slug)
             rungs = [(c["provider"], c["model"]) for c in chain[:-1]]
             self.assertEqual(len(rungs), len(set(rungs)), f"duplicate rung in {slug}")
-            self.assertEqual(
-                {provider for provider, _ in rungs},
-                {"gemini", "groq", "openrouter"},
-                f"{slug} must interleave all three real providers",
+            providers = {provider for provider, _ in rungs}
+            # Optional expansion providers (e.g. zai) may add rungs on top.
+            self.assertTrue(
+                {"gemini", "groq", "openrouter", "nvidia"} <= providers,
+                f"{slug} must interleave all real providers, got {sorted(providers)}",
             )
 
     def test_vision_engine_leads_with_our_own_account(self):
@@ -176,6 +177,7 @@ class EngineStatusRollupTests(SimpleTestCase):
         PWANIMATE_OPENROUTER_API_KEY="o-key",
         PWANIMATE_CLOUDFLARE_API_TOKEN="cf-token",
         PWANIMATE_CLOUDFLARE_ACCOUNT_ID="cf-account",
+        PWANIMATE_NVIDIA_API_KEY="",
     )
     def test_status_rollup_with_healthy_primary(self):
         by_slug = {e["slug"]: e for e in get_engines_status(FakeQuotaTracker())}
