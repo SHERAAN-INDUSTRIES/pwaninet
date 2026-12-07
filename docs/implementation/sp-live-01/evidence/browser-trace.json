@@ -1,0 +1,261 @@
+[
+  {
+    "step": "after-login",
+    "at": "2026-12-07T10:45:44.605Z",
+    "url": "https://app-dev.pwaninet.app/home"
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:46.669Z",
+    "url": "spark/engine/config/",
+    "status": 200
+  },
+  {
+    "step": "spark-page",
+    "at": "2026-12-07T10:45:48.597Z",
+    "url": "https://app-dev.pwaninet.app/pwanimate",
+    "hasComposer": 1
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:48.661Z",
+    "url": "spark/engine/v0/conversations?limit=50&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:48.704Z",
+    "url": "spark/engine/v0/models",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:50.427Z",
+    "url": "spark/engine/v0/conversations",
+    "status": 201
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:50.920Z",
+    "url": "spark/engine/v0/conversations?limit=50&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:51.522Z",
+    "url": "spark/engine/v0/conversations/conv-826e4106-1061-4f32-821e-c0bdc34b5e13/messages?limit=100&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:52.035Z",
+    "url": "spark/engine/v0/runs",
+    "status": 202
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:53.642Z",
+    "url": "spark/engine/v0/runs/run_mxd59zqd1rsla6l5/events?after=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:54.328Z",
+    "url": "spark/engine/v0/conversations/conv-826e4106-1061-4f32-821e-c0bdc34b5e13/messages?limit=100&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:54.871Z",
+    "url": "spark/engine/v0/conversations?limit=50&offset=0",
+    "status": 200
+  },
+  {
+    "step": "greeting",
+    "at": "2026-12-07T10:45:58.514Z",
+    "ms": 9916,
+    "snippet": "vasto\nSpark\nEngine\nAuto\nHISTORY\nHello Spark — live browser acceptance test. Reply with exactly one short sentencjust now\nSecond conversation probe — reply briefly.1m ago\nHello Spark — live browser acceptance test. Reply with exactly one short sentenc1m ago\nHello Spark — this is a live integration smoke test. Reply with one short senten4m ago\nHello Spark — live browser acceptance test. Reply with exactly one short sentence.\nSpark\nMessage Spark"
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:45:59.657Z",
+    "url": "spark/engine/v0/runs",
+    "status": 202
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:02.426Z",
+    "url": "spark/engine/v0/runs/run_mxd5a5mj22p624lc/events?after=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:02.958Z",
+    "url": "spark/engine/v0/conversations/conv-826e4106-1061-4f32-821e-c0bdc34b5e13/messages?limit=100&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:03.481Z",
+    "url": "spark/engine/v0/conversations?limit=50&offset=0",
+    "status": 200
+  },
+  {
+    "step": "math",
+    "at": "2026-12-07T10:46:23.791Z",
+    "hasKatex": true,
+    "len": 10600
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:24.997Z",
+    "url": "spark/engine/v0/runs",
+    "status": 202
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:30.004Z",
+    "url": "spark/engine/v0/runs/run_mxd5ap6l2n92fkrn/events?after=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:30.521Z",
+    "url": "spark/engine/v0/conversations/conv-826e4106-1061-4f32-821e-c0bdc34b5e13/messages?limit=100&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:30.973Z",
+    "url": "spark/engine/v0/conversations?limit=50&offset=0",
+    "status": 200
+  },
+  {
+    "step": "units",
+    "at": "2026-12-07T10:46:54.180Z",
+    "done": true
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:56.132Z",
+    "url": "spark/engine/config/",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:56.767Z",
+    "url": "spark/engine/v0/conversations?limit=50&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:56.863Z",
+    "url": "spark/engine/v0/models",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:58.248Z",
+    "url": "spark/engine/v0/conversations",
+    "status": 201
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:58.840Z",
+    "url": "spark/engine/v0/conversations?limit=50&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:46:59.670Z",
+    "url": "spark/engine/v0/conversations/conv-d77567f2-8b2b-411f-9f2c-635819ca54ca/messages?limit=100&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:00.249Z",
+    "url": "spark/engine/v0/runs",
+    "status": 202
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:02.035Z",
+    "url": "spark/engine/v0/runs/run_mxd5bgdv352rrl7n/events?after=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:02.596Z",
+    "url": "spark/engine/v0/conversations/conv-d77567f2-8b2b-411f-9f2c-635819ca54ca/messages?limit=100&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:03.115Z",
+    "url": "spark/engine/v0/conversations?limit=50&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:13.848Z",
+    "url": "spark/engine/config/",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:14.389Z",
+    "url": "spark/engine/v0/conversations?limit=50&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:14.447Z",
+    "url": "spark/engine/v0/models",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:14.463Z",
+    "url": "spark/engine/v0/conversations/conv-d77567f2-8b2b-411f-9f2c-635819ca54ca/messages?limit=100&offset=0",
+    "status": 200
+  },
+  {
+    "step": "reload-restore",
+    "at": "2026-12-07T10:47:16.031Z",
+    "restoredHasProbe": true
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:17.081Z",
+    "url": "spark/engine/v0/runs",
+    "status": 202
+  },
+  {
+    "step": "cancel",
+    "at": "2026-12-07T10:47:20.339Z",
+    "clicked": true
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:20.838Z",
+    "url": "spark/engine/v0/conversations/conv-d77567f2-8b2b-411f-9f2c-635819ca54ca/messages?limit=100&offset=0",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:21.326Z",
+    "url": "spark/engine/v0/runs/run_mxd5btd93g5daab2/cancel",
+    "status": 200
+  },
+  {
+    "step": "api",
+    "at": "2026-12-07T10:47:21.434Z",
+    "url": "spark/engine/v0/conversations?limit=50&offset=0",
+    "status": 200
+  },
+  {
+    "step": "mobile",
+    "at": "2026-12-07T10:47:24.179Z",
+    "composerVisible": true
+  }
+]

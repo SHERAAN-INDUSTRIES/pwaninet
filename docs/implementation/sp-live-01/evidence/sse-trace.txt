@@ -1,0 +1,39 @@
+event: stream.connected
+data: {"v":"0.1","id":"evt_mxd5g48xrl8g3u","runId":"run_mxd5g35v51a7lrg9","appId":"spark","type":"stream.connected","ts":"2026-12-07T10:50:37.569Z","payload":{"run_id":"run_mxd5g35v51a7lrg9","replay_from":0}}
+
+id: 1
+event: run.accepted
+data: {"v":"0.1","id":"evt_mxd5g35v52e270r5","runId":"run_mxd5g35v51a7lrg9","appId":"spark","seq":1,"type":"run.accepted","ts":"2026-12-07T10:50:36.163Z","payload":{},"convId":"conv-826e4106-1061-4f32-821e-c0bdc34b5e13"}
+
+id: 2
+event: run.started
+data: {"v":"0.1","id":"evt_mxd5g35x53mts4pj","runId":"run_mxd5g35v51a7lrg9","appId":"spark","seq":2,"type":"run.started","ts":"2026-12-07T10:50:36.165Z","payload":{},"convId":"conv-826e4106-1061-4f32-821e-c0bdc34b5e13"}
+
+id: 3
+event: message.started
+data: {"v":"0.1","id":"evt_mxd5g35x5582zyiq","runId":"run_mxd5g35v51a7lrg9","appId":"spark","seq":3,"type":"message.started","ts":"2026-12-07T10:50:36.165Z","payload":{"messageId":"msg_mxd5g35x54mdsg7y","role":"assistant"},"convId":"conv-826e4106-1061-4f32-821e-c0bdc34b5e13"}
+
+id: 4
+event: message.text.delta
+data: {"v":"0.1","id":"evt_mxd5g9m2563hkj9s","runId":"run_mxd5g35v51a7lrg9","appId":"spark","seq":4,"type":"message.text.delta","ts":"2026-12-07T10:50:44.522Z","payload":{"messageId":"msg_mxd5g35x54mdsg7y","delta":"trace-"},"convId":"conv-826e4106-1061-4f32-821e-c0bdc34b5e13"}
+
+id: 5
+event: message.text.delta
+data: {"v":"0.1","id":"evt_mxd5g9pr57zdu6u6","runId":"run_mxd5g35v51a7lrg9","appId":"spark","seq":5,"type":"message.text.delta","ts":"2026-12-07T10:50:44.655Z","payload":{"messageId":"msg_mxd5g35x54mdsg7y","delta":"ok"},"convId":"conv-826e4106-1061-4f32-821e-c0bdc34b5e13"}
+
+id: 6
+event: usage.updated
+data: {"v":"0.1","id":"evt_mxd5g9px58akh99x","runId":"run_mxd5g35v51a7lrg9","appId":"spark","seq":6,"type":"usage.updated","ts":"2026-12-07T10:50:44.661Z","payload":{"inputTokens":8125,"outputTokens":2,"source":"harness"},"convId":"conv-826e4106-1061-4f32-821e-c0bdc34b5e13"}
+
+id: 7
+event: message.completed
+data: {"v":"0.1","id":"evt_mxd5g9px59ca1pcf","runId":"run_mxd5g35v51a7lrg9","appId":"spark","seq":7,"type":"message.completed","ts":"2026-12-07T10:50:44.661Z","payload":{"messageId":"msg_mxd5g35x54mdsg7y"},"convId":"conv-826e4106-1061-4f32-821e-c0bdc34b5e13"}
+
+id: 8
+event: usage.finalized
+data: {"v":"0.1","id":"evt_mxd5g9qb5ao1mi4r","runId":"run_mxd5g35v51a7lrg9","appId":"spark","seq":8,"type":"usage.finalized","ts":"2026-12-07T10:50:44.675Z","payload":{"source":"harness"},"convId":"conv-826e4106-1061-4f32-821e-c0bdc34b5e13"}
+
+id: 9
+event: run.completed
+data: {"v":"0.1","id":"evt_mxd5g9qc5bathxk5","runId":"run_mxd5g35v51a7lrg9","appId":"spark","seq":9,"type":"run.completed","ts":"2026-12-07T10:50:44.676Z","payload":{"outcome":"completed"},"convId":"conv-826e4106-1061-4f32-821e-c0bdc34b5e13"}
+
