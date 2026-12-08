@@ -16,6 +16,7 @@ Security invariants:
 """
 
 import logging
+import re
 import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
@@ -49,6 +50,11 @@ SUPPORTED_CAPABILITIES = {
     'documents.traverse', 'documents.expand', 'documents.inspect',
     'citations.resolve',
 }
+
+# Canonical citation/evidence anchor hash: lowercase sha256 prefix minted
+# by ``ids.citation_id``/``ids.evidence_id`` (``content_hash[:16]``).
+# Restricting to hex also neutralizes ``__startswith`` LIKE wildcards.
+_ANCHOR_HASH_RE = re.compile(r'^[0-9a-fA-F]{16,64}$')
 
 
 class CapabilityError(Exception):
@@ -119,8 +125,13 @@ class SaraCapabilityService:
             envelope['contract_version'] = negotiated
             self._reject_identity_fields(payload)
             if capability not in SUPPORTED_CAPABILITIES:
-                raise CapabilityError('invalid_request',
-                                      f'unsupported capability: {capability}')
+                # Canonical taxonomy has no dedicated unsupported-capability
+                # code; `invalid_request` + retryable=False is the aligned
+                # signal (Spark classifies it as permanently unsupported).
+                raise CapabilityError(
+                    'invalid_request',
+                    f'unsupported capability: {capability}',
+                    details={'reason': 'unsupported_capability'})
             handler = getattr(self, f'_cap_{capability.replace(".", "_")}')
             status, body, extra = handler(payload or {}, user)
             envelope['status'] = status
@@ -140,7 +151,11 @@ class SaraCapabilityService:
         except Exception as exc:  # noqa: BLE001
             logger.exception('capability %s failed', capability)
             envelope['status'] = 'error'
-            envelope['error'] = _err('internal', 'capability execution failed')
+            # Unexpected failures may be transient — mark retryable so
+            # clients may retry once; deterministic errors above stay
+            # non-retryable (SIX-I01-B WP3).
+            envelope['error'] = _err('internal', 'capability execution failed',
+                                     retryable=True)
         return envelope
 
     @staticmethod
@@ -176,6 +191,24 @@ class SaraCapabilityService:
         scope_res = scope_mod.resolve_retrieval_scope(user, {'kind': 'auto'},
                                                       filters=self._list_filters(filters))
         docs = list(scope_res.documents)
+
+        # Contract DocumentFilter fields that are not expressible as
+        # queryset filters are applied here — never silently dropped.
+        collection_ids = filters.get('collection_ids') or []
+        if collection_ids:
+            allowed_pks = set()
+            for raw in collection_ids[:20]:
+                slug = scope_mod._collection_slug(raw)
+                allowed_pks |= scope_mod._collection_document_ids(
+                    user, slug, None)
+            docs = [d for d in docs if d.pk in allowed_pks]
+        coverage_states = filters.get('coverage_states') or []
+        if coverage_states:
+            wanted = {str(s) for s in coverage_states}
+            state_map = self._coverage_state_map(scope_res)
+            docs = [d for d in docs
+                    if state_map.get(d.pk, 'unknown') in wanted]
+
         if sort == 'title':
             docs.sort(key=lambda d: (d.title or '').lower())
         elif sort == 'updated_asc':
@@ -322,6 +355,24 @@ class SaraCapabilityService:
         if mode in ('none', 'traversal'):
             raise CapabilityError('invalid_request',
                                   f'mode {mode} not valid for documents.retrieve')
+        # SIX-I01-B WP1: report the mode actually executed. 'iterative' is a
+        # contract-valid mode but this provider does not implement bounded
+        # iterative retrieval — fail honestly instead of silently running
+        # hybrid and misreporting the mode. Same for continuation fields
+        # that only have meaning under iterative/paginated retrieval.
+        if mode == 'iterative' or payload.get('iteration'):
+            raise CapabilityError(
+                'invalid_request',
+                'iterative retrieval is not implemented by this provider; '
+                'use mode "hybrid" or documents.traverse for bounded windows')
+        if payload.get('page_cursor'):
+            raise CapabilityError(
+                'invalid_request',
+                'page_cursor pagination is not supported for documents.retrieve; '
+                'use documents.list or documents.traverse cursors')
+        if mode not in ('lexical', 'semantic', 'hybrid', 'direct'):
+            raise CapabilityError('invalid_request',
+                                  f'unknown retrieval mode: {mode}')
         limit = int(payload.get('limit') or 10)
         limit = max(1, min(limit, 50))
         filters = self._contract_filters(payload.get('filters'))
@@ -330,9 +381,10 @@ class SaraCapabilityService:
 
         t0 = time.perf_counter()
         result = self._retrieval.retrieve(
-            query, user, mode=mode if mode in ('lexical', 'semantic', 'hybrid', 'direct') else 'hybrid',
+            query, user, mode=mode,
             limit=limit, scope=scope, filters=filters,
-            version_pins=version_pins, expand=expand)
+            version_pins=version_pins, expand=expand,
+            deadline_ms=_budget_deadline_ms(payload.get('budget')))
 
         # Serialize evidence.
         evidence = []
@@ -381,7 +433,10 @@ class SaraCapabilityService:
 
         body = {
             'contract_version': CONTRACT_VERSION,
-            'mode': 'hybrid' if mode == 'direct' else mode,
+            # SIX-I01-B WP1: `mode` reports the mode actually executed —
+            # previously 'direct' was mislabeled 'hybrid' and 'iterative'
+            # was silently downgraded to hybrid.
+            'mode': mode,
             'scope_used': self._scope_used_contract(scope if not isinstance(scope, tuple) else scope[0]),
             'evidence': evidence[:200],
             'coverage': result.coverage[:100],
@@ -421,7 +476,17 @@ class SaraCapabilityService:
             coverage = ser.manifest_to_coverage_report(chosen, doc)
         else:
             # No manifest → honest 'unknown' coverage report, never a
-            # fabricated 'complete'.
+            # fabricated 'complete'. SIX-I01-B WP6: chunk counters are
+            # still REAL measured counts for the pinned generation —
+            # 'unknown' describes manifest absence, not zero content.
+            base_qs = (DocumentChunk.objects
+                       .filter(document_version=version, index_version=iv,
+                               is_active=True)
+                       .exclude(content=''))
+            persisted = base_qs.count()
+            embedded = base_qs.filter(
+                embedding_status='completed',
+                embedding__isnull=False).count()
             coverage = {
                 'contract_version': CONTRACT_VERSION,
                 'document_id': cid.doc_id(doc),
@@ -431,10 +496,13 @@ class SaraCapabilityService:
                 'pages': [],
                 'extracted_elements': 0,
                 'expected_chunks': 0,
-                'persisted_chunks': 0,
+                'persisted_chunks': persisted,
                 'chunking_complete': False,
-                'lexically_indexed_chunks': 0,
-                'embedded_chunks': 0,
+                # Every active chunk carries a generated search_vector —
+                # lexical indexing is a storage-level fact, not a manifest
+                # claim, so it is reported from the real row count.
+                'lexically_indexed_chunks': persisted,
+                'embedded_chunks': embedded,
                 'indexing_complete': False,
                 'extraction_complete': False,
             }
@@ -673,11 +741,15 @@ class SaraCapabilityService:
                     'media_type': 'application/json',
                 },
             }, {}
-        # VLM/OCR-region egress is consent-gated and not enabled in this build.
+        # VLM/OCR-region/layout egress is consent-gated and not enabled in
+        # this build. The canonical error taxonomy has no dedicated
+        # "unsupported inspection" code, so this stays `invalid_request`
+        # with a machine-readable reason in details (SIX-I01-B WP1).
         raise CapabilityError(
             'invalid_request',
             f'inspect mode "{mode}" is not supported by this provider '
-            '(consent-gated egress disabled)')
+            '(consent-gated egress disabled)',
+            details={'reason': 'unsupported_inspection'})
 
     # ------------------------------------------------------------------
     # citations.resolve
@@ -688,16 +760,33 @@ class SaraCapabilityService:
             raise CapabilityError('invalid_request', 'malformed citation_id')
         body = cit_id[4:]
         share, _, h = body.rpartition(':')
-        if not share or not h:
+        # SIX-I01-B WP2: validate BOTH components before any lookup.
+        #  - share must be a UUID (Document.share_id) — an arbitrary string
+        #    previously reached the ORM and surfaced as an internal error.
+        #  - h must be a lowercase hex content-hash prefix — the minted
+        #    format is sha256[:16]. Anything else (including '%', '_'
+        #    LIKE wildcards or Spark-local ids like 'cit:spark-1') is
+        #    malformed, never resolved.
+        try:
+            uuid.UUID(share)
+        except (ValueError, AttributeError, TypeError):
+            raise CapabilityError('invalid_request', 'malformed citation_id')
+        h = h.lower()
+        if not h or not _ANCHOR_HASH_RE.match(h):
             raise CapabilityError('invalid_request', 'malformed citation_id')
         from documents.models import Document
         doc = Document.objects.filter(share_id=share).first()
         # Sanitized: inaccessible and nonexistent both → unavailable.
         if doc is None or not self._is_authorized(user, doc):
             return 'ok', {'status': 'unavailable'}, {}
+        # Revalidate access AND pin consistency on every resolve: the
+        # citation is bound to the document's currently-live index
+        # generation — a superseded generation reports stale_version with
+        # the pinned ids rather than serving stale evidence.
         chunk = (DocumentChunk.objects
                  .filter(document=doc, content_hash__startswith=h)
-                 .order_by('-document_version__version_number').first())
+                 .order_by('-document_version__version_number',
+                           '-index_version', 'chunk_index').first())
         if chunk is None:
             return 'ok', {'status': 'unavailable'}, {}
         # Stale-version check: pinned index no longer live?
@@ -859,12 +948,48 @@ class SaraCapabilityService:
         return {'kind': (scope or {}).get('kind', 'auto')}
 
     def _list_filters(self, filters: Dict[str, Any]) -> Dict[str, Any]:
+        """Map contract DocumentFilter fields onto the keys that
+        ``scope._apply_document_filters`` actually consumes. Previously this
+        emitted ``academic_units`` which the filter layer never read —
+        ``unit_ids`` filters were silently ignored (SIX-I01-B WP1)."""
         out = {}
-        if filters.get('title_contains'):
-            out['title_contains'] = filters['title_contains']
-        if filters.get('unit_ids'):
-            out['academic_units'] = filters['unit_ids']
+        for key in ('title_contains', 'kinds', 'unit_ids',
+                    'published_after', 'published_before'):
+            if filters.get(key):
+                out[key] = filters[key]
         return out
+
+    def _coverage_state_map(self, scope_res) -> Dict[int, str]:
+        """Batched contract ManifestState per scoped document.
+
+        Mirrors ``serializers.coverage_state_for`` semantics — manifest
+        matching the pinned index version wins, else the version's latest
+        manifest, else ``unknown`` — in two queries total.
+        """
+        states: Dict[int, str] = {}
+        version_ids = [v for v in scope_res.version_pins.values() if v]
+        if not version_ids:
+            return states
+        from documents.intelligence.models import DocumentCoverageManifest
+        by_version: Dict[int, list] = {}
+        for m in (DocumentCoverageManifest.objects
+                  .filter(document_version_id__in=version_ids)
+                  .order_by('document_version_id', '-index_version')
+                  .values('document_version_id', 'index_version', 'state')):
+            by_version.setdefault(m['document_version_id'], []).append(m)
+        for doc_pk, vid in scope_res.version_pins.items():
+            if not vid:
+                states[doc_pk] = 'unknown'
+                continue
+            wanted_iv = scope_res.index_versions.get(vid, 0)
+            manifests = by_version.get(vid, [])
+            chosen = next((m for m in manifests
+                           if m['index_version'] == wanted_iv), None)
+            if chosen is None and manifests:
+                chosen = manifests[0]
+            states[doc_pk] = (ser._manifest_state(chosen['state'])
+                              if chosen else 'unknown')
+        return states
 
     def _chunks_from_evidence_ids(self, evidence_ids: List[str], user):
         """Map ev:/cit: ids → (authorized chunks, resolved ids, unresolved ids).
@@ -883,12 +1008,22 @@ class SaraCapabilityService:
                 if eid.startswith(prefix):
                     body = eid[len(prefix):]
                     share, _, h = body.rpartition(':')
+                    # SIX-I01-B WP2: malformed anchors (non-UUID share,
+                    # non-hex hash incl. LIKE wildcards) resolve to
+                    # ``unresolved`` — never an ORM error, never a match.
+                    try:
+                        uuid.UUID(share)
+                        h_ok = bool(h) and bool(_ANCHOR_HASH_RE.match(h.lower()))
+                    except (ValueError, AttributeError, TypeError):
+                        h_ok = False
+                    if not h_ok:
+                        break
                     doc = Document.objects.filter(share_id=share).first()
                     if doc is None or doc.pk not in auth_ids:
                         break
                     chunk = (DocumentChunk.objects
                              .filter(document=doc)
-                             .filter(content_hash__startswith=h)
+                             .filter(content_hash__startswith=h.lower())
                              .order_by('-document_version__version_number',
                                        'index_version', 'chunk_index')
                              .first())
@@ -929,6 +1064,16 @@ def _namespaced_id(value: Optional[str], prefix: str) -> Optional[str]:
     return f'{prefix}:{value}'[:256]
 
 
+def _budget_deadline_ms(requested: Optional[Dict[str, Any]]) -> int:
+    """Clamp the caller's ``budget.deadline_ms`` to the contract bounds and
+    pass it to the retrieval pipeline for server-side enforcement."""
+    req = requested or {}
+    try:
+        return max(1, min(int(req.get('deadline_ms') or 10_000), 120_000))
+    except (TypeError, ValueError):
+        return 10_000
+
+
 def _budget_report(requested: Optional[Dict[str, Any]],
                    result) -> Dict[str, Any]:
     """RetrievalBudgetReport — echoes the caller budget honestly."""
@@ -939,7 +1084,7 @@ def _budget_report(requested: Optional[Dict[str, Any]],
         'calls_used': 1,
         'max_iterations': max(1, min(int(req.get('max_iterations') or 1), 6)),
         'iterations_used': 1,
-        'deadline_ms': max(1, min(int(req.get('deadline_ms') or 10_000), 120_000)),
+        'deadline_ms': _budget_deadline_ms(requested),
         'elapsed_ms': int(getattr(result, 'elapsed_ms', 0) or 0),
         'embedding_calls': int(internal.get('embedding_calls', 0) or 0),
         'cache_hits': int(internal.get('cache_hits', 0) or 0),

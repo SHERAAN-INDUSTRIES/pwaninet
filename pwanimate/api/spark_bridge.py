@@ -129,14 +129,28 @@ class IsSparkBridgeRequest(permissions.BasePermission):
             raise PermissionDenied('unknown spark application')
 
         # 3. Delegated user identity — failures are authentication failures.
+        #    ``required_scope`` may be a single scope or a tuple; a tuple
+        #    means "any of these" (used by delegation renewal, which must
+        #    work for single-scope delegations too).
         token = request.headers.get(DELEGATION_HEADER, '')
-        required_scope = getattr(view, 'required_scope', None)
-        if not required_scope:
+        required = getattr(view, 'required_scope', None)
+        if isinstance(required, (list, tuple)):
+            required_scopes = [s for s in required if s]
+        else:
+            required_scopes = [required] if required else []
+        if not required_scopes:
             raise PermissionDenied('endpoint has no delegation scope')
-        try:
-            claims = delegation.verify_delegation_token(
-                token, required_scope, expected_app=BRIDGE_APP_ID)
-        except DelegationError as exc:
+        claims = None
+        last_exc = None
+        for scope in required_scopes:
+            try:
+                claims = delegation.verify_delegation_token(
+                    token, scope, expected_app=BRIDGE_APP_ID)
+                break
+            except DelegationError as exc:
+                last_exc = exc
+        if claims is None:
+            exc = last_exc or DelegationError('invalid_token', 'bad token')
             if exc.code == 'insufficient_scope':
                 raise PermissionDenied(exc.message)
             raise AuthenticationFailed(exc.message)
@@ -275,6 +289,49 @@ class SparkDelegationView(APIView):
         return Response({'revoked': True})
 
 
+class SparkDelegationRenewView(APIView):
+    """POST /api/spark/v1/delegation/renew/ — exchange a still-valid
+    delegation for a fresh one (WP5).
+
+    Authenticated by the service token plus the delegation token itself.
+    The replacement keeps the same user and anchor credential, can only
+    narrow scopes, expires no later than the anchor, and revokes the
+    superseded jti. Callers must renew BEFORE expiry — an expired or
+    revoked token cannot be renewed; the recovery path is a fresh OAuth
+    access token → POST /delegation/.
+    """
+
+    required_scope = ('documents:read', 'academic:read')
+    permission_classes = [IsSparkBridgeRequest]
+
+    def get_authenticators(self):
+        from rest_framework.authentication import TokenAuthentication
+        return [TokenAuthentication()]
+
+    def post(self, request):
+        if not _bridge_enabled():
+            return Response({'error': {'code': 'unavailable',
+                                       'message': 'spark bridge is disabled'}},
+                            status=status.HTTP_404_NOT_FOUND)
+        payload = request.data if isinstance(request.data, dict) else {}
+        scopes = payload.get('scopes')
+        claims = request.spark_delegation
+        try:
+            issued = delegation.renew_delegation_token(claims, scopes=scopes)
+        except DelegationError as exc:
+            return _delegation_error_response(exc)
+        logger.info('spark delegation renew jti=%s uid=%s',
+                    issued['jti'], request.spark_user.pk)
+        return Response({
+            'app_id': issued['app_id'],
+            'delegation_token': issued['token'],
+            'jti': issued['jti'],
+            'expires_at': issued['expires_at'],
+            'scopes': issued['scopes'],
+            'token_type': 'Bearer',
+        }, status=status.HTTP_201_CREATED)
+
+
 class SparkCapabilityBridgeView(APIView):
     """POST /api/spark/v1/capabilities/<capability>/ — SARA document
     capabilities executed as the delegated user."""
@@ -289,18 +346,68 @@ class SparkCapabilityBridgeView(APIView):
     def post(self, request, capability):
         scope = CAPABILITY_SCOPES.get(capability)
         if scope is None:
+            # SIX-I01-B WP1: unsupported capabilities return a FULL
+            # CapabilityResponseEnvelope — request_id, contract_version,
+            # provenance and a non-retryable deterministic error — so
+            # strict-schema clients classify it cleanly instead of a
+            # contract_violation. `invalid_request` is the canonical code:
+            # the TS taxonomy has no dedicated unsupported-capability code
+            # and Spark maps this message to its permanent classification.
+            import uuid as _uuid
+            from django.utils import timezone as _tz
+            from pwanimate.retrieval.capabilities import ids as _cid
+            user = getattr(request, 'spark_user', None)
+            claims = getattr(request, 'spark_delegation', {}) or {}
+            logger.info('spark bridge capability=%s jti=%s uid=%s '
+                        'status=error code=unsupported_capability',
+                        capability, claims.get('jti'),
+                        getattr(user, 'pk', None))
             return Response({
                 'contract_version': '2.0',
                 'capability': capability,
+                'request_id': f'req:{_uuid.uuid4()}',
                 'status': 'error',
                 'error': {'code': 'invalid_request',
-                          'message': f'capability {capability} is not exposed by the bridge',
-                          'retryable': False, 'details': {}},
+                          'message': (f'capability {capability} is not '
+                                      'supported by this provider'),
+                          'retryable': False,
+                          # Canonical enum has no unsupported-capability
+                          # code; this machine-readable reason lets clients
+                          # and the frontend distinguish a permanent
+                          # capability gap from malformed input without
+                          # leaving the schema.
+                          'details': {'reason': 'unsupported_capability'}},
+                'provenance': {
+                    'provider_id': _cid.provider_id(),
+                    'capability': capability,
+                    'pipeline_revision': 'spark-bridge-v1',
+                    'generated_at': _tz.now().isoformat(),
+                },
             }, status=status.HTTP_400_BAD_REQUEST)
 
         user = request.spark_user
         payload = request.data if isinstance(request.data, dict) else {}
         claims = request.spark_delegation
+
+        # SP-I01-B: the transport forwards the tool execution budget as a
+        # header when the capability envelope carried none (the e09 tool
+        # layer bounds every capability call by its descriptor timeout).
+        # Apply it as the retrieval deadline so the server enforces the
+        # same bound the client will time out at. Clamped by the service.
+        if capability == 'documents.retrieve' and not (
+                isinstance(payload.get('budget'), dict)
+                and payload['budget'].get('deadline_ms')):
+            raw_budget = request.headers.get('X-Execution-Budget-Ms', '')
+            if raw_budget:
+                try:
+                    budget_ms = max(1, min(int(raw_budget), 120_000))
+                except (TypeError, ValueError):
+                    budget_ms = None
+                if budget_ms:
+                    payload = {
+                        **payload,
+                        'budget': {'deadline_ms': budget_ms, 'max_iterations': 1},
+                    }
 
         from pwanimate.retrieval.capabilities.service import SaraCapabilityService
         service = SaraCapabilityService()
@@ -326,9 +433,16 @@ class SparkCapabilityBridgeView(APIView):
                 k: v for k, v in envelope['payload'].items()
                 if k != 'degraded_legs'}
 
-        # Audit: service + delegated user + jti + capability — never payload.
-        logger.info('spark bridge capability=%s jti=%s uid=%s status=%s',
-                    capability, claims.get('jti'), user.pk, envelope.get('status'))
+        # Audit: service + delegated user + jti + capability + contract
+        # request id + run id + deadline — never payload content.
+        logger.info(
+            'spark bridge capability=%s jti=%s uid=%s status=%s req=%s '
+            'run=%s budget_ms=%s',
+            capability, claims.get('jti'), user.pk,
+            envelope.get('status'), envelope.get('request_id'),
+            request.headers.get('X-Run-Id', ''),
+            (payload.get('budget') or {}).get('deadline_ms', ''),
+        )
 
         http_status = status.HTTP_200_OK
         if envelope.get('status') == 'error':
@@ -341,9 +455,14 @@ class SparkCapabilityBridgeView(APIView):
 # Academic read projections — minimum authorized read surface
 # ---------------------------------------------------------------------------
 
-def _academic_summary(user) -> Dict[str, Any]:
+def _academic_summary(user, persist_resolution: bool = False) -> Dict[str, Any]:
     from documents.academic.services import StudentAcademicEnrollmentService
-    summary = StudentAcademicEnrollmentService.get_student_academic_summary(user)
+    # Bridge projections are READ paths: they must not mutate the user row.
+    # ``persist_resolution=False`` skips the fallback write-back inside
+    # get_student_academic_summary; interactive surfaces keep the default
+    # True so institutional profile synchronization is unchanged (WP6).
+    summary = StudentAcademicEnrollmentService.get_student_academic_summary(
+        user, persist_resolution=persist_resolution)
 
     def _unit_ref(u):
         return {
@@ -461,8 +580,11 @@ class SparkAcademicBridgeView(APIView):
             if section == 'profile':
                 body = {'profile': _academic_summary(user)}
             elif section == 'units':
-                body = {'units': _academic_summary(user)['enrolled_units'],
-                        'count': _academic_summary(user)['enrolled_count']}
+                # SIX-I01-B WP6: one summary computation per request —
+                # previously get_student_academic_summary ran 3x.
+                summary = _academic_summary(user)
+                body = {'units': summary['enrolled_units'],
+                        'count': summary['enrolled_count']}
             elif section == 'semester':
                 summary = _academic_summary(user)
                 body = {'semester': summary['semester'],
@@ -596,6 +718,8 @@ from pwanimate.api.spark_engine import (
 urlpatterns = [
     # User-facing delegation management (interactive session auth).
     path('delegation/', SparkDelegationView.as_view(), name='spark_delegation'),
+    path('delegation/renew/', SparkDelegationRenewView.as_view(),
+         name='spark_delegation_renew'),
     # Service-facing capability + academic surface.
     path('capabilities/<str:capability>/',
          SparkCapabilityBridgeView.as_view(), name='spark_capability'),

@@ -816,8 +816,15 @@ class StudentAcademicEnrollmentService:
         return result
 
     @classmethod
-    def get_student_academic_summary(cls, user) -> dict:
-        """Return a comprehensive summary of the student's academic profile and active units."""
+    def get_student_academic_summary(cls, user, persist_resolution: bool = True) -> dict:
+        """Return a comprehensive summary of the student's academic profile and active units.
+
+        ``persist_resolution=False`` skips the fallback write-back of
+        resolved programme/level/semester onto the User row — used by
+        read-only projections (e.g. the Spark bridge) that must not mutate
+        state. Interactive surfaces keep the default ``True`` so profile
+        synchronization behavior is unchanged (SIX-I01-B WP6).
+        """
         programme, academic_level, semester, academic_year = cls.resolve_student_programme_and_level(user)
         enrollments = cls.get_active_enrollments(user) if (user and getattr(user, "is_authenticated", False)) else []
 
@@ -826,7 +833,7 @@ class StudentAcademicEnrollmentService:
         faculty = getattr(school, "faculty", None) if school else None
 
         # Persist resolved programme/level/semester back to User if they were resolved via fallback
-        if user and getattr(user, "is_authenticated", False):
+        if persist_resolution and user and getattr(user, "is_authenticated", False):
             save_fields = []
             if programme and not getattr(user, "programme_id", None):
                 user.programme = programme

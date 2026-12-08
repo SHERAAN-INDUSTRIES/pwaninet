@@ -296,6 +296,134 @@ def verify_delegation_token(token: str, required_scope: str,
             'app_id': payload['app'], 'expires_at': exp}
 
 
+def _anchor_expiry(entry: Dict[str, Any]):
+    """Latest datetime the anchoring credential is still valid, or None.
+
+    Used to cap renewed delegations so a replacement token can never
+    outlive the session or OAuth access token that authorized it.
+    """
+    oauth_token_id = entry.get('oauth_token_id')
+    if oauth_token_id:
+        try:
+            from oauth2_provider.models import get_access_token_model
+            token = get_access_token_model().objects.filter(
+                pk=int(oauth_token_id)).first()
+            return getattr(token, 'expires', None) if token else None
+        except Exception:  # noqa: BLE001 — fail closed below
+            return timezone.now() - timedelta(seconds=1)
+    session_key = entry.get('session_key') or ''
+    if not session_key:
+        return None
+    try:
+        from importlib import import_module
+        engine = import_module(settings.SESSION_ENGINE)
+        store = engine.SessionStore(session_key)
+        if not store.exists(store.session_key):
+            return timezone.now() - timedelta(seconds=1)
+        return store.get_expiry_date()
+    except Exception:  # noqa: BLE001 — fail closed below
+        return timezone.now() - timedelta(seconds=1)
+
+
+def renew_delegation_token(claims: Dict[str, Any],
+                           scopes: Optional[List[str]] = None
+                           ) -> Dict[str, Any]:
+    """Mint a replacement delegation for a still-valid token (WP5).
+
+    The caller must present claims from a successful
+    ``verify_delegation_token`` — i.e. the old token is unexpired,
+    unrevoked and its anchor (session or OAuth access token) is live.
+    The replacement:
+
+    - keeps the same user and anchor (session_key / oauth_token_id),
+    - may only NARROW scopes — requesting a scope the original lacked is
+      rejected,
+    - expires no later than the anchor credential itself,
+    - gets a fresh jti; the old jti is revoked so at most one renewed
+      credential per lineage stays live at a time.
+
+    Renewal never extends access past the original anchor: logout,
+    session expiry, OAuth revocation/rotation or account disablement all
+    still fail closed because every verification re-checks the anchor.
+    """
+    jti = claims.get('jti')
+    uid = claims.get('user_id')
+    entry = _load_registry(str(jti)) if jti else None
+    if entry is None or entry.get('uid') != uid:
+        raise DelegationError('token_revoked', 'delegation token is not active')
+
+    User = get_user_model()
+    user = User.objects.filter(pk=uid).first()
+    if user is None or not user.is_active:
+        raise DelegationError('account_disabled', 'delegated account is unavailable')
+    if not _anchor_still_valid(entry, uid):
+        raise DelegationError('session_ended',
+                              'the credential that authorized this token has ended')
+
+    original_scopes = list(entry.get('scopes') or [])
+    if scopes is None:
+        granted = list(original_scopes)
+    else:
+        requested = _normalize_scopes(scopes)
+        extra = [s for s in requested if s not in original_scopes]
+        if extra:
+            raise DelegationError(
+                'invalid_scope',
+                f'cannot widen delegation scopes: {sorted(extra)}')
+        granted = requested
+    if not granted:
+        raise DelegationError('invalid_scope', 'at least one scope is required')
+
+    ttl = _ttl_seconds()
+    now = timezone.now()
+    expires_at = now + timedelta(seconds=ttl)
+    anchor_exp = _anchor_expiry(entry)
+    if anchor_exp is not None and anchor_exp < expires_at:
+        expires_at = anchor_exp
+    if expires_at <= now:
+        raise DelegationError('token_expired',
+                              'anchoring credential expires before renewal')
+
+    new_jti = uuid.uuid4().hex
+    exp_ts = int(expires_at.timestamp())
+    payload = {
+        'v': TOKEN_VERSION,
+        'app': APP_ID,
+        'uid': user.pk,
+        'jti': new_jti,
+        'scopes': granted,
+        'iat': int(now.timestamp()),
+        'exp': exp_ts,
+        'renewed_from': str(jti),
+    }
+    token = signing.dumps(payload, salt=SALT, compress=True)
+
+    registry = {
+        'uid': user.pk,
+        'session_key': entry.get('session_key'),
+        'oauth_token_id': entry.get('oauth_token_id'),
+        'scopes': granted,
+        'exp': exp_ts,
+        'renewed_from': str(jti),
+    }
+    effective_ttl = max(1, int((expires_at - now).total_seconds()))
+    _cache().set(_registry_key(new_jti), registry, timeout=effective_ttl)
+    register_jti_for_user(new_jti, user.pk, effective_ttl)
+    # Retire the superseded credential. In-flight requests already
+    # verified are unaffected; new calls must present the new jti.
+    revoke_delegation_token(str(jti), user.pk)
+
+    logger.info('spark delegation renewed jti=%s uid=%s scopes=%s',
+                new_jti, user.pk, granted)
+    return {
+        'token': token,
+        'jti': new_jti,
+        'expires_at': expires_at.isoformat(),
+        'scopes': granted,
+        'app_id': APP_ID,
+    }
+
+
 def revoke_delegation_token(jti: str, user_id: int) -> bool:
     """Revoke a single delegation token owned by ``user_id``."""
     entry = _load_registry(jti)

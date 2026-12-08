@@ -15,6 +15,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from documents.models import Category, Document, DocumentVersion
+from documents.academic.models import AcademicUnit
+from documents.documents.models import DocumentAcademicUnit
 from pwanimate.models import DocumentChunk
 from pwanimate.retrieval.hybrid import cursors, discovery, expansion, fusion, legs, scope as scope_mod, sufficiency, traversal
 from pwanimate.retrieval.hybrid.service import HybridRetrievalService
@@ -592,7 +594,15 @@ class CapabilityTestCase(Base):
         self.assertIn('not supported', env['error']['message'])
 
     def test_citations_resolve_unavailable(self):
-        env = self._env('citations.resolve', {'citation_id': 'cit:00000000-0000-0000-0000-000000000000:abc'})
+        # Well-formed citation for a document the caller cannot see is
+        # sanitized to `unavailable` (no existence oracle). Malformed
+        # identifiers are covered separately by
+        # test_citation_malformed_ids_rejected.
+        env = self._env('citations.resolve', {
+            'citation_id':
+                'cit:00000000-0000-0000-0000-000000000000:'
+                '0000000000000000'
+        })
         self.assertEqual(env['status'], 'ok')
         self.assertEqual(env['payload']['status'], 'unavailable')
 
@@ -621,6 +631,176 @@ class CapabilityTestCase(Base):
                          'document_version_id': f'docver:{doc.share_id}:v1'}})
         self.assertEqual(env['status'], 'ok')
         self.assertIn('coverage', env['payload'])
+
+    # -- SIX-I01-B regression tests -------------------------------------
+
+    def test_retrieve_reports_executed_mode(self):
+        # WP1: mode must reflect what actually ran — 'direct' was
+        # previously mislabeled 'hybrid'.
+        self._ready_doc_with_chunks()
+        env = self._env('documents.retrieve', {
+            'contract_version': '2.0', 'query': 'vectors',
+            'mode': 'direct', 'limit': 5})
+        self.assertEqual(env['status'], 'ok', env.get('error'))
+        self.assertEqual(env['payload']['mode'], 'direct')
+
+    def test_retrieve_iterative_rejected_not_downgraded(self):
+        # WP1: iterative is contract-valid but unimplemented — fail
+        # honestly, never silently run hybrid and misreport.
+        self._ready_doc_with_chunks()
+        env = self._env('documents.retrieve', {
+            'contract_version': '2.0', 'query': 'vectors',
+            'mode': 'iterative'})
+        self.assertEqual(env['status'], 'error')
+        self.assertEqual(env['error']['code'], 'invalid_request')
+        self.assertFalse(env['error']['retryable'])
+        env = self._env('documents.retrieve', {
+            'contract_version': '2.0', 'query': 'vectors',
+            'mode': 'hybrid',
+            'iteration': {'index': 1}})
+        self.assertEqual(env['status'], 'error')
+        self.assertEqual(env['error']['code'], 'invalid_request')
+
+    def test_retrieve_unknown_mode_rejected(self):
+        env = self._env('documents.retrieve', {
+            'contract_version': '2.0', 'query': 'x', 'mode': 'bogus'})
+        self.assertEqual(env['status'], 'error')
+        self.assertEqual(env['error']['code'], 'invalid_request')
+
+    def test_retrieve_page_cursor_rejected(self):
+        env = self._env('documents.retrieve', {
+            'contract_version': '2.0', 'query': 'x', 'mode': 'hybrid',
+            'page_cursor': 'pgv1.AAAAAAAAAAAAAAAAAAAA.'
+                           'BBBBBBBBBBBBBBBBBBBB'})
+        self.assertEqual(env['status'], 'error')
+        self.assertEqual(env['error']['code'], 'invalid_request')
+
+    def test_evidence_carries_resolvable_citation_id(self):
+        # WP2: retrieval → evidence → citation resolution roundtrip.
+        doc, ver = self._ready_doc_with_chunks(n=2)
+        env = self._env('documents.retrieve', {
+            'contract_version': '2.0', 'query': 'vectors and bases',
+            'mode': 'hybrid', 'limit': 5})
+        self.assertEqual(env['status'], 'ok', env.get('error'))
+        item = env['payload']['evidence'][0]
+        cit = item['provenance'].get('citation_id')
+        self.assertTrue(cit and cit.startswith('cit:'))
+        env2 = self._env('citations.resolve', {'citation_id': cit})
+        self.assertEqual(env2['payload']['status'], 'resolved')
+        self.assertEqual(env2['payload']['citation']['document_id'],
+                         f'doc:{doc.share_id}')
+        self.assertEqual(env2['payload']['evidence']['evidence_id'],
+                         item['evidence_id'])
+
+    def test_traverse_and_expand_evidence_carry_citation_ids(self):
+        doc, ver = self._ready_doc_with_chunks(n=3)
+        env = self._env('documents.traverse', {
+            'document': {'document_id': f'doc:{doc.share_id}',
+                         'document_version_id': f'docver:{doc.share_id}:v1',
+                         'index_version_id': f'idxver:{ver.pk}:i0'},
+            'scope': {'type': 'document'}, 'window': 5})
+        self.assertEqual(env['status'], 'ok', env.get('error'))
+        cit = env['payload']['sections'][0]['items'][0]['provenance'][
+            'citation_id']
+        self.assertTrue(cit.startswith('cit:'))
+        mid = DocumentChunk.objects.get(document=doc, chunk_index=1)
+        env2 = self._env('documents.expand', {
+            'evidence_ids': [f"ev:{doc.share_id}:{mid.content_hash[:16]}"],
+            'direction': 'neighbors', 'window': 1})
+        self.assertIn(env2['status'], ('ok', 'partial'))
+        for sec in env2['payload']['sections']:
+            for it in sec['items']:
+                self.assertTrue(
+                    it['provenance']['citation_id'].startswith('cit:'))
+
+    def test_citation_malformed_ids_rejected(self):
+        # WP2: malformed identifiers are deterministic invalid_request —
+        # never internal errors, never resolved.
+        share = '00000000-0000-0000-0000-000000000000'
+        for bad in ('cit:not-a-uuid:abcdef0123456789',
+                    f'cit:{share}:%',
+                    f'cit:{share}:_abc',
+                    'cit:spark-1',
+                    f'cit:{share}:zzzz',
+                    'ev:zzz:abc'):
+            env = self._env('citations.resolve', {'citation_id': bad})
+            self.assertEqual(env['status'], 'error', bad)
+            self.assertEqual(env['error']['code'], 'invalid_request', bad)
+            self.assertFalse(env['error']['retryable'])
+
+    def test_citation_cross_user_unavailable(self):
+        priv, _ = self.mkdoc('Private', visibility='private',
+                             uploaded_by=self.user)
+        chunk = self.mkchunk(priv, priv.versions.first(), 0, 'secret')
+        cit = f'cit:{priv.share_id}:{chunk.content_hash[:16]}'
+        env = self.caps.execute('citations.resolve',
+                                {'citation_id': cit}, self.other)
+        self.assertEqual(env['status'], 'ok')
+        self.assertEqual(env['payload']['status'], 'unavailable')
+
+    def test_citation_stale_index_version(self):
+        doc, ver = self.mkdoc()
+        chunk = self.mkchunk(doc, ver, 0, 'old generation chunk',
+                             index_version=9)
+        cit = f'cit:{doc.share_id}:{chunk.content_hash[:16]}'
+        env = self._env('citations.resolve', {'citation_id': cit})
+        self.assertEqual(env['payload']['status'], 'stale_version')
+        self.assertIn('pinned', env['payload'])
+
+    def test_citation_revoked_access_unavailable(self):
+        # Doc goes private-after-public simulation: owner resolves fine,
+        # then visibility flips → other user gets unavailable.
+        doc, ver = self.mkdoc('Flip', visibility='public')
+        chunk = self.mkchunk(doc, ver, 0, 'flip content')
+        cit = f'cit:{doc.share_id}:{chunk.content_hash[:16]}'
+        env = self._env('citations.resolve', {'citation_id': cit})
+        self.assertEqual(env['payload']['status'], 'resolved')
+        doc.visibility = 'private'
+        doc.uploaded_by = self.user
+        doc.save()
+        env2 = self.caps.execute('citations.resolve',
+                                 {'citation_id': cit}, self.other)
+        self.assertEqual(env2['payload']['status'], 'unavailable')
+
+    def test_list_unit_ids_filter_applied(self):
+        # WP1 regression: filters.unit_ids was silently dropped.
+        unit = AcademicUnit.objects.create(
+            code='SCS B101', name='Databases', slug='scs-b101')
+        tagged, _ = self._ready_doc_with_chunks('Tagged Doc')
+        plain, _ = self._ready_doc_with_chunks('Plain Doc')
+        DocumentAcademicUnit.objects.create(
+            document=tagged, academic_unit=unit)
+        env = self._env('documents.list', {
+            'filters': {'unit_ids': [f'unit:{unit.pk}']}})
+        self.assertEqual(env['status'], 'ok', env.get('error'))
+        ids = {d['document_id'] for d in env['payload']['documents']}
+        self.assertIn(f'doc:{tagged.share_id}', ids)
+        self.assertNotIn(f'doc:{plain.share_id}', ids)
+
+    def test_coverage_unknown_reports_real_chunk_counts(self):
+        # WP6: 'unknown' manifest state must not zero out real counters.
+        doc, ver = self._ready_doc_with_chunks(n=2)
+        env = self._env('documents.coverage', {
+            'document': {'document_id': f'doc:{doc.share_id}',
+                         'document_version_id': f'docver:{doc.share_id}:v1'}})
+        cov = env['payload']['coverage']
+        self.assertEqual(cov['state'], 'unknown')
+        self.assertEqual(cov['persisted_chunks'], 2)
+        self.assertEqual(cov['lexically_indexed_chunks'], 2)
+        self.assertEqual(cov['embedded_chunks'], 2)
+        self.assertFalse(cov['indexing_complete'])
+
+    def test_deadline_budget_truncates_pipeline(self):
+        # WP3: server-side deadline enforcement — a 1ms budget must not
+        # run the full pipeline; a budget_truncated gap is reported.
+        self._ready_doc_with_chunks()
+        env = self._env('documents.retrieve', {
+            'contract_version': '2.0', 'query': 'vectors',
+            'mode': 'hybrid', 'limit': 5,
+            'budget': {'deadline_ms': 1}})
+        self.assertIn(env['status'], ('ok', 'partial'))
+        kinds = [g['kind'] for g in env['payload'].get('gaps', [])]
+        self.assertIn('budget_truncated', kinds)
 
 
 class RetrievalIntegrationTestCase(Base):

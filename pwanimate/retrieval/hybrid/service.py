@@ -92,6 +92,32 @@ class HybridRetrievalService:
             return out
         limit = max(1, min(int(limit or 10), 50))
 
+        # SIX-I01-B WP3: server-side deadline. The caller's budget is a
+        # contract promise — enforce it between pipeline stages so a
+        # slow embedding provider or large corpus cannot overrun the
+        # declared budget. Client-side fetch cancellation alone does not
+        # stop Django work; this bound does.
+        try:
+            deadline_ms = (int(deadline_ms)
+                           if deadline_ms is not None else None)
+        except (TypeError, ValueError):
+            deadline_ms = None
+        deadline_at = (t0 + deadline_ms / 1000.0) if deadline_ms else None
+        deadline_hit = []
+
+        def _over_budget() -> bool:
+            if deadline_at is None:
+                return False
+            if time.perf_counter() <= deadline_at:
+                return False
+            if not deadline_hit:
+                deadline_hit.append(True)
+                out.gaps.append({
+                    'kind': 'budget_truncated', 'ref': 'deadline',
+                    'detail': 'execution deadline exceeded; '
+                              'partial results returned'})
+            return True
+
         # 1. Authorization-first scope resolution.
         scope_res = scope_mod.resolve_retrieval_scope(
             user, scope, filters=filters, version_pins=version_pins)
@@ -117,7 +143,7 @@ class HybridRetrievalService:
         # signals). Lexical-only retrieval never pays embedding latency.
         query_vec = None
         wants_semantic = mode in ('semantic', 'hybrid')
-        if wants_semantic:
+        if wants_semantic and not _over_budget():
             query_vec = legs.embed_query_safe(self.provider, query, user=user)
             if query_vec is None:
                 out.degraded.append('semantic')
@@ -129,7 +155,8 @@ class HybridRetrievalService:
         # previously discovery embedded the query a second time.
         doc_candidates = []
         scoped_qs = chunk_qs
-        if doc_first and mode in ('hybrid', 'semantic', 'lexical'):
+        if (doc_first and mode in ('hybrid', 'semantic', 'lexical')
+                and not _over_budget()):
             # Aggregate cheap leg signals for discovery. For lexical-only
             # mode pass None explicitly so discovery does NOT embed.
             discovery_vec = query_vec if wants_semantic else None
@@ -146,10 +173,11 @@ class HybridRetrievalService:
 
         # 4. Legs (each independently testable; failures degrade, never fabricate).
         leg_hits: Dict[str, List[LegHit]] = {}
-        if wants_semantic and query_vec is not None:
+        if wants_semantic and query_vec is not None and not _over_budget():
             leg_hits['semantic'] = legs.semantic_leg(
                 scoped_qs, query_vec, limit=DEFAULT_POOL)
-        if mode in ('lexical', 'hybrid') or 'semantic' not in leg_hits:
+        if (mode in ('lexical', 'hybrid') or 'semantic' not in leg_hits) \
+                and not _over_budget():
             leg_hits['lexical'] = legs.lexical_leg(
                 scoped_qs if doc_first else chunk_qs, query, limit=DEFAULT_POOL)
 
@@ -160,7 +188,7 @@ class HybridRetrievalService:
 
         # 5. Optional hierarchical expansion around top seeds (budgeted).
         expanded_chunks: List[Any] = []
-        if expand and fused:
+        if expand and fused and not _over_budget():
             seeds = [h.chunk for h in fused[:max(3, limit // 2)]]
             exp = expansion.expand_around(
                 seeds, direction='both', window=expand_window,
@@ -202,6 +230,8 @@ class HybridRetrievalService:
             'legs': {k: len(v) for k, v in leg_hits.items()},
             'embedding_calls': 1 if query_vec is not None else 0,
             'elapsed_ms': out.elapsed_ms,
+            'deadline_ms': int(deadline_ms) if deadline_ms else None,
+            'deadline_exceeded': bool(deadline_hit),
         }
         return out
 

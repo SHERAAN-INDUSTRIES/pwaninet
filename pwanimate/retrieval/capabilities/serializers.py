@@ -153,6 +153,12 @@ def chunk_to_evidence_item(chunk, document=None) -> Optional[Dict[str, Any]]:
         'extraction_method': method,
         'extraction_quality': q,
         'pipeline_revision': meta.get('pipeline_version') or 'rag-i01-v1',
+        # SIX-I01-B WP2: every source-backed evidence item carries the
+        # bridge-issued citation id so callers can resolve it through
+        # ``citations.resolve`` — bound to this document's share_id and
+        # the chunk content hash; version/index binding is revalidated
+        # at resolve time (stale generations report ``stale_version``).
+        'citation_id': cid.citation_id(document, chunk),
         # Contract 2.0: hash of the DELIVERED content bytes.
         'content_hash': _content_hash(delivered),
         'hash_algorithm': 'sha256',
