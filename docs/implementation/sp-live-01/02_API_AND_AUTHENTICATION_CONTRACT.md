@@ -49,6 +49,12 @@ DELETE; `Referer` required by Django CSRF for unsafe methods.
 Catch-all: any other `/v0/*` path is forwarded verbatim after segment
 sanitization (`''`, `.`, `..`, `\`, NUL rejected → 400).
 
+For run admission and regeneration, Django replaces any client-supplied
+`preferences` value with the authenticated user's persisted Pwanimate
+preferences. A database read failure returns 503 rather than silently
+generating with defaults; the native A05 instruction assembler validates
+and applies supported preferences.
+
 ## Streaming behavior
 
 - `/events` paths or `Accept: text/event-stream` → `StreamingHttpResponse`,

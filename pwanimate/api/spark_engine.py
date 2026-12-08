@@ -37,6 +37,7 @@ import uuid
 
 import requests
 from django.conf import settings
+from django.db import DatabaseError
 from django.http import HttpResponse, StreamingHttpResponse
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -231,13 +232,79 @@ class SparkEngineProxyView(APIView):
         response['X-Accel-Buffering'] = 'no'
         return response
 
-    def _proxy_json(self, request, upstream_url: str) -> HttpResponse:
+    def _run_body_with_preferences(self, request, upstream_path: str) -> bytes:
+        body = request.body
+        path = upstream_path.rstrip('/')
+        segments = path.split('/')
+        is_admission = path == 'v0/runs'
+        is_regeneration = (
+            len(segments) == 4
+            and segments[0] == 'v0'
+            and segments[1] == 'conversations'
+            and segments[3] == 'regenerate'
+        )
+        if request.method != 'POST' or not (is_admission or is_regeneration):
+            return body
+        try:
+            payload = json.loads(body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return body
+        if not isinstance(payload, dict):
+            return body
+
+        from pwanimate.models import PwanimatePreferences
+
+        preferences = PwanimatePreferences.objects.filter(
+            user=request.user).first()
+        if preferences is None:
+            payload['preferences'] = {
+                'tone': 'neutral',
+                'responseDepth': 'standard',
+            }
+        else:
+            response_depth = {
+                'concise': 'brief',
+                'balanced': 'standard',
+                'detailed': 'detailed',
+            }.get(preferences.response_style, preferences.response_style)
+            authoritative = {
+                'tone': preferences.tone,
+                'responseDepth': response_depth,
+            }
+            if preferences.nickname:
+                authoritative['nickname'] = preferences.nickname
+            if preferences.personal_instructions:
+                authoritative['personalInstructions'] = (
+                    preferences.personal_instructions)
+            payload['preferences'] = authoritative
+        return json.dumps(payload, separators=(',', ':')).encode('utf-8')
+
+    def _proxy_json(
+        self, request, upstream_url: str, upstream_path: str
+    ) -> HttpResponse:
         headers = self._forward_headers(request)
+        try:
+            body = self._run_body_with_preferences(request, upstream_path)
+        except DatabaseError:
+            logger.error(
+                'spark engine personalization unavailable for user_id=%s',
+                request.user.pk,
+            )
+            return HttpResponse(
+                json.dumps({
+                    'error': {
+                        'code': 'personalization_unavailable',
+                        'message': 'Spark could not load account preferences',
+                    },
+                }),
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content_type='application/json',
+            )
         upstream = requests.request(
             method=request.method,
             url=upstream_url,
             headers=headers,
-            data=request.body if request.method not in ('GET', 'HEAD') else None,
+            data=body if request.method not in ('GET', 'HEAD') else None,
             params=request.GET,
             timeout=_REQUEST_TIMEOUT,
         )
@@ -276,7 +343,7 @@ class SparkEngineProxyView(APIView):
         upstream_url = f'{_engine_base()}/{upstream_path}'
         if self._is_event_stream(upstream_path, request):
             return self._proxy_stream(request, upstream_url)
-        return self._proxy_json(request, upstream_url)
+        return self._proxy_json(request, upstream_url, upstream_path)
 
     def get(self, request, path=''):
         return self._handle(request, path)
