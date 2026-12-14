@@ -112,11 +112,12 @@ class ChatMemoryTests(SimpleTestCase):
         pref=SimpleNamespace(enabled=True,consent_version=1,revision=3)
         fact=SparkPersonalMemory(id=uuid.uuid4(),user_id=1,text='Preference',consent_revision=3)
         fact.save=Mock()
-        with patch.object(M,'preference'), patch('pwanimate.services.personal_memory.transaction.atomic',side_effect=nullcontext), patch('pwanimate.models.SparkMemoryPreference.objects.select_for_update') as prefs, patch('pwanimate.models.SparkPersonalMemory.objects.filter') as duplicates, patch('pwanimate.models.SparkPersonalMemory.objects.select_for_update') as facts:
+        with patch.object(M,'preference'), patch('pwanimate.services.personal_memory.transaction.atomic',side_effect=nullcontext), patch('pwanimate.services.memory_embeddings.queue_embedding') as queue_embedding, patch('pwanimate.models.SparkMemoryPreference.objects.select_for_update') as prefs, patch('pwanimate.models.SparkPersonalMemory.objects.filter') as duplicates, patch('pwanimate.models.SparkPersonalMemory.objects.select_for_update') as facts:
             prefs.return_value.get.return_value=pref
             duplicates.return_value.exclude.return_value.filter.return_value.exists.return_value=False
             facts.return_value.filter.return_value.first.return_value=fact
             self.assertEqual(M.change(user,fact.pk,'approve',1).status,'approved')
+            queue_embedding.assert_called_once_with(fact, fact.version)
             with self.assertRaises(ValueError): M.change(user,fact.pk,'approve',1)
             M.change(user,fact.pk,'edit',2,'Edited')
             self.assertEqual(fact.status,'proposed')
