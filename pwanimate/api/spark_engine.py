@@ -27,6 +27,7 @@ Security model
   rollback).
 """
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -218,13 +219,52 @@ class SparkEngineProxyView(APIView):
                 content_type=upstream.headers.get('Content-Type',
                                                   'application/json'))
 
-        def _events():
+        async def _events():
+            # Bridge the blocking urllib3 stream onto the event loop. A sync
+            # generator would be fully drained by StreamingHttpResponse's
+            # ASGI __aiter__ (sync_to_async(list)) before a single byte is
+            # sent, so chunks are pumped through a queue from a worker
+            # thread and yielded as they arrive.
+            loop = asyncio.get_running_loop()
+            queue = asyncio.Queue()
+            sentinel = object()
+
+            def _put(item):
+                try:
+                    loop.call_soon_threadsafe(queue.put_nowait, item)
+                except RuntimeError:
+                    pass  # event loop already closed during shutdown
+
+            def _pump():
+                try:
+                    for chunk in upstream.raw.stream(
+                            4096, decode_content=True):
+                        _put(chunk)
+                except BaseException as exc:
+                    _put(exc)
+                finally:
+                    upstream.close()
+                    session.close()
+                    _put(sentinel)
+
+            pump = loop.run_in_executor(None, _pump)
             try:
-                for chunk in upstream.raw.stream(4096, decode_content=True):
-                    yield chunk
+                while True:
+                    item = await queue.get()
+                    if item is sentinel:
+                        break
+                    if isinstance(item, BaseException):
+                        raise item
+                    yield item
             finally:
-                upstream.close()
-                session.close()
+                # Client disconnected or upstream ended: closing the upstream
+                # response unblocks the pump thread's socket read.
+                if not pump.done():
+                    for closer in (upstream.close, session.close):
+                        try:
+                            closer()
+                        except Exception:
+                            pass
 
         response = StreamingHttpResponse(
             _events(), content_type='text/event-stream')
