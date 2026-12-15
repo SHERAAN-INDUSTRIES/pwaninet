@@ -57,6 +57,16 @@ class HomeFeedTests(TestCase):
         self.assertEqual(row,{'id':str(wrapper.share_id),'unavailable':True})
         self.assertEqual(self.client.get(ROOT+f'posts/{wrapper.share_id}/media/image/1/').status_code,404)
 
+    def test_repost_banner_exposes_iso_created_at(self):
+        from datetime import datetime
+        wrapper=Post.objects.create(author=self.viewer,content='Wrap',visibility='PUBLIC',repost_of=self.public)
+        row=next(p for p in self.client.get(ROOT+'feed/').json()['results'] if p['id']==str(wrapper.share_id))
+        banner=row['repost']
+        self.assertIsNotNone(banner)
+        self.assertIsNotNone(banner['created_at'])
+        datetime.fromisoformat(banner['created_at'])
+        self.assertTrue(banner['created_label'])
+
     def test_feed_exposes_post_id_and_authorized_hls_transport(self):
         from django.core.files.storage import default_storage
         master=f'posts/videos/{self.public.id}/hls/master.m3u8'

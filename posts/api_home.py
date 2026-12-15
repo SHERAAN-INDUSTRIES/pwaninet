@@ -251,6 +251,7 @@ def _repost_banner(user, post, following_ids=None):
         'second_name': info.get('second_name') or '',
         'second_username': info.get('second_username') or '',
         'others_count': int(info.get('others_count') or 0),
+        'created_at': created_at.isoformat() if created_at else None,
         'created_label': (timesince(created_at) + ' ago') if created_at else 'just now',
     }
 
