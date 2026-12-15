@@ -1699,7 +1699,9 @@
             font-weight: 700;
             font-style: italic;
             letter-spacing: 2px;
-            color: var(--primary);
+            /* Theme-aware wordmark: black on light, white on dark — never
+               the blue brand accent. Matches the React shell .vp-brand. */
+            color: var(--text-dark, #0f172a);
             text-transform: uppercase;
             text-decoration: none;
             font-size: 1.4rem;
