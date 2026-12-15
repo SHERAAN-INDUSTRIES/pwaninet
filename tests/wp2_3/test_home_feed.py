@@ -231,6 +231,21 @@ class HomeFeedTests(TestCase):
                      if p['id'] == str(quiet.share_id))
         self.assertEqual(other['comment_preview'], [])
 
+    def test_feed_author_exposes_viewer_follow_state(self):
+        row = next(p for p in self.client.get(ROOT+'feed/').json()['results']
+                   if p['id'] == str(self.public.share_id))
+        self.assertFalse(row['author']['is_following'])
+        Follow.objects.create(follower=self.viewer, followed=self.author)
+        row = next(p for p in self.client.get(ROOT+'feed/').json()['results']
+                   if p['id'] == str(self.public.share_id))
+        self.assertTrue(row['author']['is_following'])
+        # Own posts never report a follow relationship.
+        own = Post.objects.create(
+            author=self.viewer, content='Mine', visibility='PUBLIC')
+        own_row = next(p for p in self.client.get(ROOT+'feed/').json()['results']
+                       if p['id'] == str(own.share_id))
+        self.assertFalse(own_row['author']['is_following'])
+
     def test_group_and_deleted_posts_do_not_leak(self):
         from groups.models import Group
         group=Group.objects.create(name='Restricted',created_by=self.author,post_visibility='members')

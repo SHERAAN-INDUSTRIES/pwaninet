@@ -343,6 +343,9 @@ def serialize_post(user, post, ctx=None):
         'id': str(post.share_id), 'post_id': post.id, 'unavailable': False,
         'author': {'id': str(author.pk), 'username': author.username,
                    'name': author.get_full_name() or author.username,
+                   # Additive: lets video cards render the follow state in
+                   # the in-media author overlay without a per-post fetch.
+                   'is_following': author.pk in following_ids,
                    # VPERF-01: stable per-user avatar URL (bundled default
                    # asset or versioned authorized transport) so browsers can
                    # actually cache it — the old per-post media URL could not.
