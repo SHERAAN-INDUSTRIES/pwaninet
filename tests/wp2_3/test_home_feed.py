@@ -197,6 +197,40 @@ class HomeFeedTests(TestCase):
         self.assertEqual(liked_image['likes'], 1)
         self.assertTrue(liked_image['viewer_has_liked'])
 
+    def test_feed_embeds_latest_top_level_comment_previews(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from posts.models import Comment
+        commenter = make_user('home-commenter', has_completed_onboarding=True)
+        first = Comment.objects.create(
+            post=self.public, author=self.author, content='First comment')
+        second = Comment.objects.create(
+            post=self.public, author=commenter, content='Second comment')
+        third = Comment.objects.create(
+            post=self.public, author=commenter, content='Third comment')
+        reply = Comment.objects.create(
+            post=self.public, author=self.author, content='A reply',
+            parent_comment=first)
+        base = timezone.now()
+        for offset, comment in enumerate((first, second, third, reply)):
+            Comment.objects.filter(pk=comment.pk).update(
+                created_at=base + timedelta(minutes=offset))
+        row = next(p for p in self.client.get(ROOT+'feed/').json()['results']
+                   if p['id'] == str(self.public.share_id))
+        preview = row['comment_preview']
+        # Latest two top-level comments, oldest of the pair first; replies excluded.
+        self.assertEqual([c['content'] for c in preview],
+                         ['Second comment', 'Third comment'])
+        self.assertEqual(preview[0]['author']['username'], commenter.username)
+        self.assertTrue(preview[0]['author']['avatar'])
+        self.assertTrue(preview[0]['created_at'])
+        # A post without comments serializes an empty preview list.
+        quiet = Post.objects.create(
+            author=self.author, content='No comments here', visibility='PUBLIC')
+        other = next(p for p in self.client.get(ROOT+'feed/').json()['results']
+                     if p['id'] == str(quiet.share_id))
+        self.assertEqual(other['comment_preview'], [])
+
     def test_group_and_deleted_posts_do_not_leak(self):
         from groups.models import Group
         group=Group.objects.create(name='Restricted',created_by=self.author,post_visibility='members')

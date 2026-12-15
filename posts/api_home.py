@@ -15,7 +15,7 @@ from pwaninet.api_media import protected_file
 from users.api_auth import _error, _json
 from users.services.privacy import visible_posts_for
 from posts.models import (
-    Post, PostImage, PostImageLike, PostImageComment, Like, Repost,
+    Comment, Post, PostImage, PostImageLike, PostImageComment, Like, Repost,
 )
 from posts.services.feed_service import get_ranked_feed, decode_cursor, get_reels_carousel
 
@@ -212,6 +212,42 @@ def _feed_context(user, posts):
             .values_list('followed_id', flat=True)
         )
 
+    # Comment previews: latest top-level comments for posts on this page.
+    # Comments hang off the serialized post (the repost wrapper for reposts),
+    # matching the ``comments`` count. One bounded query per commented post —
+    # posts without comments cost nothing.
+    comment_previews = {}
+    for p in posts:
+        count = (
+            p.comment_count_annotated
+            if hasattr(p, 'comment_count_annotated')
+            else p.comments.count()
+        )
+        if not count:
+            continue
+        rows = list(
+            Comment.objects.filter(
+                post_id=p.pk, parent_comment__isnull=True)
+            .exclude(content='')
+            .select_related('author')[:2]
+        )
+        if rows:
+            comment_previews[p.pk] = [
+                {
+                    'id': str(c.pk),
+                    'author': {
+                        'username': c.author.username,
+                        'name': c.author.get_full_name() or c.author.username,
+                        'avatar': _avatar_url(c.author),
+                    },
+                    'content': (c.content or '')[:500],
+                    'created_at': c.created_at.isoformat(),
+                    'created_label': timesince(c.created_at) + ' ago',
+                    'reply_count': c.reply_count,
+                }
+                for c in reversed(rows)  # chronological: older of the pair first
+            ]
+
     return {
         'sources': sources,
         'images_by_post': images_by_post,
@@ -219,6 +255,7 @@ def _feed_context(user, posts):
         'liked': liked,
         'reposted': reposted,
         'following_ids': following_ids,
+        'comment_previews': comment_previews,
     }
 
 
@@ -316,6 +353,7 @@ def serialize_post(user, post, ctx=None):
         'likes': post.like_count_annotated if hasattr(post, 'like_count_annotated') else post.like_count,
         'comments': post.comment_count_annotated if hasattr(post, 'comment_count_annotated') else post.comments.count(),
         'reposts': post.repost_count_annotated if hasattr(post, 'repost_count_annotated') else post.repost_count,
+        'comment_preview': (ctx.get('comment_previews') or {}).get(post.pk, []),
         'is_liked': (
             post.pk in liked
             or bool(
