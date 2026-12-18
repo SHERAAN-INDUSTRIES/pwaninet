@@ -84,3 +84,51 @@ The logs show `GET /health HTTP/1.1" 404 Not Found`. The health check endpoint i
 - For bug fixes: reproduce, identify root cause, patch, add regression coverage, retest.
 - Do not claim a task is complete when blocked by missing credentials, platforms, infrastructure, or unverified browser behavior.
 - Ask for approval before irreversible operations, broad data migrations, new production services, or major framework changes.
+
+# Vasto Virtual Library (VVL) Engineering Guidelines
+
+## Authoritative Research Reference
+
+The VVL research workspace is the primary technical reference for all VVL-related development.
+
+Research workspace:
+`$HOME/VVL research/`
+
+Documentation:
+`$HOME/VVL research/VVL Documentation/`
+
+The workspace contains research and analysis of:
+- Docling
+- Unstructured
+- Apache Tika
+- OCRmyPDF
+- Marker
+- Haystack
+
+## Mandatory Instructions for Agents
+
+1. Before implementing, modifying or extending VVL functionality, inspect the relevant documentation in the VVL research workspace.
+2. Treat the research documentation as the starting point for architectural decisions.
+3. Do not assume that every researched repository should become a project dependency.
+4. Do not copy entire repositories or blindly introduce their dependencies.
+5. Verify current upstream documentation, versions, APIs and licenses before adopting a component.
+6. If implementation requirements conflict with documented architecture, explain the conflict before proceeding.
+7. Record significant architectural decisions and deviations.
+8. Do not modify the research repositories unless explicitly instructed.
+
+## Architectural Boundaries
+
+- VVL owns document management, metadata, ingestion, extraction, classification, processing, storage, permissions and content APIs.
+- Spark owns AI inference, model orchestration, embeddings, vector storage and semantic retrieval.
+- Workspaces consumes VVL through defined APIs and references; it must not duplicate VVL's canonical document records.
+- VVL should initially remain a well-isolated module within the existing Vasto Django backend.
+- Avoid unnecessary services, containers and infrastructure overhead.
+
+## Engineering Discipline
+
+- Audit existing code before modifying it.
+- Preserve existing Vasto functionality.
+- Prefer incremental, testable changes.
+- Do not introduce heavyweight dependencies without justification.
+- Document important decisions, migrations and operational requirements.
+- Never treat AI-inferred metadata as verified information without appropriate confidence and provenance.

@@ -73,6 +73,7 @@ INSTALLED_APPS = [
     'recommendations',
     'pwanimate',
     'pwanimate.billing',
+    'vvl',
     'admin_dashboard',
     'ops',
     'uploads',
@@ -480,6 +481,7 @@ CELERY_IMPORTS = (
     # processing as well as the existing ingestion and reconciliation tasks.
     'pwanimate.tasks',
     'pwanimate.tasks.conversation_memory',
+    'vvl.tasks',
     'messaging.tasks',
 )
 
@@ -490,6 +492,7 @@ CELERY_TASK_QUEUES = {
     'media_queue': {},
     'docs_queue': {},
     'search_queue': {},
+    'vvl_queue': {},
 }
 
 CELERY_TASK_ROUTES = {
@@ -520,6 +523,9 @@ CELERY_TASK_ROUTES = {
     # Pwanimate ingestion & chunking tasks
     'pwanimate.tasks.*': {'queue': 'docs_queue'},
 
+    # VVL domain tasks — isolated queue per foundation architecture
+    'vvl.tasks.*': {'queue': 'vvl_queue'},
+
     # Fallback to default
     '*': {'queue': 'default'},
 }
@@ -549,6 +555,21 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'uploads.tasks.reconcile_stale_uploads',
         'schedule': 1800.0,  # every 30 minutes
         'options': {'queue': 'default'},
+    },
+    'vvl-drain-outbox': {
+        'task': 'vvl.tasks.drain_outbox',
+        'schedule': float(os.environ.get('VVL_OUTBOX_DRAIN_SECONDS', '5.0')),
+        'options': {'queue': 'vvl_queue'},
+    },
+    'vvl-reconcile-ingestion': {
+        'task': 'vvl.tasks.reconcile_spark_ingestion',
+        'schedule': float(os.environ.get('VVL_RECONCILE_INTERVAL_SECONDS', '600.0')),
+        'options': {'queue': 'vvl_queue'},
+    },
+    'vvl-observability-snapshot': {
+        'task': 'vvl.tasks.emit_observability_snapshot',
+        'schedule': float(os.environ.get('VVL_OBSERVABILITY_SECONDS', '300.0')),
+        'options': {'queue': 'vvl_queue'},
     },
     'users-expire-device-verifications': {
         'task': 'users.tasks.expire_device_verifications',
@@ -1092,6 +1113,27 @@ SPARK_ENGINE_ENABLED = os.environ.get('SPARK_ENGINE_ENABLED', 'false').lower() =
 SPARK_ENGINE_URL = os.environ.get('SPARK_ENGINE_URL', 'http://127.0.0.1:3100')
 SPARK_ENGINE_ASSERTION_SECRET = os.environ.get('SPARK_ENGINE_ASSERTION_SECRET', '')
 SPARK_ENGINE_ASSERTION_TTL_SECONDS = int(os.environ.get('SPARK_ENGINE_ASSERTION_TTL_SECONDS', '120'))
+
+# VVL (Vasto Virtual Library) — independent domain, Phase-1 foundation.
+# Spark-facing capability surface disabled by default; enable per
+# environment once Spark-side SW-2/SW-3 clients exist.
+VVL_SPARK_ENABLED = os.environ.get('VVL_SPARK_ENABLED', 'false').lower() == 'true'
+# Defaults to the existing Spark bridge service-account allowlist so the
+# same service identities work; override to scope VVL separately.
+VVL_SPARK_SERVICE_ACCOUNTS = os.environ.get('VVL_SPARK_SERVICE_ACCOUNTS', '')
+# VVL-owned storage: 'local' (private fs under MEDIA_ROOT/vvl-private) or
+# 'django' (Django default_storage, e.g. private/S3 backend).
+VVL_STORAGE_BACKEND = os.environ.get('VVL_STORAGE_BACKEND', 'local')
+VVL_STORAGE_ROOT = os.environ.get('VVL_STORAGE_ROOT', '')
+VVL_STREAM_MAXLEN = int(os.environ.get('VVL_STREAM_MAXLEN', '100000'))
+VVL_OUTBOX_BATCH_SIZE = int(os.environ.get('VVL_OUTBOX_BATCH_SIZE', '200'))
+VVL_OUTBOX_MAX_ATTEMPTS = int(os.environ.get('VVL_OUTBOX_MAX_ATTEMPTS', '10'))
+# Outbox drain fairness: control lane gets priority but at most this
+# fraction of each batch when content is also pending (F-04).
+VVL_OUTBOX_CONTROL_SHARE = float(os.environ.get('VVL_OUTBOX_CONTROL_SHARE', '0.75'))
+# Ingestion reconciliation: re-announce versions still ANNOUNCED after
+# this many seconds without a Spark ack (contract §5.4 drift recovery).
+VVL_RECONCILE_UNACKED_SECONDS = int(os.environ.get('VVL_RECONCILE_UNACKED_SECONDS', '3600'))
 
 # Voice backend foundation. Enable only in a controlled development environment
 # until media cleanup and native incoming-call adapters are verified.

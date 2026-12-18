@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vasto.dev/schemas/vvl-canonical-1.0.schema.json",
+  "title": "VVL Canonical Document",
+  "description": "Machine-readable schema for vvl-canonical/1.0 per document-schema/01-canonical-document-schema.md. Parser-independent canonical representation. Normative rules in §10 of that document supplement this schema (enum discipline, reading_order, section_id derivation, canonicalization).",
+  "type": "object",
+  "required": ["schema", "document", "pages", "elements", "sections", "assets", "extraction_quality"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "vvl-canonical/1.0" },
+    "document": { "$ref": "#/$defs/document" },
+    "source_files": { "type": "array", "items": { "$ref": "#/$defs/source_file" } },
+    "pages": { "type": "array", "items": { "$ref": "#/$defs/page" } },
+    "elements": { "type": "array", "items": { "$ref": "#/$defs/element" } },
+    "sections": { "type": "array", "items": { "$ref": "#/$defs/section" } },
+    "assets": { "type": "array", "items": { "$ref": "#/$defs/asset" } },
+    "extraction_quality": { "$ref": "#/$defs/extraction_quality" }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "vvl_id": { "type": "string", "pattern": "^(doc|docver|pg|el|sec|src|ast|unit|org|subj|ay|sem):vvl\\..+" },
+
+    "document": {
+      "type": "object",
+      "required": ["document_id", "document_version_id", "title", "kind", "page_count", "source_files_hash", "canonical_document_hash", "processing_version"],
+      "additionalProperties": false,
+      "properties": {
+        "document_id": { "$ref": "#/$defs/vvl_id", "description": "doc:vvl.*" },
+        "document_version_id": { "$ref": "#/$defs/vvl_id", "description": "docver:vvl.*" },
+        "title": { "type": "string" },
+        "language": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)?$" },
+        "kind": { "type": "string" },
+        "page_count": { "type": "integer", "minimum": 0 },
+        "source_files": { "type": "array", "items": { "type": "string" } },
+        "source_files_hash": { "$ref": "#/$defs/hash" },
+        "canonical_document_hash": { "$ref": "#/$defs/hash" },
+        "processing_version": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "published_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+
+    "source_file": {
+      "type": "object",
+      "required": ["source_file_id", "ordinal", "original_filename", "mime_type", "size_bytes", "checksum"],
+      "additionalProperties": false,
+      "properties": {
+        "source_file_id": { "type": "string" },
+        "ordinal": { "type": "integer", "minimum": 0 },
+        "original_filename": { "type": "string" },
+        "mime_type": { "type": "string" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "checksum": { "$ref": "#/$defs/hash" }
+      }
+    },
+
+    "page": {
+      "type": "object",
+      "required": ["page_id", "number"],
+      "additionalProperties": false,
+      "properties": {
+        "page_id": { "type": "string", "pattern": "^pg:vvl\\..+" },
+        "number": { "type": "integer", "minimum": 1 },
+        "size": {
+          "type": "object",
+          "required": ["width", "height", "unit"],
+          "additionalProperties": false,
+          "properties": {
+            "width": { "type": "number", "exclusiveMinimum": 0 },
+            "height": { "type": "number", "exclusiveMinimum": 0 },
+            "unit": { "enum": ["pt", "px", "mm", "in"] }
+          }
+        },
+        "size_norm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "width": { "type": "number" }, "height": { "type": "number" } }
+        },
+        "rotation": { "type": "integer", "minimum": 0, "maximum": 360 },
+        "element_refs": { "type": "array", "items": { "type": "string" } },
+        "image_asset": { "type": ["string", "null"] },
+        "page_text_span_space": { "type": "string", "description": "Present when elements on this page carry page_text_span; defines coordinate space: concatenated extracted text of page in reading order." }
+      }
+    },
+
+    "bbox_norm": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 },
+        "w": { "type": "number", "minimum": 0, "maximum": 1 },
+        "h": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+
+    "bbox_pt": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "[x0, y0, x1, y1] native-unit rect"
+    },
+
+    "char_span": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0 },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[start, end) Unicode code-point offsets into this element's text"
+    },
+
+    "provenance": {
+      "type": "object",
+      "required": ["source_kind", "extraction_method", "extraction_quality", "extractor", "processing_version", "source_file"],
+      "additionalProperties": false,
+      "properties": {
+        "source_kind": { "enum": ["native_text", "ocr", "vlm", "formula_recon", "table_struct", "student_provided", "unknown"] },
+        "extraction_method": { "enum": ["native_parser", "ocr_engine", "vlm_inspection", "formula_reconstruction", "table_extraction", "student_input", "model_generation", "runtime_computation", "manual_verified"] },
+        "extraction_quality": { "enum": ["verified", "ocr_high", "ocr_low", "reconstructed", "uncertain"] },
+        "extractor": { "type": "string" },
+        "adapter_detail": { "type": "string" },
+        "processing_version": { "type": "string" },
+        "source_file": { "type": "string" },
+        "char_span": { "$ref": "#/$defs/char_span" },
+        "page_text_span": { "$ref": "#/$defs/char_span", "description": "Offsets into page_text_span_space" },
+        "extraction_note": { "type": "string" }
+      }
+    },
+
+    "element": {
+      "type": "object",
+      "required": ["element_id", "element_type", "reading_order", "page_number", "content_hash", "confidence", "provenance", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "element_id": { "type": "string", "pattern": "^el:vvl\\..+" },
+        "element_type": { "enum": ["heading", "paragraph", "list", "table", "equation", "figure", "caption", "code", "quote", "footnote", "endnote", "reference_entry", "page_furniture", "formula_inline"] },
+        "reading_order": { "type": "integer", "minimum": 0 },
+        "page_ref": { "type": ["string", "null"], "pattern": "^pg:vvl\\..+" },
+        "page_number": { "type": "integer", "minimum": 1 },
+        "page_end": { "type": ["integer", "null"], "minimum": 1, "description": "Multi-page elements set end page; single-page null" },
+        "bbox_norm": { "anyOf": [{ "$ref": "#/$defs/bbox_norm" }, { "type": "null" }] },
+        "bbox_pt": { "anyOf": [{ "$ref": "#/$defs/bbox_pt" }, { "type": "null" }] },
+        "section_path": { "type": "array", "items": { "type": "string" } },
+        "section_path_wire": { "type": "string" },
+        "section_id": { "type": "string", "pattern": "^sec:vvl\\..+" },
+        "language": { "type": "string" },
+        "content_hash": { "$ref": "#/$defs/hash", "description": "SHA-256 hex of element.text UTF-8 — different scope from document hashes" },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "provenance": { "$ref": "#/$defs/provenance" },
+        "text": { "type": "string" },
+
+        "level": { "type": "integer", "minimum": 1, "description": "heading" },
+        "numbering": { "type": "string", "description": "heading" },
+        "items": { "type": "array", "items": { "type": "string" }, "description": "list" },
+        "rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }, "header_row": { "type": "boolean" }, "caption_ref": { "type": "string" }, "linearized_text": { "type": "string" },
+        "latex": { "type": "string" }, "text_fallback": { "type": "string" },
+        "uncertainty_note": { "type": "string", "description": "REQUIRED when extraction_quality is reconstructed/uncertain and element_type is equation" },
+        "reconstruction": { "type": "string", "description": "e.g. 'vlm'" },
+        "asset_ref": { "type": "string" }, "caption_for": { "type": "string" },
+        "description": { "type": "string" },
+        "language_hint": { "type": "string" }, "code_text": { "type": "string" },
+        "kind": { "type": "string", "description": "page_furniture kind" }
+      }
+    },
+
+    "section": {
+      "type": "object",
+      "required": ["section_id", "title", "level", "section_path_wire", "page_range", "element_range"],
+      "additionalProperties": false,
+      "properties": {
+        "section_id": { "type": "string", "pattern": "^sec:vvl\\..+" },
+        "title": { "type": "string" },
+        "level": { "type": "integer", "minimum": 1 },
+        "section_path_wire": { "type": "string", "description": "/-joined path; SARA wire format" },
+        "parent_section_id": { "type": ["string", "null"] },
+        "page_range": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2 },
+        "element_range": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 }
+      }
+    },
+
+    "asset": {
+      "type": "object",
+      "required": ["asset_id", "kind", "mime_type", "size_bytes", "checksum"],
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": { "type": "string", "pattern": "^ast:vvl\\..+" },
+        "kind": { "enum": ["page_image", "figure_image", "thumbnail", "original", "render", "extracted_text"] },
+        "mime_type": { "type": "string" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "checksum": { "$ref": "#/$defs/hash" },
+        "storage_key": { "type": "string", "description": "EXCLUDED from canonical_document_hash" },
+        "page_number": { "type": "integer", "minimum": 1 },
+        "produced_by": { "type": "string" }
+      }
+    },
+
+    "extraction_quality": {
+      "type": "object",
+      "required": ["overall_confidence", "pages", "page_outcomes", "adapter"],
+      "additionalProperties": false,
+      "properties": {
+        "overall_confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "pages": {
+          "type": "object",
+          "required": ["total", "with_text_layer", "ocr_only", "empty"],
+          "additionalProperties": false,
+          "properties": {
+            "total": { "type": "integer", "minimum": 0 },
+            "with_text_layer": { "type": "integer", "minimum": 0 },
+            "ocr_only": { "type": "integer", "minimum": 0 },
+            "empty": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "page_outcomes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["page", "outcome"],
+            "additionalProperties": false,
+            "properties": {
+              "page": { "type": "integer", "minimum": 1 },
+              "outcome": { "enum": ["extracted", "blank", "failed", "pending", "skipped"] },
+              "via": { "type": "string" },
+              "reason": { "type": "string" }
+            }
+          }
+        },
+        "elements_by_confidence": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["code"],
+            "additionalProperties": false,
+            "properties": {
+              "code": { "type": "string" },
+              "page": { "type": "integer", "minimum": 1 },
+              "detail": { "type": "string" }
+            }
+          }
+        },
+        "adapter": { "type": "string" },
+        "fallback_stages_used": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

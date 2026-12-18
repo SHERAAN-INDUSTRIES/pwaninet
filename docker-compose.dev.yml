@@ -65,7 +65,7 @@ services:
       start_period: 20s
   celery_worker:
     <<: *backend
-    command: celery -A pwaninet worker -l info --concurrency=2 -Q default,media_queue,docs_queue,search_queue
+    command: celery -A pwaninet worker -l info --concurrency=2 -Q default,media_queue,docs_queue,search_queue,vvl_queue
   celery_beat:
     <<: *backend
     command: celery -A pwaninet beat -l info --schedule=/tmp/celerybeat-schedule

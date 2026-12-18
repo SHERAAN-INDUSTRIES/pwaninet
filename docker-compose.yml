@@ -24,4 +24,9 @@ services:
 
 volumes:
   postgres_data:
-    name: pwaninet_pgdata
+    # Real dev data lives here (297 migrations, users, OAuth clients).
+    # The previous pwaninet_pgdata volume was empty and broke the hosted
+    # backend when `docker compose up` (e.g. serve1.sh) recreated it.
+    # external: true so `compose down -v` can never wipe the only copy.
+    name: pwaninet_postgres_data
+    external: true

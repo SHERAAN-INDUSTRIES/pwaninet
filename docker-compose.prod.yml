@@ -74,7 +74,7 @@ services:
       - /srv/prod-app/src:/app
       - /srv/prod-app/data/media:/app/media
       - /srv/prod-app/src/firebase-adminsdk.json:/app/firebase-adminsdk.json:ro
-    command: celery -A pwaninet worker -l info --concurrency=2 -Q default,media_queue,docs_queue,search_queue
+    command: celery -A pwaninet worker -l info --concurrency=2 -Q default,media_queue,docs_queue,search_queue,vvl_queue
     depends_on:
       db:
         condition: service_healthy

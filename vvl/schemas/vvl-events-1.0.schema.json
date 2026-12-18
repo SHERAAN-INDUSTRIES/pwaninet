@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vasto.dev/schemas/vvl-events-1.0.schema.json",
+  "title": "VVL Integration Events",
+  "description": "Machine-readable schema for vvl-events/1.0 per integration/01 §5.4. VVL-INTERNAL transport contract (transactional outbox → Redis Streams), NOT a SARA contract. Two lanes: vvl:events:content and vvl:events:control.",
+  "type": "object",
+  "required": ["event_id", "event_type", "schema_version", "occurred_at", "aggregate", "payload"],
+  "additionalProperties": false,
+  "properties": {
+    "event_id": { "type": "string", "pattern": "^evt:vvl\\..+", "description": "Unique, ULID-style; idempotency key" },
+    "event_type": {
+      "enum": [
+        "document.version.ready",
+        "document.version.reprocessed",
+        "document.version.metadata_changed",
+        "document.version.failed",
+        "document.version.access_changed",
+        "document.version.unpublished",
+        "document.version.deleted",
+        "document.restored"
+      ]
+    },
+    "schema_version": { "const": "vvl-events/1.0" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "aggregate": {
+      "type": "object",
+      "required": ["document_id", "document_version_id"],
+      "additionalProperties": false,
+      "properties": {
+        "document_id": { "type": "string", "pattern": "^doc:vvl\\..+" },
+        "document_version_id": { "type": "string", "pattern": "^docver:vvl\\..+" }
+      }
+    },
+    "payload": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "event_type": { "enum": ["document.version.ready", "document.version.reprocessed", "document.version.metadata_changed"] } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["version_number", "source_files_hash", "canonical_document_hash", "processing_version", "canonical_schema_version", "document_status", "metadata_revision", "eligibility"],
+            "additionalProperties": false,
+            "properties": {
+              "version_number": { "type": "integer", "minimum": 1 },
+              "source_files_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+              "canonical_document_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+              "processing_version": { "type": "string" },
+              "canonical_schema_version": { "type": "string" },
+              "document_status": { "enum": ["ready", "processing", "failed", "unpublished"] },
+              "metadata_revision": { "type": "integer", "minimum": 0 },
+              "eligibility": { "enum": ["spark", "excluded", "pending_review"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "event_type": { "const": "document.version.failed" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["version_number", "stage", "error_code"],
+            "additionalProperties": false,
+            "properties": {
+              "version_number": { "type": "integer", "minimum": 1 },
+              "stage": { "type": "string" },
+              "error_code": { "type": "string" },
+              "retryable": { "type": "boolean" },
+              "canonical_document_hash": { "type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "event_type": { "const": "document.version.access_changed" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["visibility", "moderation_state"],
+            "additionalProperties": false,
+            "properties": {
+              "visibility": { "enum": ["public", "unlisted", "restricted", "private"] },
+              "moderation_state": { "type": "string" },
+              "metadata_revision": { "type": "integer", "minimum": 0 },
+              "canonical_document_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "event_type": { "const": "document.version.unpublished" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["reason"],
+            "additionalProperties": false,
+            "properties": {
+              "reason": { "type": "string" },
+              "canonical_document_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "event_type": { "const": "document.version.deleted" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["document_status"],
+            "additionalProperties": false,
+            "properties": {
+              "document_status": { "const": "deleted" },
+              "canonical_document_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+              "deleted_at": { "type": "string", "format": "date-time" },
+              "tombstone_until": { "type": "string", "format": "date-time" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "event_type": { "const": "document.restored" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["restored_version_id"],
+            "additionalProperties": false,
+            "properties": {
+              "restored_version_id": { "type": "string", "pattern": "^docver:vvl\\..+" },
+              "canonical_document_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
