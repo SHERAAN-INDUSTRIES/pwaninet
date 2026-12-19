@@ -81,7 +81,7 @@ STORAGES = {
 STORAGES['home_media_s3'] = _home_media_reader
 STORAGES['home_media_disk'] = {
     'BACKEND': 'django.core.files.storage.FileSystemStorage',
-    'OPTIONS': {'location': str(BASE_DIR / 'media')},
+    'OPTIONS': {'location': str(BASE_DIR / '.cache' / 'hosted-dev' / 'media')},
 }
 STORAGES['home_media_read'] = {'BACKEND': 'pwaninet.hybrid_storage.FallbackMediaStorage'}
 HOME_MEDIA_READ_STORAGE = 'home_media_read'
