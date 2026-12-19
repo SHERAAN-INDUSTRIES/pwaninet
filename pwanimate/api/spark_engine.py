@@ -38,6 +38,7 @@ import uuid
 
 import requests
 from django.conf import settings
+from django.core.cache import cache as django_cache
 from django.db import DatabaseError
 from django.http import HttpResponse, StreamingHttpResponse
 from rest_framework import permissions, status
@@ -58,6 +59,17 @@ _HOP_BY_HOP = {
 }
 # The engine needs both read scopes for its academic/document tools.
 ENGINE_SCOPES = ['academic:read', 'documents:read']
+
+# Persistent keep-alive connection pool to the engine (Fastify). Reused
+# across requests so we avoid per-call TCP/TLS setup and connection churn.
+_ENGINE_SESSION = requests.Session()
+try:
+    _adapter = requests.adapters.HTTPAdapter(
+        pool_connections=32, pool_maxsize=32, max_retries=0)
+    _ENGINE_SESSION.mount('http://', _adapter)
+    _ENGINE_SESSION.mount('https://', _adapter)
+except Exception:  # pragma: no cover - defensive
+    pass
 # Upstream timeouts: connect is short; reads are long because a run's SSE
 # stream legitimately stays open for minutes.
 _CONNECT_TIMEOUT = 5
@@ -90,10 +102,27 @@ def _unavailable() -> Response:
 
 
 def _assertion_headers(request) -> dict:
-    """Signed principal assertion headers for the authenticated user."""
+    """Signed principal assertion headers for the authenticated user.
+
+    C4: reuse a minted assertion within a short window per (user, session)
+    so a single turn's admission + stream + snapshot calls share one token
+    instead of minting on every hop.
+    """
     user = request.user
+    session = getattr(request, 'session', None)
+    session_key = getattr(session, 'session_key', None) or ''
+    cache_key = f'pwaninet:spark:assertion:{user.pk}:{session_key}'
+    cached = django_cache.get(cache_key)
+    if isinstance(cached, dict):
+        return dict(cached)
+    issued_headers = _mint_assertion_headers(request, user, session)
+    django_cache.set(cache_key, issued_headers, timeout=60)
+    return issued_headers
+
+
+def _mint_assertion_headers(request, user, session) -> dict:
     issued = delegation.issue_delegation_token(
-        user, getattr(request, 'session', None), scopes=ENGINE_SCOPES)
+        user, session, scopes=ENGINE_SCOPES)
     ttl = _assertion_ttl()
     now = int(time.time())
     exp = now + ttl
@@ -194,7 +223,7 @@ class SparkEngineProxyView(APIView):
             request.headers.get('Accept') or '')
 
     def _proxy_stream(self, request, upstream_url: str) -> HttpResponse:
-        session = requests.Session()
+        session = _ENGINE_SESSION
         upstream = session.request(
             method=request.method,
             url=upstream_url,
@@ -211,7 +240,6 @@ class SparkEngineProxyView(APIView):
             # content negotiation would reject with 406 and mask the real error.
             payload = upstream.content
             upstream.close()
-            session.close()
             logger.warning('spark engine stream upstream %s: %s',
                            upstream.status_code, payload[:500])
             return HttpResponse(
@@ -244,7 +272,6 @@ class SparkEngineProxyView(APIView):
                     _put(exc)
                 finally:
                     upstream.close()
-                    session.close()
                     _put(sentinel)
 
             pump = loop.run_in_executor(None, _pump)
@@ -260,11 +287,10 @@ class SparkEngineProxyView(APIView):
                 # Client disconnected or upstream ended: closing the upstream
                 # response unblocks the pump thread's socket read.
                 if not pump.done():
-                    for closer in (upstream.close, session.close):
-                        try:
-                            closer()
-                        except Exception:
-                            pass
+                    try:
+                        upstream.close()
+                    except Exception:
+                        pass
 
         response = StreamingHttpResponse(
             _events(), content_type='text/event-stream')
@@ -294,8 +320,13 @@ class SparkEngineProxyView(APIView):
 
         from pwanimate.models import PwanimatePreferences
 
-        preferences = PwanimatePreferences.objects.filter(
-            user=request.user).first()
+        cache_key = f'pwaninet:spark:prefs:{request.user.pk}'
+        _MISS = object()
+        preferences = django_cache.get(cache_key, _MISS)
+        if preferences is _MISS:
+            preferences = PwanimatePreferences.objects.filter(
+                user=request.user).first()
+            django_cache.set(cache_key, preferences, timeout=60)
         if preferences is None:
             payload['preferences'] = {
                 'tone': 'neutral',
@@ -340,7 +371,7 @@ class SparkEngineProxyView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
                 content_type='application/json',
             )
-        upstream = requests.request(
+        upstream = _ENGINE_SESSION.request(
             method=request.method,
             url=upstream_url,
             headers=headers,

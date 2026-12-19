@@ -229,6 +229,11 @@ class PwanimatePreferenceService:
                 prefs.save(update_fields=updated_fields + ["updated_at"])
                 if hasattr(user, "_state") and hasattr(user._state, "fields_cache"):
                     user._state.fields_cache["pwanimate_preferences"] = prefs
+                try:
+                    from django.core.cache import cache as _dc
+                    _dc.delete(f'pwaninet:spark:prefs:{getattr(user, "pk", None)}')
+                except Exception:
+                    pass
                 # Safe logging: field names and user ID only, NEVER instruction content
                 logger.info(
                     "Updated Pwanimate preferences for user_id=%s (fields: %s)",
