@@ -81,19 +81,28 @@ def _media_url(field_file):
         return None
 
 
+def _unwrap_user(user):
+    wrapped = getattr(user, '_wrapped', None)
+    if wrapped is not None:
+        return wrapped
+    return user
+
+
 def _avatar_url(user):
     from pwaninet.default_assets import resolve_avatar
-    return resolve_avatar(user)['url']
+    return resolve_avatar(_unwrap_user(user))['url']
 
 
 def _cover_url(user):
     from pwaninet.default_assets import resolve_cover
+    user = _unwrap_user(user)
     return resolve_cover(user.cover_photo, user, 'profile-cover')
 
 
 def _profile_payload(user):
     """Profile form state — mirrors ProfileUpdateForm fields plus read-only
     identity/academic display values shown on the Django settings page."""
+    user = _unwrap_user(user)
     programme = getattr(user, 'programme', None)
     department = getattr(programme, 'department', None) if programme else None
     school = getattr(department, 'school', None) if department else None
@@ -116,9 +125,9 @@ def _profile_payload(user):
         'twitter_url': user.twitter_url or '',
         # VPERF-01: bundled default asset / versioned avatar transport and
         # resolved cover (custom wins, else persisted bundled default).
-        'profile_pic_url': _avatar_url(request.user),
-        'cover_photo_url': _cover_url(request.user)['url'],
-        'cover_default_id': _cover_url(request.user)['default_id'],
+        'profile_pic_url': _avatar_url(user),
+        'cover_photo_url': _cover_url(user)['url'],
+        'cover_default_id': _cover_url(user)['default_id'],
         'academic': {
             'programme': programme.name if programme else None,
             'department': department.name if department else None,
@@ -1300,10 +1309,53 @@ def settings_app_info(request):
     return _json(payload)
 
 
+@require_GET
+def settings_linked_accounts(request):
+    """Expose the current user's linked social identities (safe metadata only).
+
+    Never returns access/refresh tokens or other provider credentials.
+    Unlinking is not supported here (see docs); introducing unsafe unlink
+    behaviour is intentionally avoided.
+    """
+    denied = _auth_gate(request)
+    if denied is not None:
+        return denied
+    from users.models import SocialAccount
+
+    accounts = SocialAccount.objects.filter(user=request.user).order_by(
+        'provider', 'created_at'
+    )
+    payload = []
+    for account in accounts:
+        extra = account.extra_data or {}
+        payload.append({
+            'id': account.id,
+            'provider': account.provider,
+            'provider_uid': account.provider_uid,
+            'email': account.email,
+            'email_verified': bool(account.email_verified),
+            'display_name': (
+                extra.get('name') or extra.get('login') or ''
+            ),
+            'avatar_url': extra.get('avatar_url') or '',
+            'link_method': account.link_method,
+            'created_at': (
+                account.created_at.isoformat() if account.created_at else None
+            ),
+            'last_login_at': (
+                account.last_login_at.isoformat()
+                if account.last_login_at
+                else None
+            ),
+        })
+    return _json({'linked_accounts': payload})
+
+
 app_name = 'vasto_settings_api'
 urlpatterns = [
     # Profile
     path('profile/', settings_profile, name='settings_profile'),
+    path('linked-accounts/', settings_linked_accounts, name='settings_linked_accounts'),
     path('profile/update/', settings_profile_update, name='settings_profile_update'),
     # Academic
     path('academic/', settings_academic, name='settings_academic'),

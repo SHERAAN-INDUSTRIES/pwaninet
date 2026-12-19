@@ -3935,3 +3935,474 @@ def api_blocked_device_unblock(request, blocked_id):
     from pwaninet.middleware.device_block_middleware import invalidate_blocked_device_cache
     invalidate_blocked_device_cache(request.user.pk)
     return JsonResponse({'ok': True})
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# GitHub sign-in (standard OAuth 2.0 authorization-code flow)
+# ──────────────────────────────────────────────────────────────────────────────
+
+import secrets as _secrets
+
+
+def _github_safe_next(request, data=None):
+    candidate = ''
+    if data and data.get('next'):
+        candidate = data.get('next')
+    if not candidate:
+        candidate = request.POST.get('next', '') or request.GET.get('next', '')
+    return _safe_login_next(request, candidate)
+
+
+def _stash_github_2fa_challenge(request, target_user, next_url, device_id=None, link_record=None):
+    from users.services import auth_challenge
+
+    auth_challenge.stash_pending(
+        request, target_user, next_url=next_url, device_id=device_id,
+        backend=_GOOGLE_AUTH_BACKEND, github_link=link_record,
+    )
+    logger.info(
+        f"[SECURITY-2FA] CHALLENGE: Redirecting GitHub user '{target_user.username}' to 2FA challenge"
+    )
+
+
+def _github_complete_login_redirect(request, target_user, link_record=None, next_url=None):
+    from django.contrib.auth import login as auth_login
+    from users.services import two_factor_service
+
+    if next_url is None:
+        next_url = _github_safe_next(request)
+    next_url = _safe_login_next(request, next_url) or reverse('posts:home')
+    if two_factor_service.is_two_factor_enabled(target_user):
+        _stash_github_2fa_challenge(request, target_user, next_url, link_record=link_record)
+        return redirect('login_2fa_challenge')
+
+    auth_login(request, target_user, backend=_GOOGLE_AUTH_BACKEND)
+    if link_record is not None:
+        from users.models import SocialAccount
+
+        SocialAccount.objects.get_or_create(
+            provider='github',
+            provider_uid=link_record['provider_uid'],
+            defaults={
+                'user': target_user,
+                'email': link_record.get('email', ''),
+                'email_verified': bool(link_record.get('email_verified', False)),
+                'extra_data': link_record.get('extra_data', {}) or {},
+                'link_method': link_record.get('link_method', 'explicit_link'),
+                'last_login_at': __import__('django.utils.timezone', fromlist=['now']).now(),
+            },
+        )
+    return redirect(next_url)
+
+
+def _create_github_user_account(profile, uid, github_email, email_verified):
+    from django.core.exceptions import ValidationError
+    from django.db import IntegrityError, transaction
+    from django.utils import timezone as _timezone
+    from users.models import SocialAccount, User
+    import re
+
+    login = (profile.get('login') or '').strip()
+    base = re.sub(r'[^A-Za-z0-9_.-]', '', login).strip('._-')[:30]
+    if not base or len(base) < 3:
+        if github_email:
+            from users.services import google_auth_service
+
+            base = google_auth_service.derive_username_from_email(github_email)
+        else:
+            base = f"user_{uid[:8]}"
+    base = (base or 'user')[:30]
+
+    extra_data = {
+        'login': profile.get('login') or '',
+        'name': profile.get('name') or '',
+        'avatar_url': profile.get('avatar_url') or '',
+        'html_url': profile.get('html_url') or '',
+    }
+
+    full_name = (profile.get('name') or '').strip()
+    first_name = full_name.split()[0][:200] if full_name else ''
+    last_name = ' '.join(full_name.split()[1:])[:200] if full_name else ''
+
+    for _ in range(_CREATE_MAX_ATTEMPTS):
+        username = base
+        counter = 1
+        from users.models import User as _User
+
+        while _User.objects.filter(username__iexact=username).exists():
+            username = f"{base}{counter}"
+            counter += 1
+            if counter > 1000:
+                break
+        try:
+            with transaction.atomic():
+                new_user = User(
+                    username=username,
+                    email=github_email or '',
+                    first_name=first_name,
+                    last_name=last_name,
+                    email_verified=bool(email_verified),
+                    has_completed_onboarding=False,
+                )
+                new_user.set_unusable_password()
+                new_user.save()
+                SocialAccount.objects.create(
+                    user=new_user,
+                    provider='github',
+                    provider_uid=uid,
+                    email=github_email or '',
+                    email_verified=bool(email_verified),
+                    extra_data=extra_data,
+                    link_method='new_signup',
+                    last_login_at=_timezone.now(),
+                )
+            return ('created', new_user)
+        except IntegrityError:
+            pass
+        except ValidationError as exc:
+            if 'username' not in getattr(exc, 'message_dict', {}):
+                raise
+
+        link = SocialAccount.objects.select_related('user').filter(provider='github', provider_uid=uid).first()
+        if link is not None:
+            return ('sub_exists', link.user)
+        if github_email and User.objects.filter(email__iexact=github_email).exists():
+            return ('email_collision', None)
+
+    logger.warning(f"[AUTH-GITHUB] FAILED: could not allocate username for uid={uid}")
+    return ('username_unavailable', None)
+
+
+def github_connect_view(request):
+    from django.conf import settings as _settings
+    from users.services import github_auth_service
+
+    next_url = _github_safe_next(request)
+    if not (_settings.GITHUB_LOGIN_ENABLED and _settings.GITHUB_CLIENT_ID and _settings.GITHUB_CLIENT_SECRET):
+        messages.error(request, 'GitHub sign-in is currently unavailable.')
+        if request.user.is_authenticated:
+            return redirect(next_url or reverse('posts:home'))
+        return redirect(_login_url_with_next(request, next_url))
+
+    if not github_auth_service.github_oauth_allowed(request):
+        logger.warning(
+            "[SECURITY-RATELIMIT] BLOCKED: GitHub connect rate limit exceeded for "
+            f"IP={github_auth_service.get_rate_limit_ip(request)}"
+        )
+        messages.error(request, 'Too many sign-in attempts. Please wait a few minutes and try again.')
+        if request.user.is_authenticated:
+            return redirect(next_url or reverse('posts:home'))
+        return redirect(_login_url_with_next(request, next_url))
+
+    state = _secrets.token_urlsafe(32)
+    code_verifier, code_challenge = github_auth_service.generate_pkce()
+    redirect_uri = request.build_absolute_uri(reverse('users:github_callback'))
+    linking_user_id = request.user.pk if request.user.is_authenticated else None
+    github_auth_service.stash_oauth_state(request, state, code_verifier, next_url, linking_user_id)
+    authorize_url = github_auth_service.build_authorize_url(
+        _settings.GITHUB_CLIENT_ID, redirect_uri, state, code_challenge
+    )
+    return redirect(authorize_url)
+
+
+def github_callback_view(request):
+    from django.conf import settings as _settings
+    from django.utils import timezone as _timezone
+    from users.models import SocialAccount, User
+    from users.services import github_auth_service, two_factor_service
+
+    next_url = _github_safe_next(request)
+    def login_bounce(**params):
+        # Deferred social-account linking is handled by the React auth screen;
+        # send users there instead of the legacy Django login page. next_url is
+        # retained as a validated continuation.
+        from urllib.parse import urlencode
+
+        merged = dict(params)
+        safe_next = _safe_login_next(request, next_url)
+        if safe_next:
+            merged.setdefault('next', safe_next)
+        base = reverse('login_direct')
+        return redirect(f'{base}?{urlencode(merged)}' if merged else base)
+
+    if request.GET.get('error'):
+        logger.warning(f"[SECURITY-GITHUB] Callback error: {request.GET.get('error')}")
+        messages.error(request, 'GitHub sign-in was cancelled or denied.')
+        return login_bounce()
+
+    code = (request.GET.get('code') or '').strip()
+    state = (request.GET.get('state') or '').strip()
+    pending_state = github_auth_service.pop_oauth_state(request, state)
+    if pending_state is None:
+        messages.error(request, 'GitHub sign-in could not be verified. Please try again.')
+        return login_bounce()
+
+    next_url = _safe_login_next(request, pending_state.get('next')) or next_url
+    next_url = _safe_login_next(request, next_url) or reverse('posts:home')
+
+    redirect_uri = request.build_absolute_uri(reverse('users:github_callback'))
+    try:
+        access_token = github_auth_service.exchange_code(code, redirect_uri, pending_state.get('code_verifier', ''))
+        profile = github_auth_service.fetch_github_profile(access_token)
+        emails = github_auth_service.fetch_github_emails(access_token)
+    except github_auth_service.GitHubOAuthError as exc:
+        logger.warning(f"[SECURITY-GITHUB] Callback failed ({exc.code})")
+        messages.error(request, 'GitHub sign-in could not be completed. Please try again.')
+        return login_bounce()
+
+    uid = str(profile.get('id'))
+    github_email, email_verified = github_auth_service.get_verified_email(profile, emails)
+    extra_data = {
+        'login': profile.get('login') or '',
+        'name': profile.get('name') or '',
+        'avatar_url': profile.get('avatar_url') or '',
+        'html_url': profile.get('html_url') or '',
+    }
+
+    linking_user_id = pending_state.get('linking_user_id')
+
+    existing_link = SocialAccount.objects.select_related('user').filter(provider='github', provider_uid=uid).first()
+    if existing_link is not None:
+        linked_user = existing_link.user
+        if not linked_user.is_active:
+            messages.error(request, 'This account is disabled.')
+            return login_bounce()
+        # If a different logged-in user tries to claim an identity owned by
+        # someone else, reject safely.
+        if linking_user_id and request.user.is_authenticated and int(linking_user_id) != linked_user.pk:
+            messages.error(request, 'This GitHub identity is already linked to another account.')
+            return login_bounce()
+        if request.user.is_authenticated and int(request.user.pk) != linked_user.pk:
+            messages.error(request, 'This GitHub identity is already linked to another account.')
+            return login_bounce()
+
+        existing_link.last_login_at = _timezone.now()
+        existing_link.email = github_email or existing_link.email
+        existing_link.email_verified = bool(existing_link.email_verified or email_verified)
+        existing_link.extra_data = {** (existing_link.extra_data or {}), **extra_data}
+        existing_link.save(update_fields=['last_login_at', 'email', 'email_verified', 'extra_data'])
+
+        if request.user.is_authenticated:
+            return redirect(next_url)
+
+        if two_factor_service.is_two_factor_enabled(linked_user):
+            _stash_github_2fa_challenge(request, linked_user, next_url)
+            return redirect('login_2fa_challenge')
+
+        from django.contrib.auth import login as auth_login
+
+        auth_login(request, linked_user, backend=_GOOGLE_AUTH_BACKEND)
+        return redirect(next_url)
+
+    # Authenticated user linking a new GitHub identity.
+    if linking_user_id and request.user.is_authenticated and int(request.user.pk) == int(linking_user_id):
+        try:
+            SocialAccount.objects.create(
+                user=request.user,
+                provider='github',
+                provider_uid=uid,
+                email=github_email or '',
+                email_verified=bool(email_verified),
+                extra_data=extra_data,
+                link_method='explicit_link',
+                last_login_at=_timezone.now(),
+            )
+        except Exception as exc:
+            logger.error(f"[AUTH-GITHUB] Linking failed for '{request.user.username}': {exc}")
+            messages.error(request, 'Could not link GitHub right now. Please try again.')
+            return redirect(next_url)
+        messages.success(request, 'GitHub account linked successfully.')
+        return redirect(next_url)
+
+    # Anonymous collision with an existing Vasto account: require ownership.
+    if github_email:
+        owner = User.objects.filter(email__iexact=github_email).first()
+        if owner is not None:
+            github_auth_service.stash_pending_github(
+                request, profile, github_email, email_verified
+            )
+            logger.info(
+                f"[AUTH-GITHUB] LINK-REQUIRED: GitHub uid={uid} matches email of '{owner.username}'"
+            )
+            messages.warning(
+                request,
+                f"An account ({owner.username}) already uses this email address. "
+                "Sign in with your password below to link GitHub sign-in."
+            )
+            return login_bounce(github_link='1')
+
+    outcome, github_user = _create_github_user_account(profile, uid, github_email, email_verified)
+    if outcome == 'sub_exists':
+        link = SocialAccount.objects.select_related('user').filter(provider='github', provider_uid=uid).first()
+        if link is None:
+            messages.error(request, 'Could not complete GitHub sign-in. Please try again.')
+            return login_bounce()
+        linked_user = link.user
+        if not linked_user.is_active:
+            messages.error(request, 'This account is disabled.')
+            return login_bounce()
+        link.last_login_at = _timezone.now()
+        link.save(update_fields=['last_login_at'])
+        if two_factor_service.is_two_factor_enabled(linked_user):
+            _stash_github_2fa_challenge(request, linked_user, next_url)
+            return redirect('login_2fa_challenge')
+        from django.contrib.auth import login as auth_login
+
+        auth_login(request, linked_user, backend=_GOOGLE_AUTH_BACKEND)
+        return redirect(next_url)
+    if outcome == 'email_collision':
+        owner = User.objects.filter(email__iexact=github_email).first()
+        if owner is not None:
+            github_auth_service.stash_pending_github(request, profile, github_email, email_verified)
+            messages.warning(
+                request,
+                f"An account ({owner.username}) already uses this email address. "
+                "Sign in with your password below to link GitHub sign-in."
+            )
+        return login_bounce(github_link='1')
+    if outcome != 'created':
+        messages.error(request, 'Could not create your account right now. Please try again.')
+        return login_bounce()
+
+    new_user = github_user
+    ref_token = request.session.get('invite_token')
+    if ref_token:
+        try:
+            from users.services.invite_service import process_invite_conversion
+
+            process_invite_conversion(ref_token, new_user)
+            for key in ('invite_token', 'inviter_username', 'inviter_id'):
+                request.session.pop(key, None)
+        except Exception as exc:
+            logger.warning(f"[AUTH-GITHUB] Invite conversion failed: {exc}")
+
+    logger.info(f"[AUTH-GITHUB] SUCCESS: Created user '{new_user.username}' (id={new_user.id}) via GitHub")
+    if new_user.email_verified is False and bool(email_verified):
+        User.objects.filter(pk=new_user.pk).update(email_verified=True)
+
+    # New GitHub users have no 2FA yet; log in directly.
+    from django.contrib.auth import login as auth_login
+
+    auth_login(request, new_user, backend=_GOOGLE_AUTH_BACKEND)
+    return redirect(next_url)
+
+
+@require_http_methods(["POST"])
+def github_link_view(request):
+    from django.conf import settings as _settings
+    from django.contrib.auth import authenticate
+    from django.utils import timezone as _timezone
+    from users.models import SocialAccount, User
+    from users.services import auth_challenge, github_auth_service, recovery_code_service, two_factor_service
+
+    if request.user.is_authenticated:
+        github_auth_service.clear_pending_github(request)
+        return JsonResponse({'status': 'ok', 'redirect': reverse('posts:home')})
+    if not (_settings.GITHUB_LOGIN_ENABLED and _settings.GITHUB_CLIENT_ID and _settings.GITHUB_CLIENT_SECRET):
+        return JsonResponse({'status': 'error', 'message': 'GitHub sign-in is currently unavailable.'}, status=403)
+
+    pending = github_auth_service.pop_pending_github(request)
+    if pending is None:
+        return JsonResponse({'status': 'error', 'message': 'GitHub linking session expired.'}, status=410)
+
+    data = _google_request_data(request)
+    username = (data.get('username') or '').strip()
+    password = data.get('password') or ''
+    code = (data.get('code') or '').strip()
+    if not username or not password:
+        github_auth_service.stash_pending_github(
+            request,
+            {'login': pending.get('login', ''), 'name': pending.get('name', ''),
+             'avatar_url': pending.get('avatar_url', ''), 'html_url': pending.get('html_url', '')},
+            pending.get('email', ''), bool(pending.get('email_verified', False)),
+        )
+        return JsonResponse({'status': 'error', 'message': 'Enter your username and password.'}, status=400)
+
+    owner = authenticate(request, username=username, password=password)
+    if owner is None:
+        github_auth_service.stash_pending_github(
+            request,
+            {'login': pending.get('login', ''), 'name': pending.get('name', ''),
+             'avatar_url': pending.get('avatar_url', ''), 'html_url': pending.get('html_url', '')},
+            pending.get('email', ''), bool(pending.get('email_verified', False)),
+        )
+        logger.warning(f"[SECURITY-GITHUB] LINK-FAILED: bad password for '{username}'")
+        return JsonResponse({'status': 'error', 'message': 'Invalid username or password.'}, status=401)
+
+    uid = pending['provider_uid']
+    if SocialAccount.objects.filter(provider='github', provider_uid=uid).exists():
+        github_auth_service.clear_pending_github(request)
+        return JsonResponse({'status': 'error', 'message': 'This GitHub account is already linked.'}, status=409)
+    if SocialAccount.objects.filter(user=owner, provider='github').exists():
+        github_auth_service.clear_pending_github(request)
+        return JsonResponse({'status': 'error', 'message': 'This account already has GitHub sign-in linked.'}, status=409)
+
+    uid = pending['provider_uid']
+    existing = SocialAccount.objects.filter(provider='github', provider_uid=uid).first()
+    if existing is not None and existing.user_id != owner.id:
+        return JsonResponse({'status': 'error', 'message': 'This GitHub identity is already linked to another account.'}, status=409)
+
+    github_email = pending.get('email', '')
+    email_verified = bool(pending.get('email_verified', False))
+    extra_data = {
+        'login': pending.get('login', ''),
+        'name': pending.get('name', ''),
+        'avatar_url': pending.get('avatar_url', ''),
+        'html_url': pending.get('html_url', ''),
+    }
+
+    if two_factor_service.is_two_factor_enabled(owner):
+        if not code:
+            github_auth_service.stash_pending_github(
+                request,
+                {'login': pending.get('login', ''), 'name': pending.get('name', ''),
+                 'avatar_url': pending.get('avatar_url', ''), 'html_url': pending.get('html_url', '')},
+                pending.get('email', ''), bool(pending.get('email_verified', False)),
+            )
+            return JsonResponse({'status': 'error', 'code': 'two_factor_required',
+                                'message': 'Two-factor authentication code required.'}, status=401)
+        verified = two_factor_service.verify_totp(owner, code) or recovery_code_service.consume_recovery_code(owner, code)
+        if not verified:
+            github_auth_service.stash_pending_github(
+                request,
+                {'login': pending.get('login', ''), 'name': pending.get('name', ''),
+                 'avatar_url': pending.get('avatar_url', ''), 'html_url': pending.get('html_url', '')},
+                pending.get('email', ''), bool(pending.get('email_verified', False)),
+            )
+            return JsonResponse({'status': 'error', 'message': 'Invalid verification code.'}, status=401)
+
+    link_record = {
+        'provider_uid': uid,
+        'email': github_email,
+        'email_verified': email_verified,
+        'extra_data': extra_data,
+        'link_method': 'explicit_link',
+    }
+
+    if two_factor_service.is_two_factor_enabled(owner):
+        auth_challenge.stash_pending(
+            request, owner,
+            next_url=_github_safe_next(request, data) or reverse('posts:home'),
+            backend=_GOOGLE_AUTH_BACKEND,
+            github_link=link_record,
+        )
+        return JsonResponse({'status': 'ok', 'redirect': reverse('login_2fa_challenge')})
+
+    from django.contrib.auth import login as auth_login
+
+    auth_login(request, owner, backend=_GOOGLE_AUTH_BACKEND)
+    if existing is None:
+        SocialAccount.objects.create(
+            user=owner,
+            provider='github',
+            provider_uid=uid,
+            email=github_email,
+            email_verified=email_verified,
+            extra_data=extra_data,
+            link_method='explicit_link',
+            last_login_at=_timezone.now(),
+        )
+    if github_email and owner.email_verified is False and email_verified:
+        User.objects.filter(pk=owner.pk).update(email_verified=True)
+    redirect_to = _github_safe_next(request, data) or reverse('posts:home')
+    return JsonResponse({'status': 'ok', 'redirect': redirect_to})
