@@ -218,14 +218,17 @@ def settings_profile_update(request):
     from users.forms import ProfileUpdateForm
 
     is_multipart = 'multipart/form-data' in (request.content_type or '')
-    post_data = _body(request)
-    cover_default_sent = 'cover_default_id' in post_data
-    cover_default_value = post_data.get('cover_default_id')
     if is_multipart:
+        # Access POST/FILES first (parses the multipart stream) before any
+        # raw body access, otherwise Django raises RawPostDataException.
+        post_data = dict(request.POST.items())
         form = ProfileUpdateForm(request.POST, request.FILES, instance=request.user)
     else:
+        post_data = _body(request)
         data = _prepare_profile_data(post_data)
         form = ProfileUpdateForm(data, {}, instance=request.user)
+    cover_default_sent = 'cover_default_id' in post_data
+    cover_default_value = post_data.get('cover_default_id')
 
     if not form.is_valid():
         return _fields_error(form)
