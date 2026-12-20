@@ -554,6 +554,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': 60.0,
         'options': {'queue': 'docs_queue'},
     },
+    'spark-empty-state-summaries': {
+        'task': 'pwanimate.tasks.empty_state.summarize_idle_conversations',
+        'schedule': 300.0,  # every 5 minutes; task itself enforces a 10-minute idle window
+        'options': {'queue': 'default'},
+    },
     'pwanimate-reconcile-document-ingestion': {
         'task': 'pwanimate.tasks.reconciliation.reconcile_document_ingestion',
         'schedule': float(os.environ.get('PWANIMATE_RECONCILE_INTERVAL_SECONDS', 600.0)),  # every 10 minutes

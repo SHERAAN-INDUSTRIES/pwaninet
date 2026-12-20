@@ -9,6 +9,7 @@ from .conversation_memory import embed_message, extract_memories, process_memory
 from .memory_embeddings import embed_personal_memory
 from .study_memory import refresh_study_memory
 from .agent_runs import execute_agent_run
+from .empty_state import summarize_idle_conversations
 
 __all__ = [
     'ingest_document_version',
@@ -25,4 +26,5 @@ __all__ = [
     'embed_personal_memory',
     'refresh_study_memory',
     'execute_agent_run',
+    'summarize_idle_conversations',
 ]

@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "locales": {
+    "en": {
+      "greetings": {
+        "morning": [
+          { "id": "greet.morning.1", "text": "Good morning, {n}." },
+          { "id": "greet.morning.2", "text": "Morning, {n}." },
+          { "id": "greet.morning.3", "text": "Early start, {n}." },
+          { "id": "greet.morning.4", "text": "Hey {n}, fresh day." }
+        ],
+        "afternoon": [
+          { "id": "greet.afternoon.1", "text": "Good afternoon, {n}." },
+          { "id": "greet.afternoon.2", "text": "Afternoon, {n}." },
+          { "id": "greet.afternoon.3", "text": "Hey {n}, good to see you." },
+          { "id": "greet.afternoon.4", "text": "Welcome back, {n}." }
+        ],
+        "evening": [
+          { "id": "greet.evening.1", "text": "Good evening, {n}." },
+          { "id": "greet.evening.2", "text": "Evening, {n}." },
+          { "id": "greet.evening.3", "text": "Hey {n}, how was the day?" },
+          { "id": "greet.evening.4", "text": "Welcome back, {n}." }
+        ],
+        "night": [
+          { "id": "greet.night.1", "text": "Still up, {n}." },
+          { "id": "greet.night.2", "text": "Late one, {n}." },
+          { "id": "greet.night.3", "text": "Night owl hours, {n}." },
+          { "id": "greet.night.4", "text": "Burning the midnight oil, {n}?" }
+        ]
+      },
+      "headlines": {
+        "morning": [
+          { "id": "head.morning.1", "text": "Let's start with {t}." },
+          { "id": "head.morning.2", "text": "Fresh start. {t} first?" },
+          { "id": "head.morning.3", "text": "Morning. Ready for {t}?" },
+          { "id": "head.morning.4", "text": "New day, new {t}." },
+          { "id": "head.morning.5", "text": "Coffee and {t}?" },
+          { "id": "head.morning.6", "text": "Before the day gets loud: {t}." }
+        ],
+        "afternoon": [
+          { "id": "head.afternoon.1", "text": "Ready to get back to {t}?" },
+          { "id": "head.afternoon.2", "text": "Let's pick {t} back up." },
+          { "id": "head.afternoon.3", "text": "Back to {t}?" },
+          { "id": "head.afternoon.4", "text": "Good window for {t}." },
+          { "id": "head.afternoon.5", "text": "Got an hour for {t}?" },
+          { "id": "head.afternoon.6", "text": "Let's make progress on {t}." }
+        ],
+        "evening": [
+          { "id": "head.evening.1", "text": "Let's finish {t} strong." },
+          { "id": "head.evening.2", "text": "One good push on {t}?" },
+          { "id": "head.evening.3", "text": "Evening session on {t}?" },
+          { "id": "head.evening.4", "text": "Wrap the day with {t}?" },
+          { "id": "head.evening.5", "text": "A calm hour for {t}?" },
+          { "id": "head.evening.6", "text": "Let's lock in {t}." }
+        ],
+        "night": [
+          { "id": "head.night.1", "text": "One more session on {t}?" },
+          { "id": "head.night.2", "text": "Still on {t}?" },
+          { "id": "head.night.3", "text": "Quiet hours. Good time for {t}." },
+          { "id": "head.night.4", "text": "No rush. {t} whenever you're ready." },
+          { "id": "head.night.5", "text": "Small steps on {t} tonight." },
+          { "id": "head.night.6", "text": "{t}, while it's quiet." }
+        ]
+      },
+      "headline_extras": {
+        "weekend": [
+          { "id": "head.extra.weekend.1", "text": "{Weekday} session on {t}?" }
+        ],
+        "idle_24h": [
+          { "id": "head.extra.idle24.1", "text": "It's been a couple of days. Back to {t}?" }
+        ]
+      },
+      "sublines": [
+        { "id": "sub.1", "text": "Pick up where we left off. You were {g} {w}." },
+        { "id": "sub.2", "text": "{W} you were {g}. It's all still here." },
+        { "id": "sub.3", "text": "Last time you were {g} {w}. Want to keep going?" }
+      ],
+      "when": {
+        "under_3h": "a moment ago",
+        "under_12h": "earlier today",
+        "under_20h": "this morning",
+        "under_30h": "yesterday",
+        "older": "a couple of days ago"
+      },
+      "starters": {
+        "headline": "What are we working on?",
+        "subline": "Ask anything, or start with one of these.",
+        "suggestions": [
+          { "id": "starter.1", "text": "Explain a concept step by step" },
+          { "id": "starter.2", "text": "Quiz me on something I'm learning" },
+          { "id": "starter.3", "text": "Plan my week around my deadlines" }
+        ]
+      },
+      "fallback": {
+        "greeting": "Hey {n}.",
+        "headline": "What are we working on?",
+        "subline": "Ask anything, or start with one of these."
+      }
+    }
+  }
+}

@@ -264,6 +264,38 @@ class PwanimateConversation(models.Model):
         auto_now=True,
         db_index=True,
     )
+    # Personalized empty-state summary (see pwanimate.services.empty_state).
+    topic = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        help_text="Short subject label for the empty-state headline (1-4 words)",
+    )
+    gist = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        help_text="Phrase that reads naturally after 'You were' in the empty-state subline",
+    )
+    suggestions = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="2-3 first-person follow-up actions for the empty-state suggestion list",
+    )
+    resumable = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="Whether this chat is worth offering as a 'continue' candidate",
+    )
+    summarized_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the empty-state summary fields were last generated",
+    )
+    summary_version = models.PositiveIntegerField(
+        default=0,
+        help_text="Empty-state summary schema/prompt version that produced the stored fields",
+    )
 
     class Meta:
         ordering = ["-updated_at"]
@@ -600,6 +632,19 @@ class PwanimatePreferences(models.Model):
     auto_tts_enabled = models.BooleanField(
         default=False,
         help_text="Automatically read new Spark replies aloud",
+    )
+    personalize_home = models.BooleanField(
+        default=True,
+        help_text="Personalize the Spark empty state from recent chats",
+    )
+    empty_state_last_shown = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Wording-bank line ids shown on the previous empty-state visit",
+    )
+    empty_state_visit_count = models.PositiveIntegerField(
+        default=0,
+        help_text="Number of empty-state renders served; feeds the deterministic selection seed",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

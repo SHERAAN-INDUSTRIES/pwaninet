@@ -74,6 +74,7 @@ class PwanimatePreferenceService:
                 "voice_style": PwanimateVoiceStyle.WARM,
                 "voice_gender": PwanimateVoiceGender.FEMALE,
                 "auto_tts_enabled": False,
+                "personalize_home": True,
             },
         )
         if created:
@@ -99,6 +100,7 @@ class PwanimatePreferenceService:
                 voice_style=PwanimateVoiceStyle.WARM,
                 voice_gender=PwanimateVoiceGender.FEMALE,
                 auto_tts_enabled=False,
+                personalize_home=True,
             )
 
         persisted = cls.get_preferences(user)
@@ -114,6 +116,7 @@ class PwanimatePreferenceService:
             voice_style=PwanimateVoiceStyle.WARM,
             voice_gender=PwanimateVoiceGender.FEMALE,
             auto_tts_enabled=False,
+            personalize_home=True,
         )
 
     @classmethod
@@ -127,6 +130,7 @@ class PwanimatePreferenceService:
         voice_style: Optional[str] = None,
         voice_gender: Optional[str] = None,
         auto_tts_enabled: Optional[bool] = None,
+        personalize_home: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """
         Validate and normalize individual preference inputs.
@@ -182,6 +186,9 @@ class PwanimatePreferenceService:
         if auto_tts_enabled is not None:
             cleaned["auto_tts_enabled"] = bool(auto_tts_enabled)
 
+        if personalize_home is not None:
+            cleaned["personalize_home"] = bool(personalize_home)
+
         if errors:
             raise ValidationError(errors)
 
@@ -199,6 +206,7 @@ class PwanimatePreferenceService:
         voice_style: Optional[str] = None,
         voice_gender: Optional[str] = None,
         auto_tts_enabled: Optional[bool] = None,
+        personalize_home: Optional[bool] = None,
     ) -> PwanimatePreferences:
         """
         Partially or fully update preferences for the authenticated user.
@@ -214,6 +222,7 @@ class PwanimatePreferenceService:
             voice_style=voice_style,
             voice_gender=voice_gender,
             auto_tts_enabled=auto_tts_enabled,
+            personalize_home=personalize_home,
         )
 
         with transaction.atomic():

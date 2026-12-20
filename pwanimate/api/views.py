@@ -2454,6 +2454,7 @@ class PwanimatePreferencesView(APIView):
             "voice_style": prefs.voice_style,
             "voice_gender": prefs.voice_gender,
             "auto_tts_enabled": bool(prefs.auto_tts_enabled),
+            "personalize_home": bool(getattr(prefs, "personalize_home", True)),
             "tone_choices": PwanimateTone.choices,
             "response_style_choices": PwanimateResponseStyle.choices,
             "voice_style_choices": PwanimateVoiceStyle.choices,
@@ -2484,6 +2485,7 @@ class PwanimatePreferencesView(APIView):
                 voice_style=data.get("voice_style") if "voice_style" in data else None,
                 voice_gender=data.get("voice_gender") if "voice_gender" in data else None,
                 auto_tts_enabled=(bool(auto_tts) if auto_tts is not None else None),
+                personalize_home=(bool(data.get("personalize_home")) if "personalize_home" in data else None),
             )
         except ValidationError as exc:
             message_dict = getattr(exc, "message_dict", None)
@@ -2493,6 +2495,28 @@ class PwanimatePreferencesView(APIView):
                 errors = {"__all__": exc.messages if hasattr(exc, "messages") else [str(exc)]}
             return Response({"error": "Invalid preferences.", "errors": errors}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self._payload(request), status=status.HTTP_200_OK)
+
+
+class PwanimateEmptyStateView(APIView):
+    """
+    Personalized Spark empty-state payload for the current user.
+
+    Returns the already-built greeting/headline/subline/continue/suggestions
+    contract; briefly cached per user per local day. Accepts an optional
+    `tz` query param (IANA name) so time-of-day buckets match the student's
+    local time; invalid values fall back to UTC.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from pwanimate.services.empty_state import get_empty_state_payload
+
+        timezone_name = (request.query_params.get("tz") or "").strip() or None
+        payload = get_empty_state_payload(request.user, timezone_name=timezone_name)
+        response = Response(payload, status=status.HTTP_200_OK)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class PwanimateQuotaStatusView(APIView):
