@@ -391,16 +391,17 @@ class SaraCapabilityService:
         gaps = [ser.result_gap(g.get('kind', 'unknown'), g.get('ref', ''),
                                g.get('detail', '')) for g in result.gaps]
         for r in result.results:
-            item = ser.retrieval_result_to_evidence(r)
-            if item is not None:
+            items = ser.retrieval_result_to_evidence_items(r)
+            if items:
                 # attach leg ranking signals
                 meta = getattr(r, 'metadata', {}) or {}
-                if meta.get('rrf_score') is not None:
-                    item['ranking_signals'] = {
-                        'rrf_score': float(meta['rrf_score']),
-                        **{f'{k}_rank': float(v) for k, v in (meta.get('leg_ranks') or {}).items() if v},
-                    }
-                evidence.append(item)
+                for item in items:
+                    if meta.get('rrf_score') is not None:
+                        item['ranking_signals'] = {
+                            'rrf_score': float(meta['rrf_score']),
+                            **{f'{k}_rank': float(v) for k, v in (meta.get('leg_ranks') or {}).items() if v},
+                        }
+                    evidence.append(item)
             else:
                 gaps.append(ser.result_gap('uncertain_region',
                                            str(getattr(r, 'object_id', '')),

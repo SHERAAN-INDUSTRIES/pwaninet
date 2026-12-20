@@ -15,6 +15,7 @@ Contract 2.0 invariants enforced here:
   missing manifests report ``unknown`` — never a fabricated ``complete``.
 """
 
+import copy
 import hashlib
 import logging
 from typing import Any, Dict, List, Optional
@@ -185,12 +186,71 @@ def chunk_to_evidence_item(chunk, document=None) -> Optional[Dict[str, Any]]:
     return item
 
 
+def chunk_to_evidence_items(chunk, document=None) -> List[Dict[str, Any]]:
+    """Serialize a chunk, splitting multi-page chunks into one item per PDF page.
+
+    The chunker can join text from several pages into one chunk. Without the
+    stored ``metadata.page_spans`` offsets, citations used the chunk's start
+    page and were wrong for quotes on later pages. When spans exist, each
+    page becomes its own evidence item with exact page_number/page_end.
+    """
+    item = chunk_to_evidence_item(chunk, document)
+    if item is None:
+        return []
+    meta = chunk.metadata or {}
+    spans = meta.get('page_spans')
+    content = chunk.content or ''
+    if not isinstance(spans, list) or len(spans) <= 1:
+        return [item]
+    base_evidence_id = item['evidence_id']
+    items: List[Dict[str, Any]] = []
+    for span in spans:
+        if not isinstance(span, dict):
+            continue
+        page = span.get('page')
+        start = span.get('start')
+        end = span.get('end')
+        if not isinstance(page, int) or not isinstance(start, int) or not isinstance(end, int):
+            continue
+        if start < 0 or end > len(content) or end <= start:
+            continue
+        segment = content[start:end].strip()
+        if not segment:
+            continue
+        page_item = copy.deepcopy(item)
+        page_item['evidence_id'] = f"{base_evidence_id}:p{page}"
+        page_item['content'] = segment
+        prov = page_item['provenance']
+        prov['page_number'] = page
+        prov['page_end'] = page
+        prov['content_hash'] = _content_hash(segment)
+        prov['source_spans'] = [{
+            'system': 'unicode_codepoints',
+            'start': 0,
+            'end': len(segment),
+        }]
+        page_item['provenance'] = prov
+        items.append(page_item)
+    return items or [item]
+
+
 def retrieval_result_to_evidence(result) -> Optional[Dict[str, Any]]:
     """RetrievalResult (with raw_object=DocumentChunk) → EvidenceItem."""
     chunk = getattr(result, 'raw_object', None)
     if chunk is None or not hasattr(chunk, 'content'):
         return None
     return chunk_to_evidence_item(chunk)
+
+
+def retrieval_result_to_evidence_items(result) -> List[Dict[str, Any]]:
+    chunk = getattr(result, 'raw_object', None)
+    if chunk is None or not hasattr(chunk, 'content'):
+        return []
+    return chunk_to_evidence_items(chunk)
+
+
+def fused_hit_to_evidence_items(hit, document=None) -> List[Dict[str, Any]]:
+    return chunk_to_evidence_items(hit.chunk, document)
 
 
 def manifest_to_coverage(manifest, document=None) -> Dict[str, Any]:
