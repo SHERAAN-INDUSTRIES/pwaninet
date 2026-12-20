@@ -86,6 +86,11 @@ GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs'
 GOOGLE_JWKS_CACHE_TIMEOUT = 3600
 GOOGLE_COMPLETE_RATELIMIT_ATTEMPTS = 20
 GOOGLE_COMPLETE_RATELIMIT_WINDOW = 300
+GITHUB_CLIENT_ID = 'test-github-client-id'
+GITHUB_CLIENT_SECRET = 'test-github-client-secret'
+GITHUB_LOGIN_ENABLED = True
+GITHUB_OAUTH_RATELIMIT_ATTEMPTS = 20
+GITHUB_OAUTH_RATELIMIT_WINDOW = 300
 LOGGING_CONFIG = None
 
 # Origin policy under test: only the test origin is a trusted browser origin.

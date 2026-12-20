@@ -33,6 +33,7 @@ _PENDING_KEYS = (
     '_2fa_pending_user_id', '_2fa_pending_ts', '_2fa_next', '_2fa_attempts',
     '_2fa_device_id', '_2fa_backend', '_2fa_challenge_id',
     '_google_pending_link', '_google_pending_link_sub',
+    '_github_pending_link', '_github_pending_link_uid',
 )
 
 DEFAULT_BACKEND = 'users.backends.CaseInsensitiveAuthBackend'
@@ -46,7 +47,7 @@ def clear_pending(request):
 
 
 def stash_pending(request, user, *, next_url='', device_id=None, backend=None,
-                  google_link=None):
+                  google_link=None, github_link=None):
     """Begin a pending 2FA challenge for a credential-verified user.
 
     Returns the opaque challenge id. The user is NOT logged in; only after
@@ -69,6 +70,12 @@ def stash_pending(request, user, *, next_url='', device_id=None, backend=None,
     else:
         request.session.pop('_google_pending_link', None)
         request.session.pop('_google_pending_link_sub', None)
+    if github_link is not None:
+        request.session['_github_pending_link'] = github_link
+        request.session['_github_pending_link_uid'] = github_link.get('provider_uid')
+    else:
+        request.session.pop('_github_pending_link', None)
+        request.session.pop('_github_pending_link_uid', None)
     return challenge_id
 
 
@@ -133,7 +140,7 @@ def complete_login(request, user, state, used_recovery_code=False):
 
     Returns (user, warnings). Raises nothing for expected flows.
     """
-    from users.models import GoogleAccount
+    from users.models import GoogleAccount, SocialAccount
     from users.services import recovery_code_service
 
     device_id = state.get('device_id')
@@ -177,5 +184,27 @@ def complete_login(request, user, state, used_recovery_code=False):
             )
         except Exception as exc:
             logger.error(f"[AUTH-GOOGLE] Deferred link failed for '{user.username}': {exc}")
+
+    pending_github_link = request.session.pop('_github_pending_link', None)
+    request.session.pop('_github_pending_link_uid', None)
+    if pending_github_link and pending_github_link.get('provider_uid'):
+        try:
+            SocialAccount.objects.get_or_create(
+                provider='github',
+                provider_uid=pending_github_link['provider_uid'],
+                defaults={
+                    'user': user,
+                    'email': pending_github_link.get('email', ''),
+                    'email_verified': bool(pending_github_link.get('email_verified', False)),
+                    'extra_data': pending_github_link.get('extra_data', {}) or {},
+                    'link_method': pending_github_link.get('link_method', 'explicit_link'),
+                },
+            )
+            logger.info(
+                f"[AUTH-GITHUB] LINKED: GitHub uid={pending_github_link['provider_uid']} to user "
+                f"'{user.username}' after 2FA"
+            )
+        except Exception as exc:
+            logger.error(f"[AUTH-GITHUB] Deferred link failed for '{user.username}': {exc}")
 
     return user, warnings

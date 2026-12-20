@@ -241,6 +241,19 @@ GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs'
 GOOGLE_COMPLETE_RATELIMIT_ATTEMPTS = int(os.environ.get('GOOGLE_COMPLETE_RATELIMIT_ATTEMPTS', 20))
 GOOGLE_COMPLETE_RATELIMIT_WINDOW = int(os.environ.get('GOOGLE_COMPLETE_RATELIMIT_WINDOW', 300))
 
+# GitHub sign-in (standard OAuth 2.0 authorization-code flow)
+# Sign-in stays disabled until both credentials are configured.
+GITHUB_CLIENT_ID = os.environ.get('GITHUB_CLIENT_ID', '')
+GITHUB_CLIENT_SECRET = os.environ.get('GITHUB_CLIENT_SECRET', '')
+GITHUB_LOGIN_ENABLED = os.environ.get('GITHUB_LOGIN_ENABLED', 'True') == 'True'
+GITHUB_OAUTH_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize'
+GITHUB_OAUTH_TOKEN_URL = 'https://github.com/login/oauth/access_token'
+GITHUB_API_USER_URL = 'https://api.github.com/user'
+GITHUB_API_USER_EMAILS_URL = 'https://api.github.com/user/emails'
+# Fixed-window rate limit for GitHub OAuth connect/callback (per client IP).
+GITHUB_OAUTH_RATELIMIT_ATTEMPTS = int(os.environ.get('GITHUB_OAUTH_RATELIMIT_ATTEMPTS', 20))
+GITHUB_OAUTH_RATELIMIT_WINDOW = int(os.environ.get('GITHUB_OAUTH_RATELIMIT_WINDOW', 300))
+
 # New-device login alerts (Phase 1). GeoIP is optional: point GEOIP_PATH at a
 # GeoLite2-City database directory (and install the geoip2 package) to show
 # approximate city/country in device alerts.

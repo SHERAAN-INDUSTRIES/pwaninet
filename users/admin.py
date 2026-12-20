@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.utils.html import format_html
 from ops.admin import OpsAccessFilter, OpsAccessForm
-from .models import GoogleAccount, HeroShowcaseSet, RecoveryCode, User, UserTwoFactor
+from .models import GoogleAccount, HeroShowcaseSet, RecoveryCode, SocialAccount, User, UserTwoFactor
 
 class TheUserAdmin(UserAdmin):
     form = OpsAccessForm
@@ -155,6 +155,21 @@ class HeroShowcaseSetAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return self._superuser(request)
+
+
+@admin.register(SocialAccount)
+class SocialAccountAdmin(admin.ModelAdmin):
+    list_display = ('username', 'provider', 'provider_uid', 'email', 'email_verified', 'link_method', 'created_at', 'last_login_at')
+    list_filter = ('provider', 'email_verified', 'link_method')
+    search_fields = ('user__username', 'user__email', 'email', 'provider_uid')
+    readonly_fields = ('user', 'provider', 'provider_uid', 'email', 'email_verified', 'extra_data', 'link_method', 'created_at', 'last_login_at')
+
+    def username(self, obj):
+        return obj.user.username
+    username.short_description = 'User'
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(GoogleAccount)

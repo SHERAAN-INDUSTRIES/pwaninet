@@ -21,6 +21,9 @@ urlpatterns = [
     path('google/link/', views.google_link_view, name='google_link'),
     # GIS redirect mode: Google POSTs credential+g_csrf_token cross-site.
     path('google/redirect/', views.google_redirect_view, name='google_redirect'),
+    path('github/connect/', views.github_connect_view, name='github_connect'),
+    path('github/callback/', views.github_callback_view, name='github_callback'),
+    path('github/link/', views.github_link_view, name='github_link'),
     
     # Invites & Mobile App Referral Landing Endpoints
     path('i/<str:token>/', views.encrypted_invite_landing, name='encrypted_invite_landing'),

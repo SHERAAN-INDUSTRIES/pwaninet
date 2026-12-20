@@ -772,6 +772,75 @@ class GoogleAccount(models.Model):
         return f"GoogleAccount(sub={self.sub}, user={self.user.username})"
 
 
+class SocialProvider(models.TextChoices):
+    GOOGLE = 'google', 'Google'
+    GITHUB = 'github', 'GitHub'
+    LINKEDIN = 'linkedin', 'LinkedIn'
+
+
+class SocialAccountLinkMethod(models.TextChoices):
+    NEW_SIGNUP = 'new_signup', 'New account via social provider'
+    EXPLICIT_LINK = 'explicit_link', 'Linked to existing account'
+
+
+class SocialAccount(models.Model):
+    """Provider-neutral social identity linked to a Vasto user.
+
+    Lookup is always by provider + provider UID, never by email alone, so a
+    social identity can never silently merge into an existing local account
+    that happens to share the same email address.
+    """
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='social_accounts',
+        db_index=True,
+    )
+    provider = models.CharField(
+        max_length=20,
+        choices=SocialProvider.choices,
+        db_index=True,
+    )
+    provider_uid = models.CharField(
+        max_length=255,
+        db_index=True,
+        help_text="Stable, provider-specific user identifier",
+    )
+    email = models.EmailField(blank=True, default='')
+    email_verified = models.BooleanField(
+        default=False,
+        help_text="Whether the provider reported the email as verified",
+    )
+    extra_data = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Non-secret provider profile snapshot",
+    )
+    link_method = models.CharField(
+        max_length=20,
+        choices=SocialAccountLinkMethod.choices,
+        default=SocialAccountLinkMethod.NEW_SIGNUP,
+        db_index=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_login_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Social Account"
+        verbose_name_plural = "Social Accounts"
+        unique_together = (
+            ('provider', 'provider_uid'),
+            ('user', 'provider'),
+        )
+        indexes = [
+            models.Index(fields=['provider', 'provider_uid']),
+            models.Index(fields=['user', 'provider']),
+        ]
+
+    def __str__(self):
+        return f"SocialAccount(provider={self.provider}, uid={self.provider_uid}, user={self.user.username})"
+
+
 class PlatformInvite(models.Model):
     """
     Peer-to-peer invite and mobile app referral links with opaque tokens and telemetry.
