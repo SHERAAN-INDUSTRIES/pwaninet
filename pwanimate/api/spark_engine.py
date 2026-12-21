@@ -101,16 +101,21 @@ def _unavailable() -> Response:
         status=status.HTTP_404_NOT_FOUND)
 
 
-def _assertion_headers(request) -> dict:
+def _assertion_headers(request, dev_persona: bool = False) -> dict:
     """Signed principal assertion headers for the authenticated user.
 
     C4: reuse a minted assertion within a short window per (user, session)
     so a single turn's admission + stream + snapshot calls share one token
-    instead of minting on every hop.
+    instead of minting on every hop. Persona-bearing staff requests mint
+    FRESH assertions carrying the devTools claim — a cached plain
+    assertion must never be reused for an authorized persona request.
     """
     user = request.user
     session = getattr(request, 'session', None)
     session_key = getattr(session, 'session_key', None) or ''
+    if dev_persona and _is_staff_user(user):
+        return _mint_assertion_headers(request, user, session,
+                                       dev_tools=True)
     cache_key = f'pwaninet:spark:assertion:{user.pk}:{session_key}'
     cached = django_cache.get(cache_key)
     if isinstance(cached, dict):
@@ -120,7 +125,39 @@ def _assertion_headers(request) -> dict:
     return issued_headers
 
 
-def _mint_assertion_headers(request, user, session) -> dict:
+def _is_staff_user(user) -> bool:
+    """Same staff predicate as the admin workspace gate."""
+    return bool(user.is_authenticated and (user.is_staff or user.is_superuser))
+
+
+def _persona_run_request(request, upstream_path: str) -> bool:
+    """POST run admission/regeneration whose JSON body carries `persona`.
+
+    Mirrors the path matching in ``_run_body_with_preferences`` — the
+    only two entry points that admit runs.
+    """
+    if request.method != 'POST':
+        return False
+    path = upstream_path.rstrip('/')
+    segments = path.split('/')
+    is_admission = path == 'v0/runs'
+    is_regeneration = (
+        len(segments) == 4
+        and segments[0] == 'v0'
+        and segments[1] == 'conversations'
+        and segments[3] == 'regenerate'
+    )
+    if not (is_admission or is_regeneration):
+        return False
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        return False
+    return isinstance(payload, dict) and 'persona' in payload
+
+
+def _mint_assertion_headers(request, user, session,
+                            dev_tools: bool = False) -> dict:
     issued = delegation.issue_delegation_token(
         user, session, scopes=ENGINE_SCOPES)
     ttl = _assertion_ttl()
@@ -137,6 +174,12 @@ def _mint_assertion_headers(request, user, session) -> dict:
             'scopes': issued['scopes'],
         },
     }
+    if dev_tools:
+        # Signed development-tooling claim — the engine honors persona
+        # selection only when this claim verifies. Minted exclusively
+        # for staff users on persona-bearing run requests; never cached
+        # (see _assertion_headers) and never derived from client input.
+        meta['devTools'] = {'personaSelection': True}
     meta_b64 = base64.urlsafe_b64encode(
         json.dumps(meta, separators=(',', ':')).encode()).decode().rstrip('=')
     exp_raw = str(exp)
@@ -209,25 +252,32 @@ class SparkEngineProxyView(APIView):
                 raise DelegationError('invalid_request', 'invalid engine path')
         return clean
 
-    def _forward_headers(self, request) -> dict:
+    def _forward_headers(self, request, upstream_path: str) -> dict:
         headers = {
             k: v for k, v in request.headers.items()
             if k.lower() not in _HOP_BY_HOP and k.lower() != 'accept-encoding'
         }
         headers['Accept-Encoding'] = 'identity'  # SSE must not be compressed
-        headers.update(_assertion_headers(request))
+        # Staff persona requests need a fresh devTools-claimed assertion —
+        # never a cached plain one.
+        dev_persona = (
+            _is_staff_user(request.user)
+            and _persona_run_request(request, upstream_path)
+        )
+        headers.update(_assertion_headers(request, dev_persona=dev_persona))
         return headers
 
     def _is_event_stream(self, path: str, request) -> bool:
         return path.endswith('/events') or 'text/event-stream' in (
             request.headers.get('Accept') or '')
 
-    def _proxy_stream(self, request, upstream_url: str) -> HttpResponse:
+    def _proxy_stream(self, request, upstream_url: str,
+                      upstream_path: str) -> HttpResponse:
         session = _ENGINE_SESSION
         upstream = session.request(
             method=request.method,
             url=upstream_url,
-            headers=self._forward_headers(request),
+            headers=self._forward_headers(request, upstream_path),
             data=request.body if request.method not in ('GET', 'HEAD') else None,
             params=request.GET,
             stream=True,
@@ -318,6 +368,13 @@ class SparkEngineProxyView(APIView):
         if not isinstance(payload, dict):
             return body
 
+        # Persona overrides are a staff development capability: the field
+        # is stripped for ordinary users before forwarding (defense in
+        # depth — the engine independently ignores it without the signed
+        # devTools claim). Staff values pass through untouched.
+        if 'persona' in payload and not _is_staff_user(request.user):
+            del payload['persona']
+
         from pwanimate.models import PwanimatePreferences
 
         cache_key = f'pwaninet:spark:prefs:{request.user.pk}'
@@ -353,7 +410,7 @@ class SparkEngineProxyView(APIView):
     def _proxy_json(
         self, request, upstream_url: str, upstream_path: str
     ) -> HttpResponse:
-        headers = self._forward_headers(request)
+        headers = self._forward_headers(request, upstream_path)
         try:
             body = self._run_body_with_preferences(request, upstream_path)
         except DatabaseError:
@@ -422,7 +479,7 @@ class SparkEngineProxyView(APIView):
             raise
         upstream_url = f'{_engine_base()}/{upstream_path}'
         if self._is_event_stream(upstream_path, request):
-            return self._proxy_stream(request, upstream_url)
+            return self._proxy_stream(request, upstream_url, upstream_path)
         return self._proxy_json(request, upstream_url, upstream_path)
 
     def get(self, request, path=''):

@@ -68,10 +68,10 @@ def _make_response(upstream):
     view = SparkEngineProxyView()
     session = _FakeSession(upstream)
     with mock.patch.object(view, '_forward_headers', return_value={}), \
-            mock.patch('pwanimate.api.spark_engine.requests.Session',
-                       return_value=session):
+            mock.patch('pwanimate.api.spark_engine._ENGINE_SESSION', session):
         response = view._proxy_stream(
-            _request(), 'http://engine/v0/runs/run_test/events')
+            _request(), 'http://engine/v0/runs/run_test/events',
+            'v0/runs/run_test/events')
     return response, session
 
 
@@ -103,7 +103,6 @@ class SparkEngineStreamTest(SimpleTestCase):
             with self.assertRaises(StopAsyncIteration):
                 await stream.__anext__()
             self.assertTrue(upstream.closed)
-            self.assertTrue(session.closed)
 
         async_to_sync(run)()
 
@@ -127,10 +126,9 @@ class SparkEngineStreamTest(SimpleTestCase):
             # Closing the async generator must close the upstream response,
             # which unblocks the pump thread and releases the session.
             for _ in range(100):
-                if upstream.closed and session.closed:
+                if upstream.closed:
                     break
                 await asyncio.sleep(0.05)
             self.assertTrue(upstream.closed)
-            self.assertTrue(session.closed)
 
         async_to_sync(run)()
