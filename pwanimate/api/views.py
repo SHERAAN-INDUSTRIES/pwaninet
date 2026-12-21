@@ -2513,7 +2513,11 @@ class PwanimateEmptyStateView(APIView):
         from pwanimate.services.empty_state import get_empty_state_payload
 
         timezone_name = (request.query_params.get("tz") or "").strip() or None
-        payload = get_empty_state_payload(request.user, timezone_name=timezone_name)
+        payload = get_empty_state_payload(
+            request.user,
+            timezone_name=timezone_name,
+            engine_request=request,
+        )
         response = Response(payload, status=status.HTTP_200_OK)
         response["Cache-Control"] = "private, no-store"
         return response

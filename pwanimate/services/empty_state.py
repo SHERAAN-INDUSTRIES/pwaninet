@@ -342,7 +342,8 @@ def _fallback_payload(name: str) -> Dict[str, Any]:
 
 
 def get_empty_state_payload(user: Any, timezone_name: Optional[str] = None,
-                            now: Optional[datetime] = None) -> Dict[str, Any]:
+                            now: Optional[datetime] = None,
+                            engine_request: Any = None) -> Dict[str, Any]:
     """
     Serve the empty-state payload for an authenticated user.
 
@@ -380,6 +381,23 @@ def get_empty_state_payload(user: Any, timezone_name: Optional[str] = None,
                 .annotate(last_message_at=Max("messages__created_at"))
                 .order_by("-last_message_at")[:EMPTY_STATE_CHAT_LIMIT]
             )
+            # Native Spark Engine conversations live in the engine store, not
+            # legacy PwanimateConversation rows. Read them through the engine
+            # gateway when this request has an authenticated session.
+            if engine_request is not None:
+                try:
+                    from pwanimate.services.engine_empty_state import (
+                        fetch_recent_engine_chats,
+                    )
+                    conversations.extend(fetch_recent_engine_chats(
+                        engine_request, user, now=now,
+                    ))
+                except Exception:
+                    logger.warning(
+                        "Engine empty-state conversation fetch failed; "
+                        "continuing with legacy chats",
+                        exc_info=True,
+                    )
         else:
             conversations = []
 

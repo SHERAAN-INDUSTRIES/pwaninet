@@ -9,13 +9,25 @@ validator used before any generated copy is stored.
 
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import SimpleTestCase, TestCase, override_settings
 
-from pwanimate.services import empty_state
-from pwanimate.services.conversation_summary import validate_summary_payload
+from pwanimate.services import empty_state, engine_empty_state
+from pwanimate.services.conversation_summary import (
+    summarize_engine_messages,
+    validate_summary_payload,
+)
 
 UTC = timezone.utc
+TEST_CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "empty-state-tests",
+    },
+}
 
 
 def _user(name="Amina", pk=7):
@@ -321,3 +333,270 @@ class SummaryValidationTests(SimpleTestCase):
             "resumable": True,
         })
         self.assertIsNotNone(ok)
+
+
+class EngineMessageSummaryTests(SimpleTestCase):
+    def test_short_transcript_is_non_resumable_without_llm_call(self):
+        class _BoomGateway:
+            def generate(self, *_args, **_kwargs):
+                raise AssertionError("gateway must not be called")
+
+        messages = [
+            SimpleNamespace(role="user", content="Hello"),
+            SimpleNamespace(role="assistant", content="Hi there"),
+            SimpleNamespace(role="user", content="How are you?"),
+        ]
+        result = summarize_engine_messages(messages, gateway=_BoomGateway())
+        self.assertEqual(result, {
+            "topic": "", "gist": "", "suggestions": [], "resumable": False,
+        })
+
+    def test_valid_llm_payload_is_returned(self):
+        captured = {}
+
+        class _Gateway:
+            def generate(self, request, *_args, **_kwargs):
+                captured["max_tokens"] = request.max_tokens
+                return SimpleNamespace(content=(
+                    '{"topic":"Linear Algebra",'
+                    '"gist":"reviewing eigenvalues",'
+                    '"suggestions":["Quiz me on eigenvalues","Explain trace"],'
+                    '"resumable":true}'
+                ))
+
+        messages = [
+            SimpleNamespace(role="user", content="Question 1"),
+            SimpleNamespace(role="assistant", content="Answer 1"),
+            SimpleNamespace(role="user", content="Question 2"),
+            SimpleNamespace(role="assistant", content="Answer 2"),
+            SimpleNamespace(role="user", content="Question 3"),
+        ]
+        result = summarize_engine_messages(messages, gateway=_Gateway())
+        self.assertEqual(result["topic"], "Linear Algebra")
+        self.assertTrue(result["resumable"])
+        self.assertEqual(len(result["suggestions"]), 2)
+        self.assertGreaterEqual(captured["max_tokens"], 1024)
+
+
+@override_settings(CACHES=TEST_CACHES)
+class EngineEmptyStateFetchTests(SimpleTestCase):
+    NOW = datetime(2026, 12, 21, 15, 30, tzinfo=UTC)
+    MODIFIED = "2026-12-21T14:55:42.021Z"
+    SUMMARY = {
+        "topic": "Linear Algebra",
+        "gist": "reviewing eigenvalue problems",
+        "suggestions": ["Quiz me on eigenvalues", "Explain the trace rule"],
+        "resumable": True,
+    }
+
+    def setUp(self):
+        cache.clear()
+        self.user = _user(pk=43)
+
+    def _listing(self):
+        return {
+            "version": 1,
+            "items": [{
+                "id": "conv-engine-1",
+                "title": "Weekly Study Plan",
+                "createdAt": "2026-12-21T09:10:00.000Z",
+                "modifiedAt": self.MODIFIED,
+                "messageCount": 6,
+                "status": "idle",
+                "preview": "Let's plan the week",
+            }],
+        }
+
+    @staticmethod
+    def _messages():
+        items = []
+        for index in range(3):
+            items.append({"role": "user", "text": f"Question {index}"})
+            items.append({"role": "assistant", "text": f"Answer {index}"})
+        return {"version": 1, "items": items}
+
+    def test_summarizes_recent_engine_conversation_and_caches_it(self):
+        paths = []
+
+        def fake_get(request, path, params=None):
+            paths.append(path)
+            if path == "v0/conversations":
+                return self._listing()
+            if path == "v0/conversations/conv-engine-1/messages":
+                return self._messages()
+            raise AssertionError(f"unexpected path {path}")
+
+        with patch.object(engine_empty_state, "_engine_get", side_effect=fake_get), \
+                patch.object(
+                    engine_empty_state, "summarize_engine_messages",
+                    return_value=self.SUMMARY,
+                ) as summarize_mock:
+            chats = engine_empty_state.fetch_recent_engine_chats(
+                object(), self.user, now=self.NOW,
+            )
+
+        self.assertEqual(len(chats), 1)
+        chat = chats[0]
+        self.assertEqual(chat.id, "conv-engine-1")
+        self.assertEqual(chat.topic, "Linear Algebra")
+        self.assertTrue(chat.resumable)
+        self.assertEqual(chat.last_message_at, datetime(
+            2026, 12, 21, 14, 55, 42, 21000, tzinfo=UTC,
+        ))
+        summarize_mock.assert_called_once()
+        self.assertIn("v0/conversations/conv-engine-1/messages", paths)
+
+        # Second read uses the cached summary; it must not fetch messages or
+        # call the model again, only refresh the conversation listing.
+        paths.clear()
+        with patch.object(engine_empty_state, "_engine_get", side_effect=fake_get), \
+                patch.object(
+                    engine_empty_state, "summarize_engine_messages",
+                    side_effect=AssertionError("must use cached summary"),
+                ) as summarize_mock:
+            cached = engine_empty_state.fetch_recent_engine_chats(
+                object(), self.user, now=self.NOW,
+            )
+        self.assertEqual([c.id for c in cached], ["conv-engine-1"])
+        self.assertEqual(paths, ["v0/conversations"])
+        summarize_mock.assert_not_called()
+
+    def test_transient_generation_failure_is_short_cached(self):
+        paths = []
+
+        def fake_get(request, path, params=None):
+            paths.append(path)
+            if path == "v0/conversations":
+                return self._listing()
+            if path == "v0/conversations/conv-engine-1/messages":
+                return self._messages()
+            raise AssertionError(f"unexpected path {path}")
+
+        with patch.object(engine_empty_state, "_engine_get", side_effect=fake_get), \
+                patch.object(
+                    engine_empty_state, "summarize_engine_messages",
+                    return_value=None,
+                ) as summarize_mock:
+            chats = engine_empty_state.fetch_recent_engine_chats(
+                object(), self.user, now=self.NOW,
+            )
+        self.assertEqual(chats, [])
+        self.assertEqual(summarize_mock.call_count, 1)
+
+        paths.clear()
+        with patch.object(engine_empty_state, "_engine_get", side_effect=fake_get), \
+                patch.object(
+                    engine_empty_state, "summarize_engine_messages",
+                    side_effect=AssertionError("failure should be cached"),
+                ):
+            chats = engine_empty_state.fetch_recent_engine_chats(
+                object(), self.user, now=self.NOW,
+            )
+        self.assertEqual(chats, [])
+        self.assertEqual(paths, ["v0/conversations"])
+
+    def test_message_page_cap_returns_none_when_truncated(self):
+        def fake_get(request, path, params=None):
+            offset = (params or {}).get("offset", 0)
+            return {"items": [], "next": offset + 100}
+
+        with patch.object(engine_empty_state, "_engine_get", side_effect=fake_get):
+            turns = engine_empty_state._load_engine_messages(
+                object(), "conv-engine-1", message_count=5000,
+            )
+        self.assertIsNone(turns)
+
+    def test_conversations_outside_window_are_ignored(self):
+        old = self._listing()
+        old["items"][0]["modifiedAt"] = "2026-12-01T10:00:00.000Z"
+        with patch.object(engine_empty_state, "_engine_get", return_value=old), \
+                patch.object(
+                    engine_empty_state, "summarize_engine_messages",
+                    side_effect=AssertionError("old chat must not summarize"),
+                ):
+            chats = engine_empty_state.fetch_recent_engine_chats(
+                object(), self.user, now=self.NOW,
+            )
+        self.assertEqual(chats, [])
+
+
+@override_settings(CACHES=TEST_CACHES)
+class GetEmptyStatePayloadEngineTests(TestCase):
+    NOW = datetime(2026, 12, 21, 18, 0, tzinfo=UTC)
+
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="president",
+            password="pw",
+            first_name="John",
+            last_name="President",
+        )
+
+    def test_personalizes_from_engine_conversation(self):
+        chat = SimpleNamespace(
+            id="conv-engine-1",
+            topic="Linear Algebra",
+            gist="reviewing eigenvalue problems",
+            suggestions=["Quiz me on eigenvalues"],
+            resumable=True,
+            last_message_at=self.NOW - timedelta(hours=2),
+            updated_at=self.NOW - timedelta(hours=2),
+        )
+        request = object()
+        with patch(
+            "pwanimate.services.engine_empty_state.fetch_recent_engine_chats",
+            return_value=[chat],
+        ) as fetch_mock:
+            payload = empty_state.get_empty_state_payload(
+                self.user,
+                timezone_name="UTC",
+                now=self.NOW,
+                engine_request=request,
+            )
+
+        fetch_mock.assert_called_once()
+        self.assertEqual(payload["mode"], "personalized")
+        self.assertEqual(payload["topic"], "Linear Algebra")
+        self.assertIn("Linear Algebra", payload["headline"])
+        self.assertEqual(payload["continue_chat_id"], "conv-engine-1")
+        self.assertEqual(
+            payload["suggestions"][0]["text"], "Quiz me on eigenvalues",
+        )
+        prefs = self.user.pwanimate_preferences
+        self.assertEqual(prefs.empty_state_visit_count, 1)
+        self.assertTrue(prefs.empty_state_last_shown)
+
+    def test_personalize_home_false_skips_engine_fetch(self):
+        from pwanimate.services.preferences import PwanimatePreferenceService
+
+        prefs = PwanimatePreferenceService.get_or_create_preferences(self.user)
+        prefs.personalize_home = False
+        prefs.save()
+        cache.clear()
+
+        with patch(
+            "pwanimate.services.engine_empty_state.fetch_recent_engine_chats",
+        ) as fetch_mock:
+            payload = empty_state.get_empty_state_payload(
+                self.user,
+                timezone_name="UTC",
+                now=self.NOW,
+                engine_request=object(),
+            )
+        fetch_mock.assert_not_called()
+        self.assertEqual(payload["mode"], "starters")
+        self.assertEqual(payload["headline"], "What are we working on?")
+
+    def test_engine_fetch_error_falls_back_to_starters(self):
+        with patch(
+            "pwanimate.services.engine_empty_state.fetch_recent_engine_chats",
+            side_effect=RuntimeError("engine down"),
+        ):
+            payload = empty_state.get_empty_state_payload(
+                self.user,
+                timezone_name="UTC",
+                now=self.NOW,
+                engine_request=object(),
+            )
+        self.assertEqual(payload["mode"], "starters")

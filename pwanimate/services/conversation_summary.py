@@ -160,6 +160,45 @@ def _transcript(messages: List[PwanimateMessage]) -> str:
     return "\n".join(lines)[-12000:]
 
 
+def _generate_summary(
+    messages: List[Any],
+    gateway: Optional[AIGateway],
+    label: Any,
+) -> Optional[Dict[str, Any]]:
+    """Run the summary prompt against a validated transcript; None on failure."""
+    ai_gateway = gateway or AIGateway()
+    transcript = _transcript(messages)
+    prompt = _PROMPT_TEMPLATE.format(transcript=transcript)
+
+    for attempt in range(2):
+        try:
+            response = ai_gateway.generate(LLMRequest(
+                task="conversational",
+                messages=[ChatMessage(role="user", content=prompt)],
+                system_instruction=_SYSTEM_INSTRUCTION,
+                temperature=0.2,
+                # Reasoning-capable fallback models need room for hidden
+                # reasoning tokens before emitting the small JSON payload;
+                # 400 can exhaust the budget without any visible content.
+                max_tokens=1024,
+            ))
+        except Exception:
+            logger.warning(
+                "Empty-state summary generation failed for conversation %s (attempt %s)",
+                label, attempt + 1, exc_info=True,
+            )
+            continue
+        parsed = _parse_json_object(getattr(response, "content", "") or "")
+        validated = validate_summary_payload(parsed) if parsed is not None else None
+        if validated is not None:
+            return validated
+        logger.info(
+            "Empty-state summary payload rejected for conversation %s (attempt %s)",
+            label, attempt + 1,
+        )
+    return None
+
+
 def summarize_conversation(
     conversation: PwanimateConversation,
     gateway: Optional[AIGateway] = None,
@@ -194,40 +233,36 @@ def summarize_conversation(
         _store("", "", [], False)
         return True
 
-    ai_gateway = gateway or AIGateway()
-    transcript = _transcript(messages)
-    prompt = _PROMPT_TEMPLATE.format(transcript=transcript)
-
-    for attempt in range(2):
-        try:
-            response = ai_gateway.generate(LLMRequest(
-                task="conversational",
-                messages=[ChatMessage(role="user", content=prompt)],
-                system_instruction=_SYSTEM_INSTRUCTION,
-                temperature=0.2,
-                max_tokens=400,
-            ))
-        except Exception:
-            logger.warning(
-                "Empty-state summary generation failed for conversation %s (attempt %s)",
-                conversation.pk, attempt + 1, exc_info=True,
-            )
-            continue
-        parsed = _parse_json_object(getattr(response, "content", "") or "")
-        validated = validate_summary_payload(parsed) if parsed is not None else None
-        if validated is not None:
-            _store(
-                validated["topic"],
-                validated["gist"],
-                validated["suggestions"],
-                validated["resumable"],
-            )
-            return True
-        logger.info(
-            "Empty-state summary payload rejected for conversation %s (attempt %s)",
-            conversation.pk, attempt + 1,
+    validated = _generate_summary(messages, gateway, conversation.pk)
+    if validated is not None:
+        _store(
+            validated["topic"],
+            validated["gist"],
+            validated["suggestions"],
+            validated["resumable"],
         )
+        return True
 
     # Two strikes: never store invalid copy; mark non-resumable instead.
     _store("", "", [], False)
     return False
+
+
+def summarize_engine_messages(
+    messages: List[Any],
+    gateway: Optional[AIGateway] = None,
+    label: Any = "engine conversation",
+) -> Optional[Dict[str, Any]]:
+    """
+    Summarize engine-store messages (``.role`` / ``.content``, oldest first).
+
+    The engine transcript is not stored in Django, so callers cache the
+    returned payload themselves. Returns a definitive non-resumable summary
+    when there are fewer than MIN_USER_MESSAGES turns, or ``None`` when model
+    generation/validation failed transiently and should be retried later.
+    """
+    window = list(messages)[-MESSAGE_WINDOW:]
+    user_messages = sum(1 for m in window if getattr(m, "role", "") == "user")
+    if user_messages < MIN_USER_MESSAGES or not window:
+        return {"topic": "", "gist": "", "suggestions": [], "resumable": False}
+    return _generate_summary(window, gateway, label)
