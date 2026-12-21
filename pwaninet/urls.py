@@ -328,6 +328,9 @@ urlpatterns = [
     path('api/v1/workspace/', include('workspace.api')),
     path('api/v1/oauth/', include('users.api_oauth')),
     path('api/v1/settings/', include('users.api_settings')),
+    # SP-ADMIN-01: staff-only Spark Engine admin BFF — must precede the
+    # generic /api/v1/admin/ include so 'spark/' resolves here first.
+    path('api/v1/admin/spark/', include('pwanimate.api.spark_admin')),
     path('api/v1/admin/', include('admin_dashboard.api')),
     path('api/v1/ops/', include('ops.api')),
     path('api/v1/search/', include('search.api_urls')),

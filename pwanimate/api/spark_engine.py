@@ -407,6 +407,15 @@ class SparkEngineProxyView(APIView):
     def _handle(self, request, path: str):
         if not _engine_enabled():
             return _unavailable()
+        # SP-ADMIN-01: /v0/admin/* is a separate staff-only surface with
+        # its own admin-scoped assertions (spark_admin.py). User-scoped
+        # assertions must never reach it through this catch-all proxy.
+        if (path or '').strip('/').split('/')[0] == 'admin':
+            return Response(
+                {'error': {'code': 'forbidden',
+                           'message': 'administrative engine endpoints '
+                                      'require the admin workspace'}},
+                status=status.HTTP_403_FORBIDDEN)
         try:
             upstream_path = self._upstream_path(path)
         except DelegationError:

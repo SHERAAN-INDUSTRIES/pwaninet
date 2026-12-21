@@ -107,6 +107,7 @@ class EventTypes(Enum):
     ADMIN_FEEDBACK_REPLIED = "admin.feedback.replied"
     ADMIN_FEEDBACK_SUBMITTED = "admin.feedback.submitted"
     ADMIN_MODEL_TOGGLED = "admin.model.toggled"
+    ADMIN_SPARK_API_ACCESSED = "admin.spark.api.accessed"
     
     # Security Events
     SECURITY_LOGIN_DETECTED = "security.login.detected"
@@ -219,6 +220,7 @@ class EventActions(Enum):
     BLOCKED = "blocked"
     ENABLED = "enabled"
     DISABLED = "disabled"
+    ACCESSED = "accessed"
     
     @classmethod
     def get_all_actions(cls):
