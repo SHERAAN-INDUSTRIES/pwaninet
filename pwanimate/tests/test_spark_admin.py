@@ -231,6 +231,63 @@ class SparkAdminBffTests(TestCase):
         self.assertEqual(kwargs['metadata']['endpoint'],
                          'v0/admin/models/availability')
 
+    def test_providers_post_forwards_admin_config_scope_and_body(self):
+        """SP-PROV-01/02: provider state/verify POSTs mint admin:config."""
+        self.client.force_authenticate(self.staff)
+        captured = {}
+
+        def fake_post(url, **kwargs):
+            captured['url'] = url
+            captured['headers'] = kwargs['headers']
+            captured['data'] = kwargs.get('data')
+            return SimpleNamespace(
+                status_code=200,
+                content=b'{"provider": {"enabled": false}}',
+                headers={'Content-Type': 'application/json'},
+            )
+
+        url = '/api/v1/admin/spark/v0/providers/groq/state'
+        with mock.patch.object(spark_engine._ENGINE_SESSION, 'post',
+                               side_effect=fake_post), \
+                mock.patch(
+                    'notifications.events.publisher.EventPublisher.publish'
+                ) as publish:
+            res = self.client.post(
+                url, {'enabled': False}, format='json')
+
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(captured['url'],
+                         'http://engine.test:3100/v0/admin/providers/'
+                         'groq/state')
+        self.assertEqual(json.loads(captured['data']), {'enabled': False})
+        meta = _decode_meta(captured['headers'])
+        self.assertEqual(meta['admin']['aud'], 'spark-admin')
+        self.assertEqual(meta['admin']['scope'],
+                         'admin:read admin:config')
+        self.assertNotIn('delegation', meta)
+        kwargs = publish.call_args.kwargs
+        self.assertEqual(kwargs['metadata']['method'], 'POST')
+        self.assertEqual(kwargs['metadata']['endpoint'],
+                         'v0/admin/providers/groq/state')
+
+    def test_providers_verify_post_is_forwarded(self):
+        """The verify subtree is part of the providers mutation surface."""
+        self.client.force_authenticate(self.staff)
+        captured = {}
+
+        def fake_post(url, **kwargs):
+            captured['url'] = url
+            return _upstream_ok(b'{"verification": {"overall": "verified"}}')
+
+        with mock.patch.object(spark_engine._ENGINE_SESSION, 'post',
+                               side_effect=fake_post):
+            res = self.client.post(
+                '/api/v1/admin/spark/v0/providers/groq/verify',
+                {'includeInference': False}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(captured['url'].endswith(
+            '/v0/admin/providers/groq/verify'))
+
     def test_models_post_denies_non_staff_and_non_models_paths(self):
         self.client.force_authenticate(self.user)
         res = self.client.post(

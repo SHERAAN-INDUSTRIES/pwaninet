@@ -254,12 +254,13 @@ class SparkAdminProxyView(APIView):
         if not spark_engine._engine_enabled():
             return _unavailable()
         upstream_path = _admin_upstream_path(path)
-        # Mutations are confined to the family-configuration and
-        # model-availability subtrees — the engine enforces the
-        # admin:config / admin:models scopes independently, this is
-        # defense-in-depth at the BFF boundary.
+        # Mutations are confined to the family-configuration,
+        # model-availability and provider-administration subtrees — the
+        # engine enforces the admin:config / admin:models scopes
+        # independently, this is defense-in-depth at the BFF boundary.
         if not (upstream_path.startswith('v0/admin/families/')
-                or upstream_path.startswith('v0/admin/models/')):
+                or upstream_path.startswith('v0/admin/models/')
+                or upstream_path.startswith('v0/admin/providers/')):
             return Response(
                 {'error': {'code': 'not_found', 'message': 'not found'}},
                 status=status.HTTP_404_NOT_FOUND)
