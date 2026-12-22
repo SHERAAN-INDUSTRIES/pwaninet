@@ -72,7 +72,8 @@ def _admin_get_scope(upstream_path: str) -> str:
 def _admin_post_scope(upstream_path: str) -> str:
     """Scope set for a POST forward — each mutation subtree mints its
     own dedicated scope; the engine enforces it independently."""
-    if upstream_path.startswith('v0/admin/models/'):
+    if (upstream_path.startswith('v0/admin/models/')
+            or upstream_path.startswith('v0/admin/playground/')):
         return f'{ADMIN_READ_SCOPE} {ADMIN_MODELS_SCOPE}'
     return f'{ADMIN_READ_SCOPE} {ADMIN_CONFIG_SCOPE}'
 
@@ -105,8 +106,8 @@ def _admin_assertion_headers(request, scope: str = ADMIN_READ_SCOPE) -> dict:
     mints a new nonce/expiry/signature. No ``delegation`` claim is
     included: admin operations never act as the user toward Vasto.
     ``scope`` is chosen per method/path: ``admin:read`` for GET,
-    ``admin:read admin:config`` for family-config POSTs and
-    ``admin:read admin:models`` for model-availability POSTs — the
+    ``admin:read admin:config`` for family-config/provider POSTs and
+    ``admin:read admin:models`` for model and playground POSTs — the
     engine enforces each mutation scope independently of this BFF.
     """
     user = request.user
@@ -255,12 +256,14 @@ class SparkAdminProxyView(APIView):
             return _unavailable()
         upstream_path = _admin_upstream_path(path)
         # Mutations are confined to the family-configuration,
-        # model-availability and provider-administration subtrees — the
-        # engine enforces the admin:config / admin:models scopes
-        # independently, this is defense-in-depth at the BFF boundary.
+        # model-availability, provider-administration and playground
+        # subtrees — the engine enforces the admin:config /
+        # admin:models scopes independently, this is defense-in-depth
+        # at the BFF boundary.
         if not (upstream_path.startswith('v0/admin/families/')
                 or upstream_path.startswith('v0/admin/models/')
-                or upstream_path.startswith('v0/admin/providers/')):
+                or upstream_path.startswith('v0/admin/providers/')
+                or upstream_path.startswith('v0/admin/playground/')):
             return Response(
                 {'error': {'code': 'not_found', 'message': 'not found'}},
                 status=status.HTTP_404_NOT_FOUND)

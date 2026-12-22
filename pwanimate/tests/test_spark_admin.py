@@ -288,6 +288,67 @@ class SparkAdminBffTests(TestCase):
         self.assertTrue(captured['url'].endswith(
             '/v0/admin/providers/groq/verify'))
 
+    def test_playground_post_forwards_models_scope_and_body(self):
+        """SP-PLAY-01: playground mutations mint admin:models."""
+        self.client.force_authenticate(self.staff)
+        captured = {}
+
+        def fake_post(url, **kwargs):
+            captured['url'] = url
+            captured['headers'] = kwargs['headers']
+            captured['data'] = kwargs.get('data')
+            return SimpleNamespace(
+                status_code=201,
+                content=b'{"session": {"id": "pgs-1"}}',
+                headers={'Content-Type': 'application/json'},
+            )
+
+        url = '/api/v1/admin/spark/v0/playground/sessions'
+        with mock.patch.object(spark_engine._ENGINE_SESSION, 'post',
+                               side_effect=fake_post), \
+                mock.patch(
+                    'notifications.events.publisher.EventPublisher.publish'
+                ) as publish:
+            res = self.client.post(
+                url,
+                {'providerId': 'openrouter', 'modelId': 'gpt-5'},
+                format='json')
+
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(captured['url'],
+                         'http://engine.test:3100/v0/admin/playground/sessions')
+        self.assertEqual(
+            json.loads(captured['data']),
+            {'providerId': 'openrouter', 'modelId': 'gpt-5'})
+        meta = _decode_meta(captured['headers'])
+        self.assertEqual(meta['admin']['scope'],
+                         'admin:read admin:models')
+        self.assertNotIn('delegation', meta)
+        kwargs = publish.call_args.kwargs
+        self.assertEqual(kwargs['metadata']['method'], 'POST')
+        self.assertEqual(kwargs['metadata']['endpoint'],
+                         'v0/admin/playground/sessions')
+
+    def test_playground_get_forwards_with_admin_read(self):
+        """SP-PLAY-01: playground reads ride the ordinary admin:read GET."""
+        self.client.force_authenticate(self.staff)
+        captured = {}
+
+        def fake_get(url, **kwargs):
+            captured['url'] = url
+            captured['headers'] = kwargs['headers']
+            return _upstream_ok(b'{"models": []}')
+
+        with mock.patch.object(spark_engine._ENGINE_SESSION, 'get',
+                               side_effect=fake_get):
+            res = self.client.get(
+                '/api/v1/admin/spark/v0/playground/models')
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(captured['url'].endswith(
+            '/v0/admin/playground/models'))
+        meta = _decode_meta(captured['headers'])
+        self.assertEqual(meta['admin']['scope'], 'admin:read')
+
     def test_models_post_denies_non_staff_and_non_models_paths(self):
         self.client.force_authenticate(self.user)
         res = self.client.post(
