@@ -360,6 +360,38 @@ class OpsVops02Tests(TestCase):
             f'{BASE}/services/django-hosted/actions/restart/')
         self.assertEqual(r.status_code, 401)
 
+    def test_action_csrf_rejection_is_json(self):
+        """CELERY-API-01: a missing/invalid CSRF token must produce the
+        structured JSON envelope — never Django's technical 403 HTML —
+        on every layer (middleware failure view or the ops view check)."""
+        user = self._user('mgrcsrf', ops=True, manage=True)
+        c = Client(enforce_csrf_checks=True)
+        c.force_login(user)
+        r = c.post(
+            f'{BASE}/services/django-hosted/actions/start/',
+            data='{}', content_type='application/json')
+        self.assertEqual(r.status_code, 403)
+        self.assertIn('application/json', r['Content-Type'])
+        self.assertEqual(r.json()['error']['code'], 'csrf_failed')
+
+    def test_csrf_failure_view_contract(self):
+        """The wired CSRF_FAILURE_VIEW returns JSON for /api/ paths and
+        delegates to Django's HTML default elsewhere."""
+        from django.test import RequestFactory
+        from pwaninet.api_errors import csrf_failure
+
+        request = RequestFactory().post('/api/v1/ops/services/x/actions/start/')
+        response = csrf_failure(request, reason='CSRF token missing.')
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('application/json', response['Content-Type'])
+        self.assertEqual(
+            json.loads(response.content)['error']['code'], 'csrf_failed')
+
+        html_request = RequestFactory().post('/dashboard/')
+        html_response = csrf_failure(html_request, reason='CSRF token missing.')
+        self.assertIn('text/html', html_response['Content-Type'])
+
+
     def test_action_status_syncs_audit(self):
         from ops.models import OpsActionRecord
         OpsActionRecord.objects.create(

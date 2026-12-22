@@ -219,6 +219,9 @@ SESSION_COOKIE_SECURE = False  # Set to True in production with HTTPS
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SECURE = False  # Set to True in production with HTTPS
 CSRF_COOKIE_HTTPONLY = False  # Must be False so JS can read the csrftoken cookie for AJAX requests
+# /api/* CSRF rejections return the structured JSON envelope instead of
+# Django's technical 403 HTML page (pwaninet.api_errors.csrf_failure).
+CSRF_FAILURE_VIEW = 'pwaninet.api_errors.csrf_failure'
 
 # Two-Factor Authentication (2FA / TOTP) and Recovery Codes
 MFA_ENCRYPTION_KEY = os.environ.get('MFA_ENCRYPTION_KEY', None)
