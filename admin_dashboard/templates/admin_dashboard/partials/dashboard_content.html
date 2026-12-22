@@ -8,11 +8,6 @@
       <p class="adw-page-sub">Platform activity, safety and support at a glance.</p>
     </div>
     <div class="adw-page-actions">
-      <a href="{% url 'admin_dashboard:ai_models' %}"
-         class="adw-btn" hx-get="{% url 'admin_dashboard:ai_models' %}"
-         hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true">
-        <i aria-hidden="true" data-lucide="cpu" class="vasto-icon vasto-icon--sm"></i> Models
-      </a>
       <a href="{% url 'admin_dashboard:feedback_inbox' %}"
          class="adw-btn adw-btn-primary" hx-get="{% url 'admin_dashboard:feedback_inbox' %}"
          hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true">

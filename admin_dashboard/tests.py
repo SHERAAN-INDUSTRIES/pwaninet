@@ -139,7 +139,7 @@ class CommandCenterRouteTests(TestCase):
 
     # -- staff reach every page, wrapped in the workspace shell -------------
     def test_staff_can_open_all_new_pages(self):
-        for name in ('dashboard_home', 'ai_providers', 'ai_models', 'ai_usage'):
+        for name in ('dashboard_home',):
             with self.subTest(route=name):
                 response = self.staff_client.get(reverse(f'admin_dashboard:{name}'))
                 self.assertEqual(response.status_code, 200)
@@ -147,22 +147,9 @@ class CommandCenterRouteTests(TestCase):
                 self.assertIn('admin-workspace', content)
                 self.assertIn('adw-active', content)
 
-    def test_staff_usage_page_accepts_day_ranges(self):
-        for days in (7, 30, 90):
-            with self.subTest(days=days):
-                response = self.staff_client.get(
-                    reverse('admin_dashboard:ai_usage'), {'days': days}
-                )
-                self.assertEqual(response.status_code, 200)
-        # unknown ranges fall back to 30 rather than 500ing
-        response = self.staff_client.get(
-            reverse('admin_dashboard:ai_usage'), {'days': 'banana'}
-        )
-        self.assertEqual(response.status_code, 200)
-
     def test_new_pages_render_hx_navigation_partial(self):
         response = self.staff_client.get(
-            reverse('admin_dashboard:ai_models'), HTTP_HX_REQUEST='true'
+            reverse('admin_dashboard:dashboard_home'), HTTP_HX_REQUEST='true'
         )
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
@@ -174,34 +161,26 @@ class CommandCenterRouteTests(TestCase):
 
     # -- non-staff are redirected per route --------------------------------
     def test_regular_user_is_redirected_on_every_new_route(self):
-        for name in ('dashboard_home', 'ai_providers', 'ai_models', 'ai_usage'):
+        for name in ('dashboard_home',):
             with self.subTest(route=name):
                 response = self.regular_client.get(reverse(f'admin_dashboard:{name}'))
                 self.assertEqual(response.status_code, 302)
                 self.assertIn('login', response['Location'])
 
     def test_anonymous_user_is_redirected_on_every_new_route(self):
-        for name in ('dashboard_home', 'ai_providers', 'ai_models', 'ai_usage'):
+        for name in ('dashboard_home',):
             with self.subTest(route=name):
                 response = self.anon_client.get(reverse(f'admin_dashboard:{name}'))
                 self.assertEqual(response.status_code, 302)
                 self.assertIn('login', response['Location'])
 
-    def test_regular_user_cannot_post_toggle(self):
-        response = self.regular_client.post(
-            reverse('admin_dashboard:toggle_model'),
-            {'provider': 'mock', 'model_id': 'x', 'active': '1'},
-        )
-        self.assertEqual(response.status_code, 302)
-        self.assertIn('login', response['Location'])
-
-    def test_anonymous_user_cannot_post_toggle(self):
-        response = self.anon_client.post(
-            reverse('admin_dashboard:toggle_model'),
-            {'provider': 'mock', 'model_id': 'x', 'active': '1'},
-        )
-        self.assertEqual(response.status_code, 302)
-        self.assertIn('login', response['Location'])
+    def test_retired_ai_console_routes_return_404(self):
+        """Legacy Pwanimate AI admin was retired for the Spark Engine admin."""
+        for path in ('/dashboard/ai/providers/', '/dashboard/ai/models/',
+                     '/dashboard/ai/models/toggle/', '/dashboard/ai/usage/'):
+            with self.subTest(path=path):
+                response = self.staff_client.get(path)
+                self.assertEqual(response.status_code, 404)
 
     def test_staff_can_reach_user_logins_and_admin_manager(self):
         for name in ('user_logins', 'admin_manager'):
@@ -285,86 +264,6 @@ class CommandCenterRouteTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertFalse(UserSession.objects.filter(user=target).exists())
 
-    # -- the kill switch itself ---------------------------------------------
-    def test_toggle_requires_post(self):
-        response = self.staff_client.get(reverse('admin_dashboard:toggle_model'))
-        self.assertEqual(response.status_code, 400)
-
-    def test_toggle_flips_registered_model(self):
-        from pwanimate.billing.models import ModelOffering
-
-        offering = ModelOffering.objects.create(
-            key='mock:unit-test-model',
-            provider='mock',
-            model_id='unit-test-model',
-            display_name='Unit Test Model',
-        )
-        self.assertTrue(offering.is_active)
-
-        url = reverse('admin_dashboard:toggle_model')
-
-        # disable
-        response = self.staff_client.post(
-            url, {'provider': 'mock', 'model_id': 'unit-test-model', 'active': '0'}
-        )
-        self.assertEqual(response.status_code, 302)
-        offering.refresh_from_db()
-        self.assertFalse(offering.is_active)
-
-        # the switch publishes an audit event through the platform registry
-        from notifications.models import PlatformEvent
-        self.assertTrue(
-            PlatformEvent.objects.filter(
-                event_type='admin.model.toggled', target_id='mock:unit-test-model'
-            ).exists()
-        )
-
-        # re-enable
-        response = self.staff_client.post(
-            url, {'provider': 'mock', 'model_id': 'unit-test-model', 'active': '1'}
-        )
-        self.assertEqual(response.status_code, 302)
-        offering.refresh_from_db()
-        self.assertTrue(offering.is_active)
-
-    def test_toggle_hx_request_rerenders_models_content(self):
-        from pwanimate.billing.models import ModelOffering
-
-        offering = ModelOffering.objects.create(
-            key='mock:hx-toggle-model', provider='mock', model_id='hx-toggle-model'
-        )
-        response = self.staff_client.post(
-            reverse('admin_dashboard:toggle_model'),
-            {'provider': 'mock', 'model_id': 'hx-toggle-model', 'active': '0'},
-            HTTP_HX_REQUEST='true',
-        )
-        self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-        self.assertIn('id="admin-workspace"', content)
-        self.assertIn('Disabled', content)
-        offering.refresh_from_db()
-        self.assertFalse(offering.is_active)
-
-    def test_toggle_refuses_unregistered_model(self):
-        from pwanimate.billing.models import ModelOffering
-
-        response = self.staff_client.post(
-            reverse('admin_dashboard:toggle_model'),
-            {'provider': 'mock', 'model_id': 'never-registered', 'active': '1'},
-        )
-        self.assertEqual(response.status_code, 302)
-        self.assertFalse(
-            ModelOffering.objects.filter(
-                provider='mock', model_id='never-registered'
-            ).exists()
-        )
-
-    def test_models_page_marks_unregistered_models_not_toggleable(self):
-        response = self.staff_client.get(reverse('admin_dashboard:ai_models'))
-        self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-        self.assertIn('seed_model_registry', content)
-
 
 class AdminJsonApiTests(TestCase):
     """VADM-01: /api/v1/admin/* JSON contracts for the React workspace.
@@ -413,16 +312,14 @@ class AdminJsonApiTests(TestCase):
 
     # -- gates ---------------------------------------------------------------
     def test_anonymous_gets_401_on_workspace_endpoints(self):
-        for path in ('workspace/', 'overview/', 'documents/', 'ai/providers/',
-                     'ai/models/', 'ai/usage/', 'logins/', 'admins/', 'feedback/'):
+        for path in ('workspace/', 'overview/', 'documents/', 'logins/', 'admins/', 'feedback/'):
             with self.subTest(path=path):
                 response = self._get(self.anon_client, path)
                 self.assertEqual(response.status_code, 401)
                 self.assertEqual(response.json()['error']['code'], 'authentication_required')
 
     def test_non_staff_gets_403(self):
-        for path in ('workspace/', 'overview/', 'documents/', 'ai/providers/',
-                     'ai/models/', 'ai/usage/', 'logins/', 'admins/', 'feedback/'):
+        for path in ('workspace/', 'overview/', 'documents/', 'logins/', 'admins/', 'feedback/'):
             with self.subTest(path=path):
                 response = self._get(self.regular_client, path)
                 self.assertEqual(response.status_code, 403)
@@ -457,38 +354,6 @@ class AdminJsonApiTests(TestCase):
         for key in ('summary', 'tabs', 'rows', 'page', 'status_choices',
                     'visibility_choices', 'sort_options'):
             self.assertIn(key, data)
-
-    # -- model toggle ----------------------------------------------------------
-    def test_toggle_requires_staff_and_post(self):
-        response = self.regular_client.post(
-            '/api/v1/admin/ai/models/toggle/',
-            data=json.dumps({'provider': 'mock', 'model_id': 'x', 'active': True}),
-            content_type='application/json',
-        )
-        self.assertEqual(response.status_code, 403)
-        response = self._get(self.staff_client, 'ai/models/toggle/')
-        self.assertEqual(response.status_code, 405)
-
-    def test_toggle_flips_registered_model(self):
-        from pwanimate.billing.models import ModelOffering
-        offering = ModelOffering.objects.create(
-            key='mock:api-toggle', provider='mock', model_id='api-toggle',
-        )
-        response = self._post(self.staff_client, 'ai/models/toggle/', {
-            'provider': 'mock', 'model_id': 'api-toggle', 'active': False,
-        })
-        self.assertEqual(response.status_code, 200)
-        offering.refresh_from_db()
-        self.assertFalse(offering.is_active)
-        payload = response.json()
-        self.assertIn('models', payload)
-
-    def test_toggle_refuses_unregistered(self):
-        response = self._post(self.staff_client, 'ai/models/toggle/', {
-            'provider': 'mock', 'model_id': 'never-registered', 'active': True,
-        })
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json()['error']['code'], 'not_registered')
 
     # -- session revocation ----------------------------------------------------
     def test_non_superuser_cannot_revoke(self):

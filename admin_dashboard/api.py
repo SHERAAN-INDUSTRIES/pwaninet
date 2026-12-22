@@ -192,33 +192,6 @@ def _document_row_json(row):
     }
 
 
-def _model_catalog_json(row):
-    return {
-        'provider': row['provider'],
-        'provider_label': row['provider_label'],
-        'model_id': row['model_id'],
-        'engines': row['engines'],
-        'primary_of': row['primary_of'],
-        'in_global_chain': row['in_global_chain'],
-        'in_ladder': row['in_ladder'],
-        'registered': row['registered'],
-        'disabled': row['disabled'],
-        'rate_limited': row['rate_limited'],
-        'cooldown_remaining': row['cooldown_remaining'],
-        'configured': row['configured'],
-        'key_detail': row['key_detail'],
-        'status': row['status'],
-        'status_label': row['status_label'],
-        'min_tier': row['min_tier'].pk if row.get('min_tier') else None,
-        'min_tier_name': row['min_tier_name'],
-        'cost_class': row['cost_class'],
-        'toggleable': row['toggleable'],
-        'usage_tokens': row.get('usage_tokens') or 0,
-        'usage_requests': row.get('usage_requests') or 0,
-        'usage_users': row.get('usage_users') or 0,
-        'usage_last_used': _iso(row.get('usage_last_used')),
-        'usage_share': row.get('usage_share') or 0,
-    }
 
 
 # --------------------------------------------------------------------------- workspace shell
@@ -331,132 +304,6 @@ def reindex_document(request, document_id):
             f"(v{ver.version_number}, task {task})."
         ),
     })
-
-
-# --------------------------------------------------------------------------- AI console
-@require_GET
-def ai_providers(request):
-    denied = _staff_gate(request)
-    if denied is not None:
-        return denied
-    provider_rows = services.provider_health()
-    llm_chain = services.fallback_chain_rows('PWANIMATE_LLM_FALLBACK_CHAIN')
-    vision_chain = services.fallback_chain_rows('PWANIMATE_VISION_FALLBACK_CHAIN')
-    quota = services.quota_status()
-    return _json({
-        'providers': provider_rows,
-        'engines': services.engine_health(),
-        'llm_chain': llm_chain,
-        'vision_chain': vision_chain,
-        'quota': quota,
-        'providers_ready': sum(1 for p in provider_rows if p['configured']),
-        'providers_missing': sum(1 for p in provider_rows if p['state'] == 'not_configured'),
-        'rungs_limited': sum(1 for p in provider_rows for e in p['models'] if e['rate_limited']),
-        'rungs_total': sum(len(p['models']) for p in provider_rows),
-    })
-
-
-def _models_payload():
-    catalog = services.model_catalog()
-    usage = services.model_usage_map(days=30)
-    max_tokens = 0
-    for row in catalog:
-        record = usage.get((row['provider'], row['model_id'])) or {}
-        row['usage_tokens'] = record.get('total') or 0
-        row['usage_requests'] = record.get('requests') or 0
-        row['usage_users'] = record.get('users') or 0
-        row['usage_last_used'] = record.get('last_used')
-        max_tokens = max(max_tokens, row['usage_tokens'])
-    for row in catalog:
-        row['usage_share'] = round(100.0 * row['usage_tokens'] / max_tokens, 1) if max_tokens else 0
-    return {
-        'models': [_model_catalog_json(row) for row in catalog],
-        'usage_days': 30,
-        'max_usage_tokens': max_tokens,
-        'registry': services.registry_health(),
-        'model_counts': services.ops_summary().get('model_counts', {}),
-        'model_total': services.ops_summary().get('model_total', 0),
-    }
-
-
-@require_GET
-def ai_models(request):
-    denied = _staff_gate(request)
-    if denied is not None:
-        return denied
-    return _json(_models_payload())
-
-
-@require_POST
-def toggle_model(request):
-    """Switch a registered model on/off. POST-only, staff-only (as HTML)."""
-    denied = _staff_gate(request)
-    if denied is not None:
-        return denied
-    data = _body(request)
-    provider = (data.get('provider') or '').strip().lower()
-    model_id = (data.get('model_id') or '').strip()
-    raw_active = data.get('active')
-    activate = raw_active in (True, 1, '1', 'true', 'on')
-
-    if not provider or not model_id:
-        offering, error = None, 'not_registered'
-    else:
-        offering, error = services.set_model_active(provider, model_id, activate)
-
-    if error:
-        return _error(
-            'not_registered',
-            f'{model_id} is not in the model registry — register it with '
-            '`python manage.py seed_model_registry` before switching it.',
-            status=409,
-        )
-
-    from notifications.events.publisher import EventPublisher
-    from notifications.events.registry import EventActions, EventSources, EventTypes
-    EventPublisher.publish(
-        event_type=EventTypes.ADMIN_MODEL_TOGGLED.value,
-        source=EventSources.ADMIN.value,
-        action=(EventActions.ENABLED.value if activate else EventActions.DISABLED.value),
-        target_type='ModelOffering',
-        target_id=f'{provider}:{model_id}',
-        actor=request.user,
-        context_type='Model',
-        context_id=f'{provider}:{model_id}',
-        metadata={
-            'provider': provider,
-            'model_id': model_id,
-            'is_active': activate,
-        },
-    )
-    return _json({
-        'state': 'toggled',
-        'message': (
-            f'{model_id} {"enabled" if activate else "disabled"}. '
-            'Registry caches refresh within 60 seconds across workers.'
-        ),
-        'models': _models_payload(),
-    })
-
-
-@require_GET
-def ai_usage(request):
-    denied = _staff_gate(request)
-    if denied is not None:
-        return denied
-    try:
-        days = int(request.GET.get('days', 30))
-    except (TypeError, ValueError):
-        days = 30
-    if days not in (7, 30, 90):
-        days = 30
-    usage = services.token_usage(days=days)
-    payload = dict(usage)
-    payload['start'] = usage['start'].isoformat() if usage.get('start') else None
-    payload['by_model'] = [
-        {**row, 'last_used': _iso(row.get('last_used'))} for row in usage['by_model']
-    ]
-    return _json(payload)
 
 
 # --------------------------------------------------------------------------- governance
@@ -734,10 +581,6 @@ urlpatterns = [
     path('overview/', overview, name='overview'),
     path('documents/', documents, name='documents'),
     path('documents/<int:document_id>/reindex/', reindex_document, name='reindex_document'),
-    path('ai/providers/', ai_providers, name='ai_providers'),
-    path('ai/models/', ai_models, name='ai_models'),
-    path('ai/models/toggle/', toggle_model, name='toggle_model'),
-    path('ai/usage/', ai_usage, name='ai_usage'),
     path('logins/', user_logins, name='user_logins'),
     path('admins/', admins, name='admins'),
     path('admins/<int:user_id>/revoke-sessions/', revoke_user_sessions, name='revoke_user_sessions'),

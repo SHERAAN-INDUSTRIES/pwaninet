@@ -8,16 +8,6 @@
 {% endcomment %}
 {% url 'admin_dashboard:dashboard_home' as url_overview %}
 {% url 'admin_dashboard:documents' as url_documents %}
-{% url 'admin_dashboard:ai_providers' as url_providers %}
-{% url 'admin_dashboard:ai_models' as url_models %}
-{% url 'admin_dashboard:ai_usage' as url_usage %}
-{% url 'admin_dashboard:feedback_inbox' as url_inbox %}
-
-<div class="adw-rail" id="adwRail">
-  <div class="adw-rail-head">
-    <a href="{% url 'posts:home' %}" class="adw-back" data-bypass-htmx="true" hx-boost="false" title="Back to vasto">
-      <i aria-hidden="true" data-lucide="arrow-left" class="vasto-icon vasto-icon--sm"></i><span>vasto</span>
-    </a>
     <button type="button" class="adw-collapse-btn" onclick="adwToggleLeft()" title="Collapse navigation" aria-label="Collapse navigation">
       <i aria-hidden="true" data-lucide="chevron-left" class="vasto-icon vasto-icon--sm"></i>
     </button>
@@ -47,24 +37,6 @@
        class="adw-nav-link{% if request.resolver_match.url_name == 'documents' %} active{% endif %}"
        hx-get="{{ url_documents }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
       <i aria-hidden="true" data-lucide="file-text" class="vasto-icon vasto-icon--sm"></i><span>Documents</span>
-    </a>
-    <a href="{{ url_providers }}"
-       class="adw-nav-link{% if request.resolver_match.url_name == 'ai_providers' %} active{% endif %}"
-       hx-get="{{ url_providers }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-      <i aria-hidden="true" data-lucide="network" class="vasto-icon vasto-icon--sm"></i><span>AI providers</span>
-      {% if ops.provider_alerts %}<span class="adw-dot adw-dot-warn" title="{{ ops.provider_alerts }} provider alerts"></span>{% endif %}
-    </a>
-    <a href="{{ url_models }}"
-       class="adw-nav-link{% if request.resolver_match.url_name == 'ai_models' %} active{% endif %}"
-       hx-get="{{ url_models }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-      <i aria-hidden="true" data-lucide="cpu" class="vasto-icon vasto-icon--sm"></i><span>Models</span>
-      {% if ops.model_counts.rate_limited %}<span class="adw-dot adw-dot-warn" title="Rate limited"></span>{% endif %}
-      {% if ops.model_counts.disabled %}<span class="adw-dot adw-dot-off" title="Disabled"></span>{% endif %}
-    </a>
-    <a href="{{ url_usage }}"
-       class="adw-nav-link{% if request.resolver_match.url_name == 'ai_usage' %} active{% endif %}"
-       hx-get="{{ url_usage }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" hx-history="true">
-      <i aria-hidden="true" data-lucide="chart-column" class="vasto-icon vasto-icon--sm"></i><span>Token usage</span>
     </a>
     <a href="{{ url_inbox }}"
        class="adw-nav-link{% if request.resolver_match.url_name in "feedback_inbox feedback_detail submit_feedback" %} active{% endif %}"
@@ -121,18 +93,6 @@
   <a href="{{ url_documents }}" class="adw-strip-btn{% if request.resolver_match.url_name == 'documents' %} is-active{% endif %}"
      hx-get="{{ url_documents }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" title="Documents">
     <i aria-hidden="true" data-lucide="file-text" class="vasto-icon vasto-icon--sm"></i>
-  </a>
-  <a href="{{ url_providers }}" class="adw-strip-btn{% if request.resolver_match.url_name == 'ai_providers' %} is-active{% endif %}"
-     hx-get="{{ url_providers }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" title="AI providers">
-    <i aria-hidden="true" data-lucide="network" class="vasto-icon vasto-icon--sm"></i>
-  </a>
-  <a href="{{ url_models }}" class="adw-strip-btn{% if request.resolver_match.url_name == 'ai_models' %} is-active{% endif %}"
-     hx-get="{{ url_models }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" title="Models">
-    <i aria-hidden="true" data-lucide="cpu" class="vasto-icon vasto-icon--sm"></i>
-  </a>
-  <a href="{{ url_usage }}" class="adw-strip-btn{% if request.resolver_match.url_name == 'ai_usage' %} is-active{% endif %}"
-     hx-get="{{ url_usage }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" title="Token usage">
-    <i aria-hidden="true" data-lucide="chart-column" class="vasto-icon vasto-icon--sm"></i>
   </a>
   <a href="{{ url_inbox }}" class="adw-strip-btn{% if request.resolver_match.url_name in "feedback_inbox feedback_detail submit_feedback" %} is-active{% endif %}"
      hx-get="{{ url_inbox }}" hx-target="#page-content-target" hx-swap="innerHTML" hx-push-url="true" title="Feedback">
