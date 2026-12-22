@@ -142,7 +142,7 @@ def main():
                 pid.unlink(missing_ok=True)
                 subprocess.run(base + ['worker', '--detach', '--loglevel=info', '--concurrency=2',
                                       '--hostname', node, '--queues',
-                                      'default,media_queue,docs_queue,search_queue' if args.app == 'pwaninet' else 'celery',
+                                      'default,media_queue,docs_queue,search_queue,vvl_queue' if args.app == 'pwaninet' else 'celery',
                                       '--pidfile', str(pid),
                                       '--logfile', str(state / 'worker.log')], check=True)
             for _ in range(10):
