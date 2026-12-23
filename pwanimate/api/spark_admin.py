@@ -78,6 +78,17 @@ def _admin_post_scope(upstream_path: str) -> str:
     return f'{ADMIN_READ_SCOPE} {ADMIN_CONFIG_SCOPE}'
 
 
+def _is_playground_stream(upstream_path: str) -> bool:
+    """True only for the playground message stream.
+
+    Long model turns must not be buffered behind the 30s admin request
+    timeout: this one path is streamed verbatim (SSE) while every other
+    admin route keeps its buffered, audited passthrough.
+    """
+    return (upstream_path.startswith('v0/admin/playground/sessions/')
+            and upstream_path.endswith('/message/stream'))
+
+
 def _unavailable() -> Response:
     return Response(
         {'error': {'code': 'unavailable',
@@ -288,6 +299,18 @@ class SparkAdminProxyView(APIView):
             **_admin_assertion_headers(
                 request, scope=_admin_post_scope(upstream_path)),
         }
+        if _is_playground_stream(upstream_path):
+            # Streamed turn: deltas must reach the browser as they are
+            # produced, so this path bypasses the buffered request. The
+            # assertion/scope/CSRF checks above are unchanged.
+            return spark_engine.proxy_stream_response(
+                method='POST',
+                url=upstream_url,
+                headers=headers,
+                data=body,
+                on_status=lambda code: _audit_access(
+                    request, upstream_path, code, method='POST'),
+            )
         upstream = spark_engine._ENGINE_SESSION.post(
             upstream_url,
             data=body,

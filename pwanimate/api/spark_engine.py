@@ -77,6 +77,95 @@ _STREAM_READ_TIMEOUT = (10, None)  # (connect, read) — read=None blocks on str
 _REQUEST_TIMEOUT = 30
 
 
+
+def proxy_stream_response(method, url, headers, data=None, params=None,
+                          on_status=None):
+    """Stream one upstream Spark response back to the browser.
+
+    Shared by the user engine proxy (run event streams) and the admin BFF
+    (streaming playground turns). The upstream read is blocking urllib3,
+    so chunks are pumped from a worker thread onto the ASGI event loop and
+    yielded as they arrive: Django's StreamingHttpResponse would otherwise
+    drain a sync iterator completely before sending a single byte.
+
+    ``on_status`` receives the upstream HTTP status once headers arrive
+    (used for auditing); error bodies stay small and are returned whole.
+    """
+    upstream = _ENGINE_SESSION.request(
+        method=method,
+        url=url,
+        headers=headers,
+        data=data,
+        params=params,
+        stream=True,
+        timeout=_STREAM_READ_TIMEOUT,
+    )
+    if on_status is not None:
+        try:
+            on_status(upstream.status_code)
+        except Exception:  # pragma: no cover - audit must not break the stream
+            logger.warning('spark stream status callback failed', exc_info=True)
+    if upstream.status_code >= 400:
+        # Error responses are small — read fully and return as passthrough
+        # instead of holding a stream open. HttpResponse (not DRF Response):
+        # event-stream clients send Accept: text/event-stream, which DRF
+        # content negotiation would reject with 406 and mask the real error.
+        payload = upstream.content
+        upstream.close()
+        logger.warning('spark engine stream upstream %s: %s',
+                       upstream.status_code, payload[:500])
+        return HttpResponse(
+            payload, status=upstream.status_code,
+            content_type=upstream.headers.get('Content-Type',
+                                              'application/json'))
+
+    async def _events():
+        loop = asyncio.get_running_loop()
+        queue = asyncio.Queue()
+        sentinel = object()
+
+        def _put(item):
+            try:
+                loop.call_soon_threadsafe(queue.put_nowait, item)
+            except RuntimeError:
+                pass  # event loop already closed during shutdown
+
+        def _pump():
+            try:
+                for chunk in upstream.raw.stream(4096, decode_content=True):
+                    _put(chunk)
+            except BaseException as exc:
+                _put(exc)
+            finally:
+                upstream.close()
+                _put(sentinel)
+
+        pump = loop.run_in_executor(None, _pump)
+        try:
+            while True:
+                item = await queue.get()
+                if item is sentinel:
+                    break
+                if isinstance(item, BaseException):
+                    raise item
+                yield item
+        finally:
+            # Client disconnected or upstream ended: closing the upstream
+            # response unblocks the pump thread's socket read.
+            if not pump.done():
+                try:
+                    upstream.close()
+                except Exception:
+                    pass
+
+    response = StreamingHttpResponse(
+        _events(),
+        content_type=upstream.headers.get(
+            'Content-Type', 'text/event-stream'))
+    response['Cache-Control'] = 'no-cache'
+    response['X-Accel-Buffering'] = 'no'
+    return response
+
 def _engine_enabled() -> bool:
     return bool(getattr(settings, 'SPARK_ENGINE_ENABLED', False))
 
@@ -273,80 +362,14 @@ class SparkEngineProxyView(APIView):
 
     def _proxy_stream(self, request, upstream_url: str,
                       upstream_path: str) -> HttpResponse:
-        session = _ENGINE_SESSION
-        upstream = session.request(
-            method=request.method,
-            url=upstream_url,
+        return proxy_stream_response(
+            request.method,
+            upstream_url,
             headers=self._forward_headers(request, upstream_path),
-            data=request.body if request.method not in ('GET', 'HEAD') else None,
+            data=(request.body
+                  if request.method not in ('GET', 'HEAD') else None),
             params=request.GET,
-            stream=True,
-            timeout=_STREAM_READ_TIMEOUT,
         )
-        if upstream.status_code >= 400:
-            # Error responses are small — read fully and return as passthrough
-            # instead of holding a stream open. HttpResponse (not DRF Response):
-            # event-stream clients send Accept: text/event-stream, which DRF
-            # content negotiation would reject with 406 and mask the real error.
-            payload = upstream.content
-            upstream.close()
-            logger.warning('spark engine stream upstream %s: %s',
-                           upstream.status_code, payload[:500])
-            return HttpResponse(
-                payload, status=upstream.status_code,
-                content_type=upstream.headers.get('Content-Type',
-                                                  'application/json'))
-
-        async def _events():
-            # Bridge the blocking urllib3 stream onto the event loop. A sync
-            # generator would be fully drained by StreamingHttpResponse's
-            # ASGI __aiter__ (sync_to_async(list)) before a single byte is
-            # sent, so chunks are pumped through a queue from a worker
-            # thread and yielded as they arrive.
-            loop = asyncio.get_running_loop()
-            queue = asyncio.Queue()
-            sentinel = object()
-
-            def _put(item):
-                try:
-                    loop.call_soon_threadsafe(queue.put_nowait, item)
-                except RuntimeError:
-                    pass  # event loop already closed during shutdown
-
-            def _pump():
-                try:
-                    for chunk in upstream.raw.stream(
-                            4096, decode_content=True):
-                        _put(chunk)
-                except BaseException as exc:
-                    _put(exc)
-                finally:
-                    upstream.close()
-                    _put(sentinel)
-
-            pump = loop.run_in_executor(None, _pump)
-            try:
-                while True:
-                    item = await queue.get()
-                    if item is sentinel:
-                        break
-                    if isinstance(item, BaseException):
-                        raise item
-                    yield item
-            finally:
-                # Client disconnected or upstream ended: closing the upstream
-                # response unblocks the pump thread's socket read.
-                if not pump.done():
-                    try:
-                        upstream.close()
-                    except Exception:
-                        pass
-
-        response = StreamingHttpResponse(
-            _events(), content_type='text/event-stream')
-        response['Cache-Control'] = 'no-cache'
-        response['X-Accel-Buffering'] = 'no'
-        return response
 
     def _run_body_with_preferences(self, request, upstream_path: str) -> bytes:
         body = request.body

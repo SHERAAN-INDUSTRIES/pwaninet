@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.http import StreamingHttpResponse
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -328,6 +329,45 @@ class SparkAdminBffTests(TestCase):
         self.assertEqual(kwargs['metadata']['method'], 'POST')
         self.assertEqual(kwargs['metadata']['endpoint'],
                          'v0/admin/playground/sessions')
+
+    def test_playground_stream_post_uses_streaming_passthrough(self):
+        """SP-PLAY-03: only the message stream is streamed; the assertion
+        scope and audit stay identical to the buffered playground POST."""
+        self.client.force_authenticate(self.staff)
+        captured = {}
+        sentinel = StreamingHttpResponse(iter(()), content_type='text/event-stream')
+
+        def fake_stream(**kwargs):
+            captured.update(kwargs)
+            return sentinel
+
+        url = ('/api/v1/admin/spark/v0/playground/sessions/pgs-1'
+               '/message/stream')
+        with mock.patch.object(spark_engine, 'proxy_stream_response',
+                               side_effect=fake_stream), \
+                mock.patch.object(spark_engine._ENGINE_SESSION, 'post') as post, \
+                mock.patch(
+                    'notifications.events.publisher.EventPublisher.publish'
+                ) as publish:
+            res = self.client.post(url, {'input': 'hello'}, format='json')
+            # The audit callback records the upstream status once it arrives.
+            captured['on_status'](200)
+
+        self.assertIs(res, sentinel)
+        post.assert_not_called()
+        self.assertEqual(captured['method'], 'POST')
+        self.assertEqual(
+            captured['url'],
+            'http://engine.test:3100/v0/admin/playground/sessions/pgs-1'
+            '/message/stream')
+        self.assertEqual(json.loads(captured['data']), {'input': 'hello'})
+        meta = _decode_meta(captured['headers'])
+        self.assertEqual(meta['admin']['scope'], 'admin:read admin:models')
+        kwargs = publish.call_args.kwargs
+        self.assertEqual(kwargs['metadata']['method'], 'POST')
+        self.assertEqual(kwargs['metadata']['upstream_status'], 200)
+        self.assertEqual(kwargs['metadata']['endpoint'],
+                         'v0/admin/playground/sessions/pgs-1/message/stream')
 
     def test_playground_get_forwards_with_admin_read(self):
         """SP-PLAY-01: playground reads ride the ordinary admin:read GET."""
