@@ -99,10 +99,10 @@ _BRANDING_CACHE_KEY = 'auth:branding:hero:v1'
 def _branding_payload():
     """Public auth-page branding: the admin-managed login showcase imagery.
 
-    Mirrors PwaniLoginView.get_context_data — a random active
-    HeroShowcaseSet with the same per-field static fallbacks the template
-    uses. Only public media/static URLs cross the API boundary; the set is
-    chosen per request exactly like the HTML view.
+    A deterministic active HeroShowcaseSet is selected (not random). Exactly
+    one set must have ``is_active`` True; if multiple are active the first by
+    ``id`` is used. If none are active the fallbacks below are used. The set
+    is chosen per request exactly like the HTML view, bounded by the cache TTL.
     """
     try:
         from django.core.cache import cache
@@ -112,7 +112,15 @@ def _branding_payload():
     except Exception:
         cached = None
     from users.models import HeroShowcaseSet
-    hero = HeroShowcaseSet.objects.filter(is_active=True).order_by('?').first()
+    # Deterministic selection: first active set by id, not random.
+    # If multiple active records exist (legacy), use the lowest id to avoid
+    # silently switching on every request. If none are active, hero is None
+    # and static fallbacks are used.
+    hero = (
+        HeroShowcaseSet.objects.filter(is_active=True)
+        .order_by("id")
+        .first()
+    )
 
     def _url(field, fallback):
         image = getattr(hero, field, None) if hero else None
@@ -180,6 +188,61 @@ def _fixed_window_limited(request, key, limit, window):
         attempts = cache.get(full_key, 0) + 1
         cache.set(full_key, attempts, timeout=window)
     return attempts > limit
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Maintenance status API
+# ──────────────────────────────────────────────────────────────────────────────
+
+from django.contrib.contenttypes.models import ContentType
+
+
+def _maintenance_lock_to_dict(lock: dict) -> dict:
+    """Convert a PageMaintenance values()-dict to the API response dict.
+
+    The ``lock`` argument is expected to contain keys returned by
+    ``PageMaintenance.objects.values()``: ``name``, ``path_prefix``,
+    ``headline``, ``message``, ``eta``, ``show_eta``.
+    """
+    eta_display = None
+    retry_after = 3600
+    et = lock.get("eta")
+    if et:
+        from django.utils import timezone
+        local_eta = timezone.localtime(et)
+        eta_display = local_eta.strftime("%d %b · %H:%M %Z").strip()
+        retry_after = max(int((et - timezone.now()).total_seconds()), 60)
+    return {
+        "name": lock["name"],
+        "path_prefix": lock["path_prefix"],
+        "headline": lock["headline"],
+        "message": lock["message"],
+        "eta": et.isoformat() if et else None,
+        "show_eta": lock["show_eta"],
+        "eta_display": eta_display,
+        "retry_after": retry_after,
+    }
+
+
+def auth_maintenance_locks(request):
+    """Return all currently active maintenance locks.
+
+    GET /api/v1/auth/maintenance/locks/
+    Returns 200 with a JSON list of active locks, or 200 with an empty
+    list if no locks are active. Cache-Control: private, no-store.
+    Staff and superusers always see an empty list (bypass).
+    """
+    user = getattr(request, "user", None)
+    if user is not None and (user.is_staff or user.is_superuser):
+        return _json({"locks": []})
+    from admin_dashboard.models import PageMaintenance
+    locks = list(
+        PageMaintenance.objects.filter(is_active=True).values(
+            "name", "path_prefix", "headline", "message", "eta", "show_eta"
+        )
+    )
+    result = [_maintenance_lock_to_dict(lock) for lock in locks]
+    return _json({"locks": result})
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -693,6 +756,7 @@ urlpatterns = [
     path('recovery/reset/', auth_recovery_reset, name='api_auth_recovery_reset'),
     path('email/resend/', auth_email_resend, name='api_auth_email_resend'),
     path('email/verify/<uidb64>/<token>/', auth_email_verify, name='api_auth_email_verify'),
+    path('maintenance/locks/', auth_maintenance_locks, name='api_auth_maintenance_locks'),
     path('accounts/', auth_accounts, name='api_auth_accounts'),
     path('accounts/switch/', auth_account_switch, name='api_auth_account_switch'),
     path('accounts/remove/', auth_account_remove, name='api_auth_account_remove'),

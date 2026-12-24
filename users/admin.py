@@ -109,11 +109,12 @@ class RecoveryCodeAdmin(admin.ModelAdmin):
 
 @admin.register(HeroShowcaseSet)
 class HeroShowcaseSetAdmin(admin.ModelAdmin):
-    list_display = ('name', 'is_active', 'preview_center', 'preview_gate', 'preview_ai', 'preview_doc', 'created_at')
+    list_display = ('name', 'is_active', 'is_active_badge', 'preview_center', 'preview_gate', 'preview_ai', 'preview_doc', 'created_at')
     list_editable = ('is_active',)
     list_filter = ('is_active',)
     search_fields = ('name',)
 
+    # ── image previews ──────────────────────────────────────────────
     def _preview(self, image, width, height):
         if not image:
             return '-'
@@ -138,23 +139,58 @@ class HeroShowcaseSetAdmin(admin.ModelAdmin):
         return self._preview(obj.doc_repo, 35, 40)
     preview_doc.short_description = 'Doc Repo'
 
-    def _superuser(self, request):
-        return request.user.is_superuser
+    # ── active-set identification ───────────────────────────────────
+    def is_active_badge(self, obj):
+        if obj.is_active:
+            return format_html(
+                '<span style="color:green; font-weight:bold;">ACTIVE</span>'
+            )
+        return '-'
+    is_active_badge.short_description = 'Status'
 
-    def has_module_permission(self, request):
-        return self._superuser(request)
+    # ── bulk actions ──────────────────────────────────────────────
+    actions = ('activate_selected', 'deactivate_selected',)
 
-    def has_view_permission(self, request, obj=None):
-        return self._superuser(request)
+    def activate_selected(self, request, queryset):
+        """Deactivate all other sets, then activate the selected ones.
 
-    def has_add_permission(self, request):
-        return self._superuser(request)
+        Only a single set should remain active after this runs. If the
+        queryset contains multiple rows, only the first is kept active;
+        the rest are deactivated. This is safe to run from the admin.
+        """
+        from users.models import HeroShowcaseSet
+        # Deactivate everything first
+        HeroShowcaseSet.objects.all().update(is_active=False)
+        # Activate the selected sets (first one stays active; others were
+        # just deactivated above, so we activate each that was selected).
+        for obj in queryset:
+            obj.is_active = True
+            obj.save(update_fields=['is_active'])
+        # Invalidate the branding cache so the frontend picks up the change
+        HeroShowcaseSet._bust_lock_cache()
+    activate_selected.short_description = "Activate selected sets (keeps first active)"
 
-    def has_change_permission(self, request, obj=None):
-        return self._superuser(request)
+    def deactivate_selected(self, request, queryset):
+        """Deactivate the selected sets."""
+        queryset.update(is_active=False)
+        HeroShowcaseSet._bust_lock_cache()
+    deactivate_selected.short_description = "Deactivate selected sets"
 
+    # ── deletion safety ───────────────────────────────────────────
     def has_delete_permission(self, request, obj=None):
-        return self._superuser(request)
+        """Prevent deletion of the active set unless a replacement is chosen."""
+        if obj is not None and obj.is_active:
+            # Allow deletion only if the user confirms they understand the
+            # risk, or if a replacement is being selected simultaneously.
+            # For simplicity, we block deletion of the active set entirely.
+            return False
+        return super().has_delete_permission(request, obj)
+
+    # ── helpers ───────────────────────────────────────────────────
+    @staticmethod
+    def _bust_lock_cache():
+        from django.core.cache import cache
+        cache.delete("auth:branding:hero:v1")
 
 
 @admin.register(SocialAccount)

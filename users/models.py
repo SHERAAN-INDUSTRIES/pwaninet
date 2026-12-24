@@ -108,6 +108,15 @@ class HeroShowcaseSet(models.Model):
     def __str__(self):
         return f"{self.name} ({'Active' if self.is_active else 'Disabled'})"
 
+    def save(self, *args, **kwargs):
+        from django.core.cache import cache
+        super().save(*args, **kwargs)
+        try:
+            from django.db import transaction
+            transaction.on_commit(lambda: cache.delete("auth:branding:hero:v1"))
+        except Exception:
+            pass
+
 
 class CollaborationStatus(models.TextChoices):
     OPEN_TO_PROJECTS = 'open_to_projects', 'Open to Projects'
