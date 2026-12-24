@@ -127,8 +127,13 @@ def _branding_payload():
         if image:
             try:
                 return image.url
-            except ValueError:
-                pass
+            except Exception:
+                # A storage/CDN misconfiguration must not take down the public
+                # session endpoint. The static placeholder keeps the page
+                # usable and the traceback makes the failure visible.
+                logger.exception(
+                    "Hero showcase image %s unavailable; using fallback", field
+                )
         return fallback
 
     payload = {

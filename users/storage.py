@@ -1,8 +1,13 @@
 """Profile-picture storage with the bundled avatar served as a static asset."""
 
+import logging
+
 from django.core.files.storage import Storage, default_storage, storages
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.utils.deconstruct import deconstructible
+
+
+logger = logging.getLogger(__name__)
 
 
 DEFAULT_AVATAR_NAME = 'profile_pic/default_pic1.jpg'
@@ -70,4 +75,8 @@ def get_hero_showcase_storage():
     try:
         return storages['hero_showcase']
     except Exception:
+        logger.warning(
+            "hero_showcase storage is not configured; falling back to default storage",
+            exc_info=True,
+        )
         return default_storage

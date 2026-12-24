@@ -176,6 +176,11 @@ class HeroShowcaseAdminTests(HeroShowcaseTestCase):
         self.assertFalse(HeroShowcaseSet.objects.get(pk=first.pk).is_active)
 
 
+class _BrokenURLStorage(FileSystemStorage):
+    def url(self, name):
+        raise RuntimeError("storage unavailable")
+
+
 class HeroShowcaseAPITests(HeroShowcaseTestCase):
     def test_session_returns_configured_image_urls(self):
         showcase = self.make_set('API Set')
@@ -186,6 +191,21 @@ class HeroShowcaseAPITests(HeroShowcaseTestCase):
         self.assertEqual(hero['pwanimate'], showcase.pwanimate.url)
         self.assertEqual(hero['center_reel'], showcase.center_reel.url)
         self.assertEqual(hero['pwani_gate'], showcase.pwani_gate.url)
+
+    def test_session_falls_back_when_image_url_resolution_fails(self):
+        showcase = self.make_set('Broken Set')
+        field = HeroShowcaseSet._meta.get_field('center_reel')
+        original = field.storage
+        field.storage = _BrokenURLStorage(location=self.tempdir.name)
+        self.addCleanup(setattr, field, 'storage', original)
+        cache.clear()
+
+        response = self.client.get('/api/v1/auth/session/')
+        self.assertEqual(response.status_code, 200)
+        hero = response.json()['branding']['hero']
+        # A storage failure must degrade one image, not fail the endpoint.
+        self.assertEqual(hero['center_reel'], '/static/images/default_cover.jpg')
+        self.assertEqual(hero['doc_repo'], showcase.doc_repo.url)
 
     def test_session_falls_back_when_no_set_is_active(self):
         HeroShowcaseSet.objects.update(is_active=False)
