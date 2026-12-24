@@ -108,9 +108,13 @@ class HeroShowcaseSetAdmin(admin.ModelAdmin):
     def _preview(self, image, width, height):
         if not image:
             return '-'
+        try:
+            url = image.url
+        except Exception:
+            return '-'
         return format_html(
             '<img src="{}" style="width:{}px;height:{}px;object-fit:cover;border-radius:6px" />',
-            image.url, width, height,
+            url, width, height,
         )
 
     def preview_center(self, obj):
