@@ -1,8 +1,12 @@
-from django.contrib import admin
+import logging
+
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.utils.html import format_html
 from ops.admin import OpsAccessFilter, OpsAccessForm
 from .models import GoogleAccount, HeroShowcaseSet, RecoveryCode, SocialAccount, User, UserTwoFactor
+
+logger = logging.getLogger(__name__)
 
 class TheUserAdmin(UserAdmin):
     form = OpsAccessForm
@@ -146,8 +150,11 @@ class HeroShowcaseSetAdmin(admin.ModelAdmin):
     # ── active-set identification ───────────────────────────────────
     def is_active_badge(self, obj):
         if obj.is_active:
+            # format_html() requires at least one interpolated value; passing
+            # a constant-only template raised TypeError and 500'd the changelist.
             return format_html(
-                '<span style="color:green; font-weight:bold;">ACTIVE</span>'
+                '<span style="color:green; font-weight:bold;">{}</span>',
+                'ACTIVE',
             )
         return '-'
     is_active_badge.short_description = 'Status'
@@ -156,28 +163,46 @@ class HeroShowcaseSetAdmin(admin.ModelAdmin):
     actions = ('activate_selected', 'deactivate_selected',)
 
     def activate_selected(self, request, queryset):
-        """Deactivate all other sets, then activate the selected ones.
+        """Activate one showcase set and deactivate every other set.
 
-        Only a single set should remain active after this runs. If the
-        queryset contains multiple rows, only the first is kept active;
-        the rest are deactivated. This is safe to run from the admin.
+        The action label promises that only the first selected set stays
+        active. Enforce that invariant in one transaction so a bulk selection
+        cannot leave multiple active sets (or none) behind. The model save
+        also enforces the invariant for inline/list edits and direct saves.
         """
-        from users.models import HeroShowcaseSet
-        # Deactivate everything first
-        HeroShowcaseSet.objects.all().update(is_active=False)
-        # Activate the selected sets (first one stays active; others were
-        # just deactivated above, so we activate each that was selected).
-        for obj in queryset:
-            obj.is_active = True
-            obj.save(update_fields=['is_active'])
-        # Invalidate the branding cache so the frontend picks up the change
-        HeroShowcaseSet._bust_lock_cache()
+        from django.db import transaction
+        selected = list(queryset)
+        with transaction.atomic():
+            HeroShowcaseSet.objects.update(is_active=False)
+            if selected:
+                chosen = selected[0]
+                chosen.is_active = True
+                chosen.save(update_fields=['is_active'])
+                if len(selected) > 1:
+                    self.message_user(
+                        request,
+                        f"Activated '{chosen.name}'. The other {len(selected) - 1} "
+                        "selected set(s) were left inactive so exactly one set remains active.",
+                        messages.WARNING,
+                    )
+                logger.info(
+                    "Hero showcase set '%s' (id=%s) activated by admin '%s'",
+                    chosen.name, chosen.pk, request.user.username,
+                )
+            else:
+                self.message_user(request, "No showcase sets were selected.", messages.WARNING)
     activate_selected.short_description = "Activate selected sets (keeps first active)"
 
     def deactivate_selected(self, request, queryset):
-        """Deactivate the selected sets."""
-        queryset.update(is_active=False)
-        HeroShowcaseSet._bust_lock_cache()
+        """Deactivate the selected sets and refresh the public branding payload."""
+        from django.db import transaction
+        with transaction.atomic():
+            queryset.update(is_active=False)
+        transaction.on_commit(HeroShowcaseSet.invalidate_branding_cache)
+        logger.info(
+            "Hero showcase sets deactivated by admin '%s': %s",
+            request.user.username, list(queryset.values_list('pk', flat=True)),
+        )
     deactivate_selected.short_description = "Deactivate selected sets"
 
     # ── deletion safety ───────────────────────────────────────────
@@ -189,13 +214,6 @@ class HeroShowcaseSetAdmin(admin.ModelAdmin):
             # For simplicity, we block deletion of the active set entirely.
             return False
         return super().has_delete_permission(request, obj)
-
-    # ── helpers ───────────────────────────────────────────────────
-    @staticmethod
-    def _bust_lock_cache():
-        from django.core.cache import cache
-        cache.delete("auth:branding:hero:v1")
-
 
 @admin.register(SocialAccount)
 class SocialAccountAdmin(admin.ModelAdmin):

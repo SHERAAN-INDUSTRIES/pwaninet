@@ -86,6 +86,16 @@ STORAGES['home_media_disk'] = {
 STORAGES['home_media_read'] = {'BACKEND': 'pwaninet.hybrid_storage.FallbackMediaStorage'}
 HOME_MEDIA_READ_STORAGE = 'home_media_read'
 HOME_MEDIA_FALLBACK_STORAGES = ('home_media_s3', 'home_media_disk')
+# Public showcase storage: the R2 bucket/CDN without the dev prefix, so
+# hero images uploaded through the admin are served by the CDN. The
+# fallback reader above remains the source for legacy Home media.
+if _home_media_reader.get('BACKEND', '').endswith('S3Boto3Storage'):
+    _hero_showcase_s3 = _home_media_reader.copy()
+    _hero_showcase_s3['OPTIONS'] = {
+        **_home_media_reader.get('OPTIONS', {}),
+        'location': 'media',
+    }
+    STORAGES['hero_showcase'] = _hero_showcase_s3
 
 # VMS-04E-FINAL — restricted (private-first) media exists ONLY in the
 # private bucket. Authorized Home-media reads resolve it as a last

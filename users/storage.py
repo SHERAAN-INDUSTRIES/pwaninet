@@ -1,6 +1,6 @@
 """Profile-picture storage with the bundled avatar served as a static asset."""
 
-from django.core.files.storage import Storage, default_storage
+from django.core.files.storage import Storage, default_storage, storages
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.utils.deconstruct import deconstructible
 
@@ -57,3 +57,17 @@ class ProfilePictureStorage(Storage):
 
     def __getattr__(self, name):
         return getattr(default_storage, name)
+
+
+def get_hero_showcase_storage():
+    """Return the public R2 storage used for curated hero imagery.
+
+    Showcase artwork is public and must resolve through the CDN even when
+    the default media backend is a local development filesystem (the hosted
+    adapter). When no public hero storage is configured (for example local
+    development without R2), fall back to the default storage.
+    """
+    try:
+        return storages['hero_showcase']
+    except Exception:
+        return default_storage

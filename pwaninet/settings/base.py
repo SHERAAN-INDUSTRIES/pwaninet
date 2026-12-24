@@ -815,6 +815,14 @@ if USE_S3:
         },
     }
 
+    # Public showcase storage: the same R2 bucket/CDN as the default media
+    # but without the R2_DEV_PREFIX, so curated hero URLs stay stable and
+    # existing showcase objects remain addressable.
+    STORAGES['hero_showcase'] = {
+        'BACKEND': STORAGES['default']['BACKEND'],
+        'OPTIONS': {**STORAGES['default']['OPTIONS'], 'location': 'media'},
+    }
+
     # Rewrite Django's MEDIA_URL to the CDN edge (only when set;
     # empty CDN_DOMAIN would build the broken 'https:///media/').
     if CDN_DOMAIN:

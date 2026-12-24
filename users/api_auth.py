@@ -29,6 +29,7 @@ from django.utils.http import urlsafe_base64_decode
 from django.views.decorators.http import require_GET, require_POST
 
 from users.forms import PwaniAuthenticationForm, PwaniSignupForm
+from users.models import BRANDING_CACHE_KEY
 from users.services import auth_challenge, recovery_flow
 from users.views import (
     _safe_login_next, _login_url_with_next, get_client_ip,
@@ -93,7 +94,6 @@ def _challenge_payload(state):
 # choice resets on restart — same effective behavior as before for admins
 # rotating the showcase (bounded staleness of _BRANDING_TTL seconds).
 _BRANDING_TTL = 300
-_BRANDING_CACHE_KEY = 'auth:branding:hero:v1'
 
 
 def _branding_payload():
@@ -106,7 +106,7 @@ def _branding_payload():
     """
     try:
         from django.core.cache import cache
-        cached = cache.get(_BRANDING_CACHE_KEY)
+        cached = cache.get(BRANDING_CACHE_KEY)
         if cached is not None:
             return cached
     except Exception:
@@ -144,7 +144,7 @@ def _branding_payload():
     }
     try:
         from django.core.cache import cache
-        cache.set(_BRANDING_CACHE_KEY, payload, timeout=_BRANDING_TTL)
+        cache.set(BRANDING_CACHE_KEY, payload, timeout=_BRANDING_TTL)
     except Exception:
         pass
     return payload

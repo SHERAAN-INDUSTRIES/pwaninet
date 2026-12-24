@@ -193,7 +193,9 @@ class PwaniLoginView(LoginView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['hero_set'] = HeroShowcaseSet.objects.filter(is_active=True).order_by('?').first()
+        context['hero_set'] = (
+            HeroShowcaseSet.objects.filter(is_active=True).order_by('id').first()
+        )
         from django.conf import settings as _settings
 
         context['google_login_enabled'] = bool(

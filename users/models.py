@@ -1,5 +1,8 @@
+import logging
+
+from django.core.cache import cache
 from django.db import models
-from users.storage import ProfilePictureStorage
+from users.storage import ProfilePictureStorage, get_hero_showcase_storage
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.exceptions import ValidationError
 from PIL import Image
@@ -92,13 +95,22 @@ PRIVACY_CHOICES = [
 ]
 
 
+logger = logging.getLogger(__name__)
+
+BRANDING_CACHE_KEY = "auth:branding:hero:v1"
+
+
 class HeroShowcaseSet(models.Model):
     name = models.CharField(max_length=100)
     is_active = models.BooleanField(default=True)
-    center_reel = models.ImageField(upload_to='hero_showcase/reels/')
-    pwani_gate = models.ImageField(upload_to='hero_showcase/campus/')
-    pwanimate = models.ImageField(upload_to='hero_showcase/ai/')
-    doc_repo = models.ImageField(upload_to='hero_showcase/docs/')
+    center_reel = models.ImageField(
+        upload_to='hero_showcase/reels/', storage=get_hero_showcase_storage)
+    pwani_gate = models.ImageField(
+        upload_to='hero_showcase/campus/', storage=get_hero_showcase_storage)
+    pwanimate = models.ImageField(
+        upload_to='hero_showcase/ai/', storage=get_hero_showcase_storage)
+    doc_repo = models.ImageField(
+        upload_to='hero_showcase/docs/', storage=get_hero_showcase_storage)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -108,14 +120,23 @@ class HeroShowcaseSet(models.Model):
     def __str__(self):
         return f"{self.name} ({'Active' if self.is_active else 'Disabled'})"
 
-    def save(self, *args, **kwargs):
-        from django.core.cache import cache
-        super().save(*args, **kwargs)
+    @classmethod
+    def invalidate_branding_cache(cls):
+        """Drop the public branding payload cache after a showcase write."""
         try:
-            from django.db import transaction
-            transaction.on_commit(lambda: cache.delete("auth:branding:hero:v1"))
+            cache.delete(BRANDING_CACHE_KEY)
         except Exception:
-            pass
+            logger.exception("Unable to invalidate branding cache %s", BRANDING_CACHE_KEY)
+
+    def save(self, *args, **kwargs):
+        from django.db import transaction
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            if self.is_active:
+                # Enforce the single-active-set invariant for every write,
+                # including admin inline/list edits and bulk actions.
+                HeroShowcaseSet.objects.exclude(pk=self.pk).update(is_active=False)
+            transaction.on_commit(self.invalidate_branding_cache)
 
 
 class CollaborationStatus(models.TextChoices):
