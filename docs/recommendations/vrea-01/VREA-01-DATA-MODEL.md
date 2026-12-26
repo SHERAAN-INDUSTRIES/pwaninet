@@ -1,88 +1,100 @@
-# VREA-01 — Data Model & Storage Design
+# VREA-01 — Data Model & Storage Design (Amended)
 
-**Status:** Specification. All models are proposals; none exist today (verified: `recommendations/` has `__init__.py`, `apps.py`, `services/`, `tests.py` only — no `models.py`).
+**Status:** Specification. All models are proposals; none exist today (verified: `recommendations/` contains `__init__.py`, `apps.py`, `services/`, `tests.py` only — no `models.py`).
 
-**Golden rule:** PostgreSQL is the system of record. Redis holds only derived, rebuildable hot state. If Redis is flushed, every structure below is reconstructible by Celery replay from Postgres.
+**Golden rules:**
+1. **PostgreSQL is the authoritative durable store** for events and affinities. Redis holds only derived, rebuildable hot state.
+2. **At-least-once delivery, idempotent processing.** No exactly-once claims across Postgres/Redis/HTTP.
+3. **Consent precedes collection.** No behavioural row is written for a user who has not consented (or has opted out) — enforced at the ingest boundary (API-CONTRACTS §2.6).
 
 ---
 
 ## 1. Entity-relationship overview
 
 ```
-Post ──┬──< PostEngagementEvent >── User        (durable event log)
-       ├──< Like / Comment / Repost / SharedPost (existing signals — reused, not duplicated)
+Post ──┬──< PostEngagementEvent >── User        (durable event log — authority)
+       ├──< Like / Comment / Repost / SharedPost (existing social mutations)
        ├──1 ReelDistributionState                (reels lifecycle)
-       └──< PostScore                            (materialised ranking inputs)
+       └──1 PostScore                            (materialised ranking inputs)
 
-User ──┬──< UserAuthorAffinity                   (creator affinity, decayed)
-       ├──< UserTopicAffinity                    (topic affinity, decayed)
-       ├──< UserFormatAffinity                   (content-format preference)
-       ├──< UserCommunityAffinity                (group/community affinity)
+User ──┬──< UserAuthorAffinity / UserTopicAffinity / UserFormatAffinity /
+       │    UserCommunityAffinity                (decayed EMA affinities)
        ├──< UserNegativePreference               (explicit + implicit negatives)
-       └──1 RecommendationExperiment assignment  (A/B, deterministic hash)
+       ├──1 RecommendationConsent                (telemetry consent state)
+       └──~ RecommendationExperiment             (deterministic hash — no rows)
 ```
 
-Existing structures reused (do NOT duplicate):
-
-| Need | Existing | Location |
-|---|---|---|
-| Follow graph | `Follow(follower, followed, created_at)` | `users/models.py:533` |
-| Group membership | `Membership(user, group, role, status, joined_at)` | `groups/models.py:114` |
-| Hidden posts | `HiddenPost(user, post)` | `posts/models.py:805` |
-| Hidden authors / blocks | `HiddenAuthor`, `Block` | `users/models.py` |
-| Author preferences | `AuthorPreference(user, author, preference)` | `posts/models.py:817` |
-| Shares (incl. DM) | `SharedPost(..., is_viewed)` | `posts/models.py:837` |
-| Post media/text | `Post.content`, `video_transcript`, `search_vector`, `video_width/height`, `video_duration` | `posts/models.py:62-140` |
-| Likes/comments/reposts | `Like`, `Comment`, `Repost` | `posts/models.py:635,644,790` |
+Existing structures reused (do NOT duplicate): `Follow` (`users/models.py:533`), `Membership`/`Group` (`groups/models.py:114,28`), `HiddenPost` (`posts/models.py:805`), `HiddenAuthor`/`Block` (`users/models.py`), `AuthorPreference` (`posts/models.py:817`), `SharedPost` (`posts/models.py:837`), `Post.content`/`video_transcript`/`search_vector`/`video_width`/`video_height`/`video_duration` (`models.py:62-140`), `Like`/`Comment`/`Repost` (`models.py:635,644,790`).
 
 ---
 
 ## 2. Proposed Postgres models
 
-### 2.1 `PostEngagementEvent` — durable behavioural event log
+### 2.1 `PostEngagementEvent` — durable behavioural event log (amended)
 
-The spine of the system. One row per client-emitted event.
-
-| Field | Type | Notes |
+| Field | Type | Constraints / notes |
 |---|---|---|
 | `id` | BigAutoField | |
-| `event_id` | UUID, unique | Client-generated idempotency key |
-| `user` | FK → User, CASCADE, db_index | Viewer (never the author for self-events — filtered) |
-| `post` | FK → Post, CASCADE, db_index | Subject post; `share_id` accepted at API, resolved to PK |
-| `event_type` | CharField(32), choices, db_index | Enum below |
-| `session_id` | CharField(64), db_index | Client session UUID; not a FK |
-| `value` | FloatField null | Event-specific magnitude (watch_ratio, dwell_ms, count) |
-| `metadata` | JSONField default=dict | Extensible: `{surface: 'feed'|'reels'|'carousel', position: n, shelf: 'followed'|'discovery'}` |
-| `occurred_at` | DateTimeField, db_index | Client timestamp (clamped server-side) |
-| `created_at` | DateTimeField auto_now_add | Ingest time (authoritative ordering) |
-
-**Event types:**
-
-```
-impression, watch_start, watch_25, watch_50, watch_95, watch_complete,
-replay, skip_fast, like, comment, repost, share_dm, share_external,
-save, profile_tap, follow_from_post, hide, not_interested, send_in_chat
-```
-
-(`like`/`comment`/`repost` are also emitted as events so the event log is a complete behavioural record; the existing mutation endpoints remain the write path for the social objects themselves — events are derived/parallel, see API-CONTRACTS §4.)
+| `event_id` | UUIDField | **`unique=True`, DB-enforced.** Client-generated idempotency key |
+| `user` | FK → User, CASCADE, db_index | Viewer |
+| `post` | FK → Post, CASCADE, db_index | Subject post |
+| `event_type` | CharField(32), choices, db_index | Canonical taxonomy — §2.1a |
+| `source` | CharField(8) choices `client\|server`, default `client` | **Server-emitted rows are authoritative for social mutations** |
+| `session_id` | CharField(36), db_index, null=True | Client session UUID (canonical length **36**, matches API) |
+| `playback_id` | CharField(64), null=True, db_index | Client-generated per-playback-session ID — dedupes watch milestones |
+| `value` | FloatField null | Magnitude (watch_ratio 0–1, dwell_ms ≥0); `CHECK value IS NULL OR value >= 0` |
+| `metadata` | JSONField default=dict | `{surface, position, shelf, self, schema_v}` — **no free text, no PII** |
+| `occurred_at` | DateTimeField, db_index | Client-reported time, clamped server-side to `[ingest−24h, ingest+5min]` |
+| `created_at` | DateTimeField auto_now_add, db_index | **Server ingestion time — authoritative ordering** |
 
 **Indexes:**
-
 ```python
-models.Index(fields=['user', 'occurred_at'])          # per-user history
-models.Index(fields=['post', 'event_type', 'occurred_at'])  # per-post velocity
-models.Index(fields=['event_type', 'occurred_at'])    # global aggregation scans
-models.Index(fields=['session_id', 'occurred_at'])    # session replay/debug
+models.Index(fields=['user', 'occurred_at'])                    # per-user history
+models.Index(fields=['post', 'event_type', 'occurred_at'])      # per-post velocity
+models.Index(fields=['event_type', 'occurred_at'])              # aggregation scans
+models.Index(fields=['session_id', 'occurred_at'])              # session replay/debug
+models.Index(fields=['user', 'created_at'])                     # retention/deletion scans
 ```
 
-**Constraints:** `unique_together` not needed (`event_id` unique suffices); `CheckConstraint` that `value IS NULL OR value >= 0`.
+#### 2.1a Canonical event taxonomy (single authority for API + model + ranking)
 
-**Volume estimate:** see §6. At 1M DAU this is the highest-write table — mitigations: batched `bulk_create` (500/batch), `occurred_at` monthly range partitioning (deferred to Phase 3 if needed), 90-day retention with batched nightly delete.
+**Client telemetry (`source='client'` — observational, non-authoritative):**
 
-**Query patterns:**
-- Aggregation job: `WHERE occurred_at > watermark AND event_type IN (...)` grouped by (user, author) / (user, topic) / post.
-- Debug/analytics: per-user timeline.
-- Never queried on the feed hot path (features come from affinity tables).
+| Event | Semantics | `value` |
+|---|---|---|
+| `impression` | Post ≥50% visible ≥1s (feed) / active snap item (reels) | dwell_ms optional |
+| `watch_start` | Playback actually started (first frame/play event) | — |
+| `watch_25` / `watch_50` / `watch_95` | First crossing of 25/50/95% of duration **per `playback_id`** | watch_ratio at crossing |
+| `watch_complete` | Media reached end (`ended` event) or ≥99.5% of duration, once per `playback_id` | watch_ratio |
+| `replay` | `currentTime` reset to ≤5% after reaching ≥80%, max 2 counted per `playback_id` | loop_index (1–2) |
+| `skip_fast` | Advance/close with <2s watched OR <10% of duration on reels; on feed: scroll-pause within 3s of autoplay start | watch_ratio |
+| `profile_tap` | Author avatar/name tapped | — |
+| `not_interested` | Explicit negative feedback (also via `/feed/feedback/`) | — |
+| `dwell` | Accumulated visible-but-not-playing time on a card (optional, batched) | dwell_ms |
+
+**Server-authoritative (`source='server'` — emitted by backend on successful mutation, never trusted from client telemetry):**
+
+| Event | Emitted by | `value` |
+|---|---|---|
+| `like` | `toggle_like` success path (`posts/views.py:1297`) | — |
+| `comment` | comment creation (`posts/views.py:1268`, `Comment` post_save) | — |
+| `repost` | `Repost`/`Post.repost_of` creation (`posts/signals.py:108,216`) | — |
+| `share_dm` | `share_post_view` / share API success with `shared_to` user (`posts/views.py:1446`, `models.py:837`) | — |
+| `share_external` | share with `shared_link`/external target | — |
+| `follow_from_post` | follow action attributed to post context (when attributable) | — |
+| `save` | **Only if/when a server-side Save endpoint exists — currently client-localStorage only (`saved-posts.ts`); WP-F decision D12** | — |
+| `hide` | `hide_post` success (`hide_service.py:5`) | — |
+
+**Rules:**
+- `watch_95` ≠ `watch_complete`: 95% is a milestone crossing; `watch_complete` requires media end/≥99.5%. Both may fire for one playback.
+- `share_dm` is canonical; `send_in_chat` is **removed** (was duplicate semantics).
+- Client-submitted rows with server-authoritative types are stored `source='client'`, flagged `metadata.derived_candidate=true`, and **excluded from engagement aggregates** — they corroborate but never count.
+- Self-events (`post.author == user`): stored with `metadata.self=true`, excluded from all affinity/score aggregation.
+- Duplicate watch milestones for the same `playback_id` are deduped client-side (emitted once) AND server-side (aggregation counts `DISTINCT playback_id` per threshold).
+- Ordering: `occurred_at` for behavioural semantics; `created_at` for ingestion order. Delayed delivery up to 24h accepted; older dropped.
+- Schema versioning: envelope `version` (currently 1); per-event `metadata.schema_v` optional; unknown `event_type` → that event dropped, batch still accepted.
+
+**Volume/retention:** see §6 (amended capacity model). Raw events retained **90 days**, then batch-deleted by `occurred_at` range (see §4).
 
 ### 2.2 `UserAuthorAffinity` — creator affinity
 
@@ -90,30 +102,36 @@ models.Index(fields=['session_id', 'occurred_at'])    # session replay/debug
 |---|---|---|
 | `user` | FK → User | |
 | `author` | FK → User | |
-| `score` | FloatField default 0 | EMA in [-1, 1]-ish; positive=like, negative=dislike |
-| `impressions` | IntegerField default 0 | Denormalised count for confidence weighting |
-| `positives` | IntegerField default 0 | Weighted positive events |
-| `negatives` | IntegerField default 0 | Weighted negative events |
+| `score` | FloatField default 0 | EMA, clipped to [-4, 4] |
+| `impressions` | IntegerField default 0 | Denormalised confidence count |
+| `positives`, `negatives` | IntegerField default 0 | Weighted event sums |
 | `last_event_at` | DateTimeField null | Drives decay |
 | `updated_at` | DateTimeField auto_now | |
 
-`unique_together (user, author)`. Index `(user, -score)` for top-author lookups.
-
-**Update:** Celery aggregation recomputes EMA: `score = β·score + (1-β)·event_weight`, β=0.9 per aggregation window; plus time decay `score *= 0.5^(days_since_update/14)` applied lazily at read or by periodic sweep.
+`unique_together (user, author)`; index `(user, -score)`. Half-life **14 days**, applied at read + daily sweep.
 
 ### 2.3 `UserTopicAffinity` — topic affinity
 
 | Field | Type | Notes |
 |---|---|---|
 | `user` | FK → User | |
-| `topic` | CharField(64), db_index | From controlled vocabulary `recs_topic` table or lexicon key |
-| `score` | FloatField | EMA, decayed |
-| `confidence` | FloatField | impressions-weighted certainty ∈ [0,1] |
+| `topic` | CharField(32), db_index | **Safe content taxonomy — §2.3a** |
+| `score` | FloatField | EMA clipped [-4,4] |
+| `confidence` | FloatField | impression-weighted ∈ [0,1] |
 | `last_event_at`, `updated_at` | DateTime | |
 
-`unique_together (user, topic)`. Topics are **controlled vocabulary** (campus domains: `programming`, `design`, `events`, `sports`, `music`, `news`, `study`, `careers`, `memes`, `faith`, `food`, `other` …) — extracted by keyword/lexicon matching over `content` + `video_transcript` at ingest/aggregation time. Controlled vocab keeps the feature sparse, explainable and cheap; free-text embeddings are Phase 3.
+`unique_together (user, topic)`. Half-life **21 days**.
 
-**Conflict handling:** per-topic independent EMA means multi-interest users keep multiple high affinities; exploration quota (ARCHITECTURE §4.3) guarantees non-zero exposure to low-affinity topics.
+#### 2.3a Safe topic taxonomy (canonical, replaces earlier list)
+
+Content-descriptive categories only — **no identity attributes**. Removed vs. earlier draft: `faith` (and any religion/politics/health/orientation-adjacent categories). Canonical v1 vocabulary:
+
+```
+academic, careers, events, sports, music, arts, food, memes,
+technology, design, news, community, entrepreneurship, films, other
+```
+
+`other` is the honest bucket — never force-fit. Expansion requires taxonomy review (no sensitive categories, ever). Topic labels assigned to posts at aggregation time by lexicon match over `content` + `video_transcript` (+ `search_vector` terms); a post may carry multiple labels summing to 1.
 
 ### 2.4 `UserFormatAffinity` — content-format preference
 
@@ -121,22 +139,22 @@ models.Index(fields=['session_id', 'occurred_at'])    # session replay/debug
 |---|---|---|
 | `user` | FK → User | |
 | `format` | CharField(16) choices: `text, image, video, reel, audio, link, document` | Derived per post at feature time |
-| `score` | FloatField | EMA of engagement rate per format |
+| `score` | FloatField | EMA |
 | `impressions`, `engagements` | Integer | Confidence |
 | `last_event_at`, `updated_at` | DateTime | |
 
-`unique_together (user, format)`. Small fixed cardinality — could be a JSONField on a `UserInterestProfile` row instead; **decision D2** recommends separate table for uniform EMA update logic.
+`unique_together (user, format)`.
 
 ### 2.5 `UserCommunityAffinity` — group/community affinity
 
 | Field | Type | Notes |
 |---|---|---|
 | `user` | FK → User | |
-| `group` | FK → `groups.Group`, null=True | null = "general/vasto-wide" bucket |
-| `score` | FloatField | EMA of engagement with group's posts |
+| `group` | FK → `groups.Group` | **Required** — general/vasto-wide affinity lives in a dedicated `group=NULL`-free design: use a sentinel `Group` row or a separate `scope` CharField. **Resolved: add `scope` CharField(16) `group|general`, `group` FK null allowed only when scope='general'** |
+| `score` | FloatField | EMA |
 | `last_event_at`, `updated_at` | DateTime | |
 
-`unique_together (user, group)` (Postgres treats NULLs distinct — use a sentinel or `Group` FK required + separate general row; **implementation detail to resolve in WP-B**). Complements hard membership: affinity captures *engagement*, membership captures *eligibility*.
+`unique_together (user, scope, group)` — Postgres 15+ treats NULLs as distinct under `NULLS NOT DISTINCT` option; use `UniqueConstraint(nulls_distinct=False)` or the scope sentinel. Implementation detail fixed at WP-B; contract: one row per (user, community-or-general).
 
 ### 2.6 `UserNegativePreference` — durable negatives
 
@@ -145,42 +163,45 @@ models.Index(fields=['session_id', 'occurred_at'])    # session replay/debug
 | `user` | FK → User | |
 | `kind` | CharField(16) choices: `author, topic, format` | |
 | `target` | CharField(64) | author_id / topic key / format |
-| `source` | CharField(16) choices: `explicit, implicit` | explicit = user action (hide, "see less"); implicit = repeated skip_fast |
-| `strength` | FloatField | 0..1; implicit entries expire if unreinforced |
-| `expires_at` | DateTimeField null | Implicit negatives TTL ~30d |
+| `source` | CharField(16) choices: `explicit, implicit` | |
+| `strength` | FloatField | 0..1; **canonical `'less'` mapping = 0.5** |
+| `expires_at` | DateTimeField null | Implicit entries TTL **30 days**; explicit never expire (user-controlled) |
 | `created_at`, `updated_at` | DateTime | |
 
-`unique_together (user, kind, target)`. **Explicit negatives map to existing controls**: hide → `author`/`post-level`; `AuthorPreference='less'` → `author` strength 0.5; `='none'` stays enforced via `HiddenAuthor` (hard exclusion, unchanged). Implicit negatives auto-expire so the system recovers if a user's taste changes.
+`unique_together (user, kind, target)`. Hard exclusions (`'none'`, blocks, hidden) remain in existing tables — this table holds *soft* negatives only.
 
-### 2.7 `PostScore` — materialised post ranking inputs
+### 2.7 `PostScore` — materialised ranking inputs (amended)
 
 | Field | Type | Notes |
 |---|---|---|
 | `post` | OneToOneField → Post | |
-| `engagement_24h` | FloatField | Σ weighted events trailing 24h |
-| `engagement_7d` | FloatField | Σ weighted events trailing 7d |
+| `engagement_24h` | FloatField | Analytics window (dashboards) |
+| `engagement_48h` | FloatField | **Canonical ranking window** (RANKING-SPEC F3) |
+| `engagement_7d` | FloatField | Analytics window |
 | `watch_score` | FloatField null | Reel-only: completion/rewatch weighted |
-| `impressions_24h` | IntegerField | CTR denominator |
-| `skip_rate` | FloatField null | skip_fast / impressions_24h |
-| `share_rate` | FloatField null | shares / impressions_24h |
+| `impressions_24h` | IntegerField | **Unique** impressions (distinct user per 24h) |
+| `impressions_48h` | IntegerField | Unique impressions, ranking window |
+| `skip_rate` | FloatField null | skip_fast / impressions_48h |
+| `share_rate` | FloatField null | shares / impressions_48h |
+| `topic_labels` | JSONField default=list | `[{topic, weight}]` — set at aggregation |
+| `format` | CharField(16) | Denormalised for rank-time O(1) |
 | `computed_at` | DateTimeField | Freshness marker |
 
-Updated by Celery aggregation every 15 min for posts with recent events + daily full sweep for decayed recompute. Read path: single indexed lookup per candidate batch (`post_id__in`).
+`engagement_*` weights (canonical, RANKING-SPEC F3): like=1.0, comment=2.5, repost=4.0, share_dm/share_external=6.0, watch_complete=3.0, watch_95=2.0, save=5.0 (when server Save exists). Server-source events only; client duplicates excluded.
 
-**Why a table, not just Redis:** PostScore is read on every feed request and must survive Redis flushes; it's small (one row per active post) and cheap to recompute.
-
-### 2.8 `ReelDistributionState` — reels lifecycle
+### 2.8 `ReelDistributionState` — reels lifecycle (amended)
 
 | Field | Type | Notes |
 |---|---|---|
 | `post` | OneToOneField → Post | Reel posts only |
-| `state` | CharField(16) choices: `TEST, PROMOTE, SATURATED, SUPPRESS, REVIEW` | |
-| `seed_impressions` | IntegerField default 0 | Count served in TEST |
-| `seed_positives` | IntegerField default 0 | Weighted positives in TEST |
-| `promoted_at`, `state_changed_at` | DateTime null | |
-| `metrics` | JSONField | Snapshot at each transition (rates, CIs) |
+| `state` | CharField(16) choices: `TEST, PROMOTE, SATURATED, SUPPRESS, REVIEW` | Single writer: `reel_distribution_tick` |
+| `seed_impressions` | IntegerField default 0 | **Unique** impressions served in TEST |
+| `seed_watch_starts` | IntegerField default 0 | Unique users starting playback |
+| `metrics` | JSONField | Snapshot at each transition: `{completion_lb, completion_ub, skip_rate, share_rate, baseline, sample_sizes}` |
+| `state_changed_at`, `promoted_at` | DateTime null | |
+| `review_reason` | CharField(64) null | Why REVIEW/SUPPRESS triggered |
 
-State machine transitions owned exclusively by `reel_distribution_tick` Celery task — never mutated by request path (avoids races).
+Transitions fully specified in RANKING-SPEC §5 (amended). All thresholds marked PROVISIONAL pending WP-G experiment data.
 
 ### 2.9 `RecommendationExperiment` — A/B framework
 
@@ -191,45 +212,88 @@ State machine transitions owned exclusively by `reel_distribution_tick` Celery t
 | `status` | CharField(16) | draft/running/concluded |
 | `started_at`, `ended_at` | DateTime null | |
 
-Assignment is **deterministic hash** `sha256(experiment_key + user_id) % 100` → variant — no per-user rows needed, consistent across devices, no storage growth. Conclusion analysis joins `PostEngagementEvent` by variant.
+Assignment: deterministic `sha256(experiment_key + '|' + user_id) % 100` → variant bucket. No per-user rows.
 
-### 2.10 Optional: `UserInterestProfile` (summary row)
+### 2.10 `RecommendationConsent` — telemetry consent (new, required before WP-A)
 
-A denormalised per-user summary (top topics, top authors, format prefs, exploration responsiveness) refreshed hourly — exists **only** to make rank-time feature loading O(1) instead of O(k) row fetches. If profiling shows affinity-table lookups are already fast enough, skip this table (decision D3).
+| Field | Type | Notes |
+|---|---|---|
+| `user` | OneToOneField → User | |
+| `telemetry` | BooleanField default=False | **Default OFF until founder approves default-ON** — see §4.2 |
+| `consented_at`, `withdrawn_at` | DateTime null | Audit trail |
+| `policy_version` | CharField(16) | Which privacy notice version was accepted |
+
+Ingest boundary rejects events for users without `telemetry=True` **or** with `withdrawn_at` set (API-CONTRACTS §2.6). Withdrawal triggers async deletion (§4.2).
+
+### 2.11 `FeedSession` — durable pagination snapshot backing (new, RANKING-SPEC §8 / API §5)
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | UUIDField primary_key | `feed_sid`, embedded (signed) in cursor |
+| `user` | FK → User, db_index | |
+| `surface` | CharField(8) | `feed` or `reels` |
+| `candidate_ids` | JSONField | Ordered list of post PKs (or share_ids) — the materialised ranking |
+| `algo_version`, `config_version` | CharField(32) | Ranking snapshot identity |
+| `created_at` | DateTimeField auto_now_add | |
+| `expires_at` | DateTimeField, db_index | `created_at + 30min`; rows purged by periodic task |
+
+**Why Postgres, not Redis-only:** cursor stability must survive Redis flush/restart; a JSON list of ≤300 IDs is small (~10–20KB). Redis may mirror it as hot cache (`recs:feedpage:{feed_sid}`), but Postgres is authoritative — satisfies "Redis never sole authority" for anything affecting correctness.
+
+Hot mirror: `recs:feedpage:{feed_sid}` → JSON `{ids, offset_state}` TTL = remaining session life. On miss, read Postgres row.
+
+### 2.12 Optional: `UserInterestProfile` (summary row)
+
+Denormalised per-user top-k summary refreshed hourly — **deferred**: only build if profiling shows affinity-table lookups are hot (decision D3, unchanged).
 
 ---
 
 ## 3. Redis structures (derived, rebuildable)
 
-All keys namespaced `recs:` (separate from existing `pwaninet` prefix — `base.py:273`). Access via `pwaninet/redis_client.py` pooled client or a dedicated `recommendations/redis.py` wrapper.
+Namespace `recs:` via `pwaninet/redis_client.py` pooled client. **Every key is recomputable from Postgres**; a `rebuild_recs_redis` management command replays events.
 
 | Key pattern | Type | Contents | TTL | Writer | Reader |
 |---|---|---|---|---|---|
-| `recs:session:{uid}:{sid}` | Hash | topic→weight, author→weight, format→weight, counters | 2h sliding | ingest view | ranker (session boost) |
-| `recs:evt:{event_id}` | String | dedupe marker | 24h | ingest view | ingest view |
-| `recs:post:{post_id}:counters` | Hash | `imp_24h`, `like_24h`, `skip_24h`, `share_24h`, … | 48h | ingest view (INCR) | aggregation job |
-| `recs:post:{post_id}:score` | Sorted set member / String JSON | latest computed score | until next aggregate | aggregation | ranker fallback |
-| `recs:user:{uid}:top_authors` | Sorted set | author_id → affinity (top ~200) | 24h | aggregation | candidate gen / ranker |
-| `recs:user:{uid}:top_topics` | Sorted set | topic → affinity | 24h | aggregation | ranker |
+| `recs:session:{uid}:{sid}` | Hash | topic/author/format weights, counters | 2h sliding | ingest (post-commit, best-effort) | ranker |
+| `recs:post:{post_id}:counters` | Hash | per-type 24h counters (hot hint only) | 48h | ingest (post-commit) | aggregation cross-check |
+| `recs:user:{uid}:top_authors` / `:top_topics` | Sorted set | affinity top ~200 | 24h | aggregation | candidate gen/ranker |
+| `recs:feedpage:{feed_sid}` | String JSON | mirror of FeedSession | = session remaining | feed view | feed view |
 | `recs:reel:{post_id}:queue` | Sorted set | TEST pool by seed score | state-driven | distribution tick | reels candidate gen |
-| `recs:rate:{kind}:{id}` | String counter | fixed-window rate limits (events endpoint) | window | ingest | ingest |
-| `recs:feedpage:{uid}:{cursor_hash}` | String | optional page-level result cache (Phase 2) | 5 min | ranker | feed view |
+| `recs:rate:{kind}:{id}` | String | fixed-window rate limits | window | ingest | ingest |
+| `recs:agg:watermark` | String | last processed `created_at`/`id` | — | aggregation | aggregation |
+| `recs:consent:{uid}` | String | consent cache (1h) | 1h | consent endpoints | ingest fast-path |
 
-**Rebuild guarantee:** every key above is recomputed by `aggregate_events`/`rebuild_*` Celery tasks from Postgres; a `rebuild_recs_redis` management command replays the last N days of events.
+**Post-commit ordering (amended):** Redis updates happen **only after** the Postgres transaction commits. Redis failure never rolls back or invalidates persisted events; the hourly `reconcile_recs_redis` task replays Postgres→Redis for any drift window.
 
 ---
 
-## 4. Data lifecycle
+## 4. Data lifecycle, consent & deletion (amended)
 
-| Data | Hot path | Warm | Cold | Deletion |
-|---|---|---|---|---|
-| `PostEngagementEvent` | — | Postgres | — | Batch delete >90d (aggregation task); user deletion cascades via FK |
-| Affinity rows | — | Postgres | — | Decay to ~0 → row pruned by sweep; account deletion cascades |
-| `PostScore`/`ReelDistributionState` | Redis mirror | Postgres | — | Cascade on post/user delete |
-| Redis session | hot (2h TTL) | — | — | TTL expiry; logout/account-switch clears `recs:session:{uid}:*` and `recs:user:{uid}:*` |
-| `RecommendationExperiment` | — | Postgres | — | Manual conclude; rows retained for analysis |
+### 4.1 Retention
 
-**Account deletion:** extend `users/services/account_deletion.py` (existing pattern at `:86-109` deletes `AuthorPreference`, `HiddenPost`, etc.) to delete all `User*Affinity`, `UserNegativePreference`, `PostEngagementEvent` rows where `user=`. Events where the user is the *author* of the post are retained (they're the post's metrics, anonymised of viewer identity is inherent — events store viewer, not author, so author deletion only cascades via `post` FK when the post itself is deleted — verify cascade semantics in WP-B).
+| Data | Retention | Mechanism |
+|---|---|---|
+| `PostEngagementEvent` | **90 days** | Nightly `prune_events`: delete by `occurred_at < now−90d` in **range-scaled batches** — batch size = `max(10k, projected_daily_volume/20)` capped 200k, looped until done, off-peak. When monthly partitioning lands (capacity trigger T6), retention becomes `DROP PARTITION` — O(1). |
+| Affinity rows | Indefinite while score > prune floor (~0.01); else swept | `decay_affinities` daily |
+| `FeedSession` | 30 min TTL semantics; rows deleted by `expires_at` sweep hourly | `purge_feed_sessions` Beat task |
+| `ReelDistributionState`, `PostScore`, `RecommendationExperiment` | Indefinite (operational/analytical) | — |
+| Redis | All TTL-bound or rebuilt | — |
+
+### 4.2 Consent & withdrawal (required before WP-A ships)
+
+- **Model:** opt-out telemetry with explicit in-product notice at first feed load + Settings → Privacy toggle (`RecommendationConsent`). **Default state is a founder decision (D11)** — spec supports either; collection starts only for `telemetry=True`.
+- **Withdrawal flow:** toggle off → `withdrawn_at=now` → async task `purge_user_telemetry(user)`:
+  1. Delete `PostEngagementEvent` rows where `user=` (batched).
+  2. Delete `User*Affinity`, `UserNegativePreference(source='implicit')` rows.
+  3. Delete Redis `recs:session:{uid}:*`, `recs:user:{uid}:*`, `recs:consent:{uid}`.
+  4. Retain **explicit** user controls (`AuthorPreference`, `HiddenPost`, `HiddenAuthor`) — those are user-set preferences, not telemetry.
+  5. Ingest boundary immediately rejects further events (`consent` checked per batch, cached 1h in Redis, invalidated on change).
+- **Re-consent:** `consented_at` updates, `withdrawn_at` cleared; affinities rebuild from scratch (no resurrection of deleted data — correct and acceptable).
+- **Profile reset:** Settings action → same purge + `FeedSession`/experiment-neutral state cleared; user returns to cold-start priors.
+- **Content-author deletion:** events where the deleted user is `post.author` remain (they describe viewer behaviour toward a post; post cascade deletes them anyway via `post` FK when posts are deleted). Events where deleted user is the *viewer* cascade via `user` FK.
+- **Security/abuse telemetry separation:** rate-limit counters, abuse flags, and `Review` states are **security telemetry**, governed by security retention (not the 90-day recs window) and never used for ranking features.
+- **Backups:** Postgres backups inherit table retention; no special handling needed beyond documenting that restored backups may contain events younger than their logical deletion if restore precedes the next prune — acceptable, disclosed.
+- **Access control:** event/affinity tables readable only by aggregation tasks and a designated analytics role; never exposed via API responses (only coarse `reasons` strings leave the server).
+- **Sensitive inference prohibition:** the taxonomy (§2.3a) contains only content descriptors. Aggregation code must not derive or store identity attributes (religion, politics, health, orientation, etc.). Lexicon is the enforcement point.
 
 ---
 
@@ -237,34 +301,59 @@ All keys namespaced `recs:` (separate from existing `pwaninet` prefix — `base.
 
 | Job | Schedule | Work |
 |---|---|---|
-| `aggregate_events` | Celery Beat, 15 min | Fold new events → affinity EMAs, PostScore, Redis mirrors; watermark in cache |
-| `decay_affinities` | Beat, daily | Apply time-decay to stale affinity rows; prune ~0 rows |
-| `reel_distribution_tick` | Beat, 10 min | TEST→PROMOTE/SUPPRESS transitions |
-| `prune_events` | Beat, daily | Delete events >90d in batches of 10k |
-| `rebuild_recs_redis` | Manual/ops | Full Redis rebuild from Postgres |
+| `aggregate_events` | Celery Beat, 15 min | Watermark-driven fold → affinity EMAs, PostScore, Redis mirrors |
+| `decay_affinities` | Beat, daily | Half-life decay + prune ~0 rows |
+| `prune_events` | Beat, nightly (off-peak) | Range-scaled batched delete >90d (§4.1) |
+| `reconcile_recs_redis` | Beat, hourly | Replay Postgres→Redis for drift repair |
+| `reel_distribution_tick` | Beat, 10 min | TEST→PROMOTE/SUPPRESS/REVIEW transitions |
+| `purge_feed_sessions` | Beat, hourly | Delete expired `FeedSession` rows |
+| `purge_user_telemetry` | On withdrawal / account deletion | §4.2 |
+| `rebuild_recs_redis` | Manual/ops | Full Redis rebuild |
 
 ---
 
-## 6. Scale projection
+## 6. Capacity model (amended — consistent assumptions)
 
-| DAU | Events/day (est. ~40/user) | PostEngagementEvent rows/mo | Notes |
-|---|---|---|---|
-| 1k | 40k | ~1.2M | Trivial; single Postgres table fine |
-| 10k | 400k | ~12M | Index maintenance OK; add nightly partitioning |
-| 100k | 4M | ~120M | Partition by `occurred_at` month; archive cold |
-| 1M | 40M | ~1.2B | Requires partitioning + possibly columnar archive (ClickHouse/BigQuery export) — **defer decision until ≥100k DAU** |
+**Canonical assumptions (labelled, not measured):**
+- Events per active user per day: **~90** (≈3 feed sessions × ~30 events: impressions+watch milestones+actions).
+- DAU scenarios below; "monthly rows" = DAU × 90 × 30.
+- Row size estimate ~0.6 KB heap+index → storage = rows × 0.6KB.
+- Peak ingest: events arrive in client batches; assume worst-case 50% of daily events in a 3h evening window.
 
-Redis memory at 1M DAU: session hashes ~2h TTL dominate; estimate <2GB with caps (max 500 sessions/user improbable; enforce per-user session cap 10). PostScore rows bounded by active-post count.
+| DAU | Events/day | Rows/month | Storage/month (est.) | 90-day live set | Peak ingest (events/s) |
+|---|---|---|---|---|---|
+| 1,000 | 90k | 2.7M | ~1.6 GB | ~5 GB | ~4 |
+| 10,000 | 900k | 27M | ~16 GB | ~50 GB | ~42 |
+| 50,000 | 4.5M | 135M | ~80 GB | ~240 GB | ~210 |
+| 100,000 | 9M | 270M | ~160 GB | ~480 GB | ~420 |
+| 1,000,000 | 90M | 2.7B | ~1.6 TB | ~4.8 TB | ~4,200 |
+
+These are **projections for capacity planning, not measurements**. Actuals come from WP-A telemetry.
+
+**Evidence-based triggers (canonical — replaces conflicting earlier thresholds):**
+
+| ID | Trigger (measured) | Action |
+|---|---|---|
+| T1 | Feed/reels p95 > 400ms sustained 7d | Page-result caching; candidate precompute for top users |
+| T2 | Events table > 50M rows OR > 100 GB heap | Monthly `occurred_at` partitioning; retention → `DROP PARTITION` |
+| T3 | Ingest p95 > 500ms or write contention | Increase batch cap to 100; dedicated `recs_queue` workers |
+| T4 | `aggregate_events` duration > 10 min | Parallelise by `post`/`user` hash shard; lengthen Beat interval |
+| T5 | Redis memory > 70% of instance | Trim sorted-set caps; shorten TTLs; evaluate dedicated Redis DB |
+| T6 | Feed DB read replicas needed (CPU >70% sustained) | Read replica for candidate/score reads; writes stay primary |
+| T7 | Analytics queries degrade OLTP | Export events to columnar store (BigQuery/ClickHouse) — **only** when triggered |
+| T8 | 1M DAU sustained | Re-evaluate streaming infra (Kafka/Kinesis) and learned ranker — documented decision point, not a schedule |
+
+**Explicitly not introduced:** Kafka, Elasticsearch, dedicated recs microservice, vector DB — none justified below T2/T7/T8 thresholds.
 
 ---
 
 ## 7. Consistency & failure model
 
-- **Ingest is idempotent** (`event_id` dedupe) — client retries are safe.
-- **Aggregation is at-least-once** with watermark in Redis `recs:agg:watermark`; reprocessing is idempotent because affinity updates are EMA-recompute-from-window rather than blind increments where feasible; where blind increments are used, watermark prevents double-count.
-- **Redis loss** → rebuild command restores hot state within one aggregation cycle; feed degrades gracefully to Postgres affinity reads (slower but correct).
-- **Postgres loss** → events lost; acceptable because events are behavioural telemetry, not user content. Affinities rebuildable from remaining events + social graph.
+- **Ingest idempotent:** `event_id` UNIQUE + `INSERT … ON CONFLICT DO NOTHING` (`bulk_create(ignore_conflicts=True)`); duplicate submissions return `deduped` counts.
+- **Aggregation at-least-once:** watermark `(last_created_at, last_id)` in Redis `recs:agg:watermark`; window recompute (not blind increments) where feasible → reprocessing is naturally idempotent; crash mid-window → watermark unchanged → replay.
+- **Redis loss:** rebuild from Postgres; feed degrades to Postgres affinity reads until mirror repopulates.
+- **Postgres loss:** events are telemetry, not user content — loss acceptable and disclosed; affinities rebuild from remaining events.
 
 ---
 
-*End of data model document. Ranking mathematics in `VREA-01-RANKING-SPEC.md`.*
+*End of data model. Ranking mathematics in `VREA-01-RANKING-SPEC.md`.*

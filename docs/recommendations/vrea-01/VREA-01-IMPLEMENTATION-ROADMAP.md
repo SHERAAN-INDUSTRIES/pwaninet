@@ -1,247 +1,180 @@
-# VREA-01 — Implementation Roadmap
+# VREA-01 — Implementation Roadmap (Amended)
 
-**Status:** Specification. **No work package is authorised by this document.** Implementation requires separate founder approval per the VREA-01 assignment boundary and the backend-approval gate in `AGENTS.md` §4.
+**Status:** Specification. **No work package is authorised by this document.** Implementation requires separate founder approval per the VREA-01 boundary and the backend-approval gate in `AGENTS.md` §4.
+
+**Amendment:** dependency graph corrected per founder review — privacy/consent (WP-0) precedes all telemetry; similarity strategies deferred to Phase 2; WP-F split by actual model dependencies; capacity triggers unified to DATA-MODEL §6 T1–T8.
+
+Effort: **S** <1wk, **M** 1–3wks, **L** >3wks.
 
 ---
 
 ## 1. Work packages
 
-Effort: **S** < 1 week, **M** 1–3 weeks, **L** > 3 weeks (single engineer, part-time assumptions).
-
-| WP | Title | Depends on | Effort | Delivers |
+| WP | Title | Prerequisites | Effort | Delivers |
 |---|---|---|---|---|
-| **WP-A** | Instrumentation foundation | — | M | Event model, ingest endpoint, client emitter, first signals flowing |
-| **WP-B** | Data model & aggregation | WP-A | M | Affinity tables, PostScore, Celery aggregation, Redis mirrors |
-| **WP-C** | Ranker v2 (feed) | WP-B | M | Candidate strategies, deterministic scorer, composition, `algo=v2` |
-| **WP-D** | Reels engine | WP-A, WP-B | L | Reel pool, distribution state machine, `S_reel`, `/reels/` endpoint |
-| **WP-E** | Session personalisation | WP-A, WP-C | S–M | Session Redis state, bounded boost in scorer |
-| **WP-F** | Feedback & controls | WP-A | S | `/feed/feedback/`, `'less'` enforcement, implicit negatives |
-| **WP-G** | Evaluation & experimentation | WP-C | M | Metrics pipeline, `RecommendationExperiment`, dashboards |
-| **WP-H** | Scale hardening | WP-C, data | M | Partitioning, caching, query optimisation, rebuild tooling |
+| **WP-0** | Privacy, consent & controls foundation | — | M | `RecommendationConsent`, consent endpoints, privacy settings UI, deletion/purge jobs, taxonomy lexicon |
+| **WP-A** | Event instrumentation | WP-0 | M | `PostEngagementEvent`, ingest endpoint, server-authoritative emission, client emitter |
+| **WP-B** | Data model & aggregation | WP-A | M | Affinity tables, `PostScore`, `FeedSession`, `ReelDistributionState`, `RecommendationExperiment`, Celery aggregation/reconcile/prune |
+| **WP-C** | Feed ranker v2 | WP-B | M | Candidates C1–C4,C7–C9 (+C11), `S_feed`, composition, feed sessions, `algo=v2` |
+| **WP-D** | Reels engine | WP-A, WP-B | L | Reel pool, `S_reel`, `/reels/` endpoint, distribution state machine |
+| **WP-E** | Session personalisation | WP-A, WP-C | S–M | Session Redis state, `M_session` in scorer |
+| **WP-F1** | Feedback & implicit negatives | WP-A, WP-B | S–M | `/feed/feedback/`, `UserNegativePreference` writes, implicit negatives |
+| **WP-F2** | `'less'` enforcement + controls UI | WP-B, WP-C | S | F8 penalty live in v2, post-sheet/reels "not interested" UI |
+| **WP-G** | Evaluation & experimentation | WP-C | M | Metrics rollup, `RecommendationExperiment` assignment, shadow ranking, dashboards |
+| **WP-H** | Scale hardening | WP-C + measured triggers | M | Partitioning, caching, query optimisation — **trigger-driven, not scheduled** |
+| **Phase 2** | Similarity candidates (C5/C6), contextual bandits, embeddings | WP-G + data volume | L | Deferred — not in initial release |
 
 ---
 
-## 2. WP-A — Instrumentation foundation
-
-**Goal:** every meaningful user-content interaction produces a durable, queryable event. Nothing downstream works without this.
-
-### Backend
-- Migration: `PostEngagementEvent` (DATA-MODEL §2.1) — fields, 4 indexes, `event_id` unique, value check constraint.
-- `posts/api_feed_events.py`: `POST /api/v1/social/feed/events/` per API-CONTRACTS §2 — auth gate, rate limit (fixed-window, `_fixed_window_limited` pattern), schema validation, `share_id`→PK resolution via `visible_posts_for`, `bulk_create`, Redis dedupe + counter increments.
-- Route registration in `posts/urls.py` or `pwaninet/urls.py` alongside existing `/api/v1/social/` routes (`posts/urls.py:16-20` pattern).
-- Tests: `posts/tests/` — auth required, batch limits, dedupe idempotency, invisible-post drop, rate limit, self-event flag, malformed events.
-
-### Frontend
-- `src/features/social-home/recommendation-events.ts`: session ID (`sessionStorage` UUID), event queue, batch flush (20 events/10s), `keepalive` fetch + `sendBeacon` on `pagehide`, IndexedDB outbox (cap 500, FIFO), try/catch isolation.
-- Emitters (minimal viable set first):
-  - `post-card.tsx` — `impression` via IntersectionObserver ≥50%/1s.
-  - `video-player.tsx` — `watch_start`, `watch_25/50/95/complete` from `onTimeUpdate`+`duration` (`:424-434`), `skip_fast` heuristic.
-  - `fullscreen-reel.tsx` — same milestones via `position`/`duration` (`:576-592`), `skip_fast` on `onActiveChange` swipe-away <10%.
-  - `post-actions.ts` callers — `like`, `comment`, `repost`, `hide`, `share_dm`/`share_external` from `share-ui.tsx`.
-- `feed.ts` — extend `FeedQuery` with `session` (param plumbing only; `algo` comes in WP-C).
-- Tests: emitter unit tests (queue, batching, dedupe, offline outbox); component tests asserting events fire on visibility/play thresholds; no-event-on-hidden-tab.
-
-### Acceptance criteria
-- [ ] ≥95% of impressions on feed posts produce an event row within 60s under normal connectivity.
-- [ ] Replaying the same batch twice yields `deduped` count, zero duplicate rows.
-- [ ] Events endpoint p95 < 150ms at 50-event batches; zero impact on feed latency (async Redis only).
-- [ ] Offline: events queue survives reload, replay on reconnect, cap enforced.
-- [ ] No telemetry code path can throw into render/playback (fault-injection test).
-- [ ] Django tests pass; `npm run lint`/`tsc`/`vitest` green; hosted deploy verified per AGENTS.md §10.
-
-### Rollout
-Ship dark (emit only). Verify event volume/quality for 1 week before WP-B consumes it.
-
----
-
-## 3. WP-B — Data model & aggregation
-
-**Goal:** raw events become durable user/post intelligence.
-
-### Backend
-- Migrations: `UserAuthorAffinity`, `UserTopicAffinity`, `UserFormatAffinity`, `UserCommunityAffinity`, `UserNegativePreference`, `PostScore`, `AuthorScore` (or Redis rollup — decide D5), `ReelDistributionState` (needed by WP-D; may land here), `RecommendationExperiment`.
-- Topic extraction service `recommendations/services/topics.py`: controlled vocabulary lexicon matched over `content` + `video_transcript` (+ `search_vector` terms); assigns `PostTopic` labels (join table or JSON on PostScore — D4). Hook into post-save or aggregation (prefer aggregation — no write amplification on post create).
-- Celery tasks `recommendations/tasks.py`:
-  - `aggregate_events` (Beat 15min): watermark in Redis; fold events → affinity EMAs (β=0.9), PostScore upsert, Redis mirrors (`recs:user:{uid}:top_*`, `recs:post:{id}:score`).
-  - `decay_affinities` (Beat daily): half-life decay + prune ~0 rows.
-  - `prune_events` (Beat daily): batched delete >90d.
-  - `rebuild_recs_redis` (manual): full rebuild.
-- New Celery queue `recs_queue` optional; default queue acceptable at current scale.
-- Tests: EMA math, decay, watermark idempotency, topic extraction fixtures, retention job, rebuild correctness.
-
-### Acceptance criteria
-- [ ] After simulated events, affinity rows match hand-computed EMA within tolerance.
-- [ ] Aggregation is idempotent (re-run same window → same scores).
-- [ ] Redis flush → `rebuild_recs_redis` restores hot state; feed reads still correct from Postgres.
-- [ ] `makemigrations --check` clean; migrations tested on isolated DB; `manage.py test recommendations posts` green.
-- [ ] Account deletion removes all user affinity/event rows (`account_deletion.py` extended).
-
----
-
-## 4. WP-C — Feed ranker v2
-
-**Goal:** `algo=v2` personalised feed, behind flag, rollback-safe.
-
-### Backend
-- `recommendations/services/candidates.py`: strategy functions C1–C9 (ARCHITECTURE §3.3) returning bounded querysets; union+dedupe.
-- `recommendations/services/ranking.py`: feature computation + `S_feed` assembly (RANKING-SPEC §2–3); weights in versioned config.
-- `recommendations/services/composition.py`: diversity rules + deterministic slots.
-- `posts/services/feed_service.py`: `get_ranked_feed_v2` alongside v1; cursor v2 encode/decode.
-- `api_home.py`: `algo`/`session` params, `recs` response block, `reasons` templates.
-- Fix verified defects in passing: enforce `AuthorPreference='less'` as score penalty (WP-F may own this — coordinate), remove/replace dead `author_affinity` annotation in v2 path (leave v1 untouched).
-- Tests: unit tests per feature transform; scorer determinism; composition caps; cursor round-trip; v1/v2 isolation; privacy exclusions still absolute.
-
-### Frontend
-- `feed.ts`: `FeedQuery.algo`, `session`; parse `recs` block.
-- `home-view.tsx`/`reels-page.tsx`: pass session ID; `algo=v2` behind experiment assignment (WP-G) or dev flag.
-- Optional: surface `reasons` as subtle badges (design decision — not required for ranking to work).
-
-### Acceptance criteria
-- [ ] `algo=v2` feed returns personalised ordering; `algo` absent → byte-identical v1 behaviour.
-- [ ] Same cursor+state → identical page (determinism test).
-- [ ] Diversity: no >2 consecutive same-author posts in test fixtures; topic cap enforced.
-- [ ] p95 feed latency ≤ v1 + 30ms (feature loads are O(1) Redis/Postgres lookups).
-- [ ] All hard exclusions (block/hide/private/'none') verified in v2 path.
-- [ ] Offline replay harness compares v1 vs v2 on logged sessions.
-
----
-
-## 5. WP-D — Reels engine
-
-**Goal:** dedicated reels recommendation with staged distribution.
-
-### Backend
-- `recommendations/services/reels.py`: reel candidate pool (`is_reel` enforced — add DB-level flag `Post.is_reel_flag` maintained at ingest/probe time, or expression index; verify cheapest correct approach), `S_reel` scorer, `/api/v1/social/reels/` endpoint.
-- `ReelDistributionState` machine + `reel_distribution_tick` Celery task (Beat 10min): TEST→PROMOTE/SUPPRESS per RANKING-SPEC §5 with Wilson bounds.
-- Seed audience selection: followers cap 200 + academic peers cap 100 + discovery slice 50.
-- Manipulation guards: new-account weighting, velocity anomaly → REVIEW.
-- Fix verified defect: `media=video` stream must not serve landscape videos (`feed_service.py:108`); `/reels/` endpoint supersedes it.
-- Tests: state machine transitions, Wilson-bound promotion, seed audience composition, landscape exclusion, per-author TEST cap.
-
-### Frontend
-- `reels-page.tsx`: switch stream source from `readReelFeed(media=video)` to `/api/v1/social/reels/`; keep seed-post lookup (`post=` param).
-- `fullscreen-reel.tsx`: emit reel watch events with `surface='reels'` (WP-A hooks extended).
-- `feed.ts`: `readReels` function + types.
-
-### Acceptance criteria
-- [ ] New vertical reel enters TEST, accumulates bounded seed impressions, transitions per thresholds.
-- [ ] Landscape video never appears in `/reels/` results (regression test).
-- [ ] SUPPRESS reversible via REVIEW; no auto-permanent suppression.
-- [ ] Reels p95 latency ≤ feed p95; swipe pagination unchanged UX.
-- [ ] Watch-ratio signals measurably change ordering (A/B or replay evidence).
-
----
-
-## 6. WP-E — Session personalisation
-
-**Goal:** within-session adaptation ("reads my mind"), zero long-term footprint.
-
-### Backend
-- `recommendations/services/session.py`: Redis hash update on ingest (topic/author/format weights), `M_session` computation.
-- Scorer integration: bounded [0.75,1.25] multiplier (RANKING-SPEC F9).
-- Session cap: max 10 active sessions/user; TTL 2h sliding.
-
-### Frontend
-- Already sends `session_id` (WP-A); ensure feed/reels requests include `session` param.
-
-### Acceptance criteria
-- [ ] Watching 3 same-topic reels shifts subsequent reel ordering measurably within session.
-- [ ] Skip-storm on a topic reduces its session boost; effect gone after TTL/expiry.
-- [ ] No session data written to Postgres affinity tables (verify by inspection + test).
-- [ ] Logout/account-switch clears session Redis keys.
-
----
-
-## 7. WP-F — Feedback & controls
-
-**Goal:** user-facing negative controls actually work.
-
-### Backend
-- `POST /api/v1/social/feed/feedback/` per API-CONTRACTS §3.
-- Enforce `AuthorPreference='less'` in v2 scorer (penalty F8); keep `'none'` hard exclusion.
-- Implicit negatives: `UserNegativePreference(source=implicit)` auto-created on repeated `skip_fast`/`not_interested` (≥3 in 7d), TTL 30d.
-- Frontend: "Not interested" / "See less like this" in post sheet (`post-sheet.tsx`) and reel overflow menu; topic-level option where topics are exposed.
-
-### Acceptance criteria
-- [ ] 'less' preference demonstrably demotes author in v2 feed (test).
-- [ ] `not_interested` reduces similar content within session and dampens long-term affinity.
-- [ ] Undo path restores prior state.
-- [ ] All controls work on reels surface too.
-
----
-
-## 8. WP-G — Evaluation & experimentation
-
-**Goal:** prove the engine works; prevent metric-gaming.
-
-### Backend
-- `RecommendationExperiment` model + deterministic hash assignment (`sha256(key+user_id)`).
-- `algo` auto-assignment: experiment `feed_algo_v2` routes % of users to v2 (server-side, transparent to client).
-- Metrics job: nightly rollup from `PostEngagementEvent` → experiment report (watch satisfaction, share rate, CTR, negative rate, diversity index, new-creator exposure, retention proxy).
-- Guardrail alerts: latency p95, error rate, negative-feedback rate.
-
-### Acceptance criteria
-- [ ] Assignment deterministic & sticky per user.
-- [ ] Weekly experiment report generated automatically.
-- [ ] Baseline (v1) metrics captured **before** v2 ramp — required for comparison.
-- [ ] Kill-switch: experiment status → all users v1 within one deploy/config change.
-
----
-
-## 9. WP-H — Scale hardening (triggered by thresholds, not calendar)
-
-| Threshold | Action |
-|---|---|
-| Events >5M/day | Monthly partitioning on `PostEngagementEvent.occurred_at`; archive >90d to cold storage |
-| Feed p95 >400ms | Page-level result caching (`recs:feedpage:*`, 5min TTL); candidate pool precompute for top users |
-| Affinity rows >10M | Redis sorted-set mirrors become primary read; Postgres nightly sync |
-| 100k+ DAU | Evaluate pgvector/`spark_vector` embeddings for content similarity (Phase 3); evaluate batch scoring pipeline |
-| 1M DAU | Columnar analytics export (BigQuery/ClickHouse) for offline eval; dedicated `recs_queue` workers |
-
----
-
-## 10. Recommended sequence
+## 2. Dependency graph
 
 ```
-WP-A ──► (1 wk data soak) ──► WP-B ──► WP-C ──┐
-                  │                          ├─► WP-G (experiment live)
-                  ├──► WP-D (parallel) ──────┤
-                  ├──► WP-E (after C) ────────┤
-                  └──► WP-F (after A, parallel)┘
-WP-H triggered by metrics thresholds
+WP-0 (consent/privacy) ──► WP-A (events) ──► WP-B (models+aggregation)
+                              │                  │
+                              │                  ├──► WP-C (feed v2) ──► WP-E (session)
+                              │                  │         │
+                              │                  │         └──► WP-G (experiments)
+                              │                  │
+                              │                  ├──► WP-D (reels)   [parallel with C]
+                              │                  │
+                              │                  ├──► WP-F1 (feedback/negatives)
+                              │                  │
+                              │                  └──► WP-F2 ('less' enforcement) [needs C]
+                              │
+                              └── WP-F1 also needs WP-B (UserNegativePreference)
+WP-H triggered by DATA-MODEL §6 thresholds only.
+Phase 2 (similarity/bandits/embeddings) after WP-G proves value.
 ```
 
-- **WP-A first, always** — every other package consumes its data.
-- **WP-D can parallel WP-B/C** once events flow (reels needs events + PostScore only).
-- **WP-F is small and independent** — ship early for user trust.
-- **Do not start WP-C before ≥1 week of event data** — the scorer needs real distributions to normalise against.
+**Critical path:** WP-0 → WP-A → WP-B → WP-C → WP-G.
+**Parallel-safe after WP-B:** WP-C, WP-D, WP-F1.
+**WP-E** after WP-C (needs scorer integration point).
+**WP-F2** after WP-C (penalty only exists in v2 scorer).
 
 ---
 
-## 11. Testing requirements (all WPs)
+## 3. Work package detail
 
-- **Unit:** every feature transform, EMA update, state transition, cursor codec, diversity rule.
-- **Integration:** ingest→aggregate→score→compose→serialize round-trip; v1/v2 isolation.
-- **Contract:** API-CONTRACTS payloads validated in tests (frontend `feed.ts` protocol checks pattern, `feed.ts:141-160`).
-- **Regression:** existing feed/reels behaviour unchanged under `algo=v1`; Django template feed untouched.
-- **Privacy:** blocked/hidden/private users' content never enters v2 candidates (reuse `visible_posts_for` tests).
-- **Load:** ingest endpoint at 10× expected batch rate; feed endpoint with cold vs warm caches.
-- **Frontend:** Strict Mode double-mount doesn't double-emit; offline outbox replay; account switch clears session state.
+### WP-0 — Privacy, consent & controls foundation
+
+**Goal:** consent infrastructure and deletion machinery exist **before** any behavioural row is written.
+
+- `RecommendationConsent` model (DATA-MODEL §2.10) + GET/PUT endpoints (API-CONTRACTS §6).
+- Settings → Privacy toggle in React (consent UI).
+- `purge_user_telemetry` Celery task (DATA-MODEL §4.2) — wired but inert until events exist.
+- Safe topic taxonomy lexicon file (DATA-MODEL §2.3a) — reviewed vocabulary, `other` bucket.
+- First-feed-load privacy notice (copy TBD — founder/legal review).
+- Tests: consent gate rejects unauthenticated/opted-out; withdrawal purges all telemetry artefacts; explicit prefs retained.
+
+**Acceptance:** [ ] consent endpoints + UI work; [ ] purge task deletes events/affinities/Redis for a test user; [ ] taxonomy contains zero identity-attribute categories; [ ] default consent state per founder decision D11.
+
+### WP-A — Event instrumentation
+
+- `PostEngagementEvent` migration (fields per DATA-MODEL §2.1 incl. `source`, `playback_id`, `session_id` CharField(36)).
+- `POST /api/v1/social/feed/events/` — full contract API-CONTRACTS §2: consent gate, rate limits, `visible_posts_for` resolution, single txn `bulk_create(ignore_conflicts=True)`, post-commit Redis, failure matrix behaviour.
+- Server-authoritative emission in mutation paths (API-CONTRACTS §4) — like/comment/repost/share/hide/follow.
+- Client emitter `recommendation-events.ts` + emitters at verified hook points (API-CONTRACTS §8): post-card visibility, video-player timeupdate, fullscreen-reel milestones/swipe, share sheet.
+- Tests: idempotent replay, consent gate, rate limit, invisible-post drop, self-event flag, milestone dedupe per `playback_id`, offline outbox, fault isolation.
+
+**Acceptance:** [ ] ≥95% impressions produce rows ≤60s; [ ] replay → `deduped`, zero dupes; [ ] ingest p95 <150ms @50-event batches; [ ] server mutations emit events without client telemetry; [ ] opted-out user → 403, zero rows.
+
+### WP-B — Data model & aggregation
+
+- Migrations: `UserAuthorAffinity`, `UserTopicAffinity`, `UserFormatAffinity`, `UserCommunityAffinity`, `UserNegativePreference`, `PostScore`, `FeedSession`, `ReelDistributionState`, `RecommendationExperiment`.
+- `recommendations/services/topics.py` — lexicon topic extraction over `content`+`video_transcript`.
+- Celery tasks: `aggregate_events` (15m watermark), `decay_affinities` (daily), `prune_events` (nightly, range-scaled batches), `reconcile_recs_redis` (hourly), `purge_feed_sessions` (hourly), `purge_user_telemetry` (on demand).
+- Redis mirrors per DATA-MODEL §3.
+- Tests: EMA math, decay, watermark idempotency, reconcile correctness, retention batching, rebuild.
+
+**Acceptance:** [ ] affinity rows match hand-computed EMA; [ ] aggregation idempotent on replay; [ ] Redis flush → rebuild restores; [ ] retention deletes >90d in volume-scaled batches; [ ] account deletion cascades.
+
+### WP-C — Feed ranker v2
+
+- `recommendations/services/{candidates,ranking,composition,session}.py`.
+- Candidate strategies C1–C4, C7–C9, C11 (institutional via `Group.is_official`; author flag pending D13).
+- `S_feed` per RANKING-SPEC §3 (F1–F12, gated F11/F12 honest-zero until data exists).
+- FeedSession materialisation + HMAC cursor (RANKING-SPEC §8).
+- `algo=v2` in `api_home.py` + `feed.ts` plumbing.
+- Fix in v2 path only: dead `author_affinity`, `'less'` penalty wired (F8), deterministic slots.
+- Tests: feature transforms, scorer determinism, composition caps, cursor codec round-trip + tamper, feed-session expiry/reset, v1/v2 isolation, privacy exclusions absolute.
+
+**Acceptance:** [ ] v2 personalised; v1 byte-identical; [ ] same session → stable order across pages; [ ] diversity caps hold; [ ] p95 ≤ v1+30ms; [ ] all hard exclusions verified.
+
+### WP-D — Reels engine
+
+- `recommendations/services/reels.py` + `/api/v1/social/reels/` endpoint.
+- `is_reel` DB enforcement (denormalised flag at ingest vs expression — decide in WP).
+- `S_reel` per RANKING-SPEC §4.
+- `ReelDistributionState` machine + `reel_distribution_tick` — transitions per RANKING-SPEC §5, all thresholds PROVISIONAL pending WP-G.
+- Seed audience: followers 200 + academic 100 + discovery 50, unique impressions; anti-monopoly caps.
+- Frontend: `reels-page.tsx` → new endpoint; reel watch events `surface='reels'`.
+- Tests: state machine fixture transitions, Wilson bounds, landscape exclusion, per-author caps, deletion cascade.
+
+**Acceptance:** [ ] TEST→PROMOTE/SUPPRESS per thresholds; [ ] landscape never served; [ ] SUPPRESS reversible via REVIEW; [ ] reels p95 ≤ feed p95.
+
+### WP-E — Session personalisation
+
+- `recommendations/services/session.py` — Redis hash updates on ingest, `M_session ∈ [0.75,1.25]`.
+- Session cap 10/user, TTL 2h sliding; cleared on logout/account switch.
+- Tests: session shift measurable; TTL expiry; no Postgres writes; account isolation.
+
+### WP-F1 — Feedback & implicit negatives
+
+- `POST /feed/feedback/` (API-CONTRACTS §3).
+- `UserNegativePreference` writes (explicit); implicit negatives on ≥3 skip_fast/not_interested in 7d (TTL 30d).
+- Undo path.
+- Tests: strength/TTL semantics, undo, topic/author scoping.
+
+### WP-F2 — `'less'` enforcement + controls UI
+
+- F8 penalty live in v2 scorer (`AuthorPreference='less'` → ×0.5).
+- UI: "Not interested" / "See less" in `post-sheet.tsx` + reel overflow; topic option.
+- Tests: 'less' demotes in v2 ordering; undo restores.
+
+### WP-G — Evaluation & experimentation
+
+- Nightly metrics rollup from `PostEngagementEvent` (RANKING-SPEC §9): satisfaction, share/save rate, CTR, negative rate, diversity index, creator exposure, freshness, latency.
+- `RecommendationExperiment` deterministic assignment; `algo=shadow` mode.
+- Guardrail alerts + auto-hold; kill-switch.
+- **Baseline capture on v1 BEFORE v2 ramp** — required.
+
+### WP-H — Scale hardening (trigger-driven)
+
+Actions mapped 1:1 to DATA-MODEL §6 triggers T1–T8. No calendar schedule; each action requires its measured trigger.
 
 ---
 
-## 12. Risks
+## 4. Verification requirements (all WPs)
 
-| Risk | Likelihood | Impact | Mitigation |
+- Unit: every transform/EMA/transition/codec/diversity rule.
+- Integration: ingest→aggregate→score→compose→serialize; v1/v2 isolation; feed-session lifecycle.
+- Contract: API-CONTRACTS payloads (frontend `feed.ts` protocol-check pattern `:141-160`).
+- Privacy: opted-out → zero rows; blocked/hidden/private never in candidates; withdrawal purge verified.
+- Load: ingest at 10× expected rate; feed cold/warm cache.
+- Frontend: Strict Mode no double-emit; outbox replay; account switch clears state.
+- Backend gate: `manage.py test`, `makemigrations --check`, isolated-DB migrations per AGENTS.md §4/§8.
+
+---
+
+## 5. Risks (amended)
+
+| Risk | L | I | Mitigation |
 |---|---|---|---|
-| Event volume lower than projected (users don't scroll/watch) | Medium | Affinities stay sparse; priors carry system | Graceful priors everywhere; enrich with implicit signals (dwell, scroll depth) |
-| Topic lexicon quality poor | Medium | φ_topic noisy | Start coarse (15–25 campus topics); expand with data; embeddings Phase 3 |
-| Celery Beat aggregation lag | Low | Stale scores ≤15min | Acceptable; Redis counters give sub-window freshness for velocity |
-| Cursor v2 complexity bugs | Medium | Pagination skips/dupes | Extensive codec tests; keep v1 cursor path untouched |
-| Scope creep toward ML early | Medium | Delays value | Hard gate: deterministic scorer must beat v1 in A/B before any learned model |
-| Privacy concerns over behavioural tracking | Medium | Trust/compliance | Transparent controls (WP-F), 90d retention, Spark-memory silo, consent copy review |
-| Backend approval delays | — | Blocks WP-A–D | Single scoped approval request covering WP-A+B+C backend changes upfront |
+| Consent default ambiguity (D11) | M | H | WP-0 ships toggle either way; collection waits for explicit founder default decision |
+| Event volume below projection | M | M | Graceful priors; dwell/scroll-depth enrichment |
+| Topic lexicon quality | M | M | Coarse 15-topic vocab; `other` honest bucket; expand with data |
+| FeedSession storage growth | L | L | 30min TTL + hourly purge; ≤300 IDs/row |
+| Cursor/session bugs | M | M | Codec + expiry tests; v1 path untouched |
+| Scope creep to ML | M | M | Hard gate: deterministic must beat v1 in A/B first |
+| Privacy/regulatory | M | H | WP-0 first; taxonomy whitelist; 90d retention; silo from Spark |
+| Backend approval latency | — | H | Single scoped approval for WP-0+A+B+C requested upfront |
 
 ---
 
-*End of roadmap. Research references in `VREA-01-RESEARCH-REFERENCES.md`.*
+## 6. Capacity & retention (canonical — see DATA-MODEL §6 for full model)
+
+Consistent assumptions: ~90 events/user/day; projections (not measurements) at 1k/10k/50k/100k/1M DAU. Triggers T1–T8 govern all scaling actions. Retention: events 90d (range-scaled batch delete → partition drop when T2 hits); sessions 30min; affinities indefinite-with-floor.
+
+---
+
+*End of roadmap. References in `VREA-01-RESEARCH-REFERENCES.md`.*
