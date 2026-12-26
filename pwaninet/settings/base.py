@@ -550,6 +550,13 @@ CELERY_TASK_ROUTES = {
 # Always enabled by default - all post uploads use the new engine.
 USE_RESUMABLE_UPLOADS = os.environ.get('USE_RESUMABLE_UPLOADS', '1') == '1'
 
+# VREA-01 WP-0 / D11 (UNRESOLVED founder decision): displayed consent default
+# for users with no RecommendationConsent row. Ships disabled (fail-closed).
+# NOTE: even when enabled, telemetry_allowed() still requires a persisted
+# consent row — collection can never start without an explicit recorded
+# consent. Flipping this is a legal/product decision, not a config tweak.
+RECS_CONSENT_DEFAULT_TELEMETRY = os.environ.get('RECS_CONSENT_DEFAULT_TELEMETRY', '0') == '1'
+
 # Celery Beat periodic task schedules
 CELERY_BEAT_SCHEDULE = {
     'spark-memory-dispatch-recovery': {

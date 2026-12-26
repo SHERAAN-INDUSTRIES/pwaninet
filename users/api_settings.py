@@ -400,6 +400,16 @@ def settings_account_delete(request):
     except Exception:
         logger.exception('account deletion failed for user %s', user.pk)
         return _error('server_error', 'Account deletion failed. Please try again.', status=500)
+    # VREA-01 WP-0: purge recommendation telemetry artefacts (DATA-MODEL §4.2).
+    # Inert until WP-A/WP-B telemetry tables exist; Redis keys are purged now.
+    try:
+        from recommendations.tasks import purge_user_telemetry
+        purge_user_telemetry.delay(user.pk)
+    except Exception:
+        logger.exception(
+            'recommendations: failed to enqueue purge_user_telemetry on account deletion for user %s',
+            user.pk,
+        )
     django_auth_logout(request)
     return _json({'state': 'deleted'})
 

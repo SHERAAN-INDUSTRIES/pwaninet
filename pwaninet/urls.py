@@ -36,6 +36,7 @@ from django.http import FileResponse
 import os
 from notifications import views as notification_views
 from ops import readiness as ops_readiness
+from recommendations import api as recommendations_api
 from users.views import (
     toggle_profile_photo_like, PwaniLoginView, login_2fa_challenge_view,
     app_invite_landing, platform_invite_landing, encrypted_invite_landing,
@@ -407,6 +408,8 @@ urlpatterns = [
     path('api/push/unsubscribe/', notification_views.UnsubscribeView.as_view(), name='push_unsubscribe'),
     # User photo like API
     path('api/users/<str:username>/photos/<str:photo_type>/like/', toggle_profile_photo_like, name='toggle_profile_photo_like'),
+    # VREA-01 WP-0: recommendation telemetry consent (fail-closed).
+    path('api/v1/social/privacy/recommendations/', recommendations_api.recommendation_consent, name='recommendation_consent'),
     # Domain app URLs
     path('search/', include(('search.urls', 'search'), namespace='search')),
     path('', include(('posts.urls', 'posts'), namespace='posts')),
