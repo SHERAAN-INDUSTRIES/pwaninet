@@ -6,6 +6,7 @@ while returning typed JSON instead of rendered templates. Post payloads reuse
 
 Mounted under ``/api/v1/social/users/`` from ``posts/urls.py``.
 """
+import json
 import logging
 
 from django.contrib.auth import get_user_model
@@ -570,6 +571,21 @@ def profile_follow(request, username):
 
         invalidate_unread_count_cache(profile_user.id)
         is_following = True
+        # VREA-01 WP-A: follow-from-post when post context is attributable.
+        post_context = request.GET.get('post') or request.POST.get('post')
+        if not post_context and request.body:
+            try:
+                parsed = json.loads(request.body)
+                if isinstance(parsed, dict):
+                    post_context = parsed.get('post')
+            except Exception:
+                post_context = None
+        if isinstance(post_context, str) and post_context:
+            try:
+                from recommendations.services.events import record_follow_from_post
+                record_follow_from_post(viewer, share_id=post_context)
+            except Exception:
+                pass
 
     from users.services.friend_suggestion_service import (
         invalidate_friend_suggestions_cache,

@@ -1673,8 +1673,11 @@ def toggle_follow(request, username):
     # client state or a repeated tap from unexpectedly unfollowing someone.
     follow_only = request.GET.get('action') == 'follow'
     follow_qs = Follow.objects.filter(follower=request.user, followed=target)
+    post_context = request.GET.get('post') or request.POST.get('post')
+    follow_created = False
     if follow_only:
         _, created = Follow.objects.get_or_create(follower=request.user, followed=target)
+        follow_created = created
         if created:
             invalidate_unread_count_cache(target.id)
         is_following = True
@@ -1682,9 +1685,17 @@ def toggle_follow(request, username):
         follow_qs.delete()
         is_following = False
     else:
-        Follow.objects.get_or_create(follower=request.user, followed=target)
+        _, created = Follow.objects.get_or_create(follower=request.user, followed=target)
+        follow_created = created
         invalidate_unread_count_cache(target.id)
         is_following = True
+
+    if follow_created and isinstance(post_context, str) and post_context:
+        try:
+            from recommendations.services.events import record_follow_from_post
+            record_follow_from_post(request.user, share_id=post_context)
+        except Exception:
+            pass
 
     from users.services.friend_suggestion_service import invalidate_friend_suggestions_cache
     invalidate_friend_suggestions_cache(request.user.id)

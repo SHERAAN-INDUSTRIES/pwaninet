@@ -1,11 +1,13 @@
 from django.urls import path
 from . import views
 from . import api_home
+from . import api_feed_events
 from . import api_playback
 from . import api_profile
 
 urlpatterns = [
     path('api/v1/social/feed/', api_home.home_feed, name='react_home_feed'),
+    path('api/v1/social/feed/events/', api_feed_events.feed_events, name='react_feed_events'),
     path('api/v1/social/users/<str:username>/profile/', api_profile.profile, name='react_profile'),
     path('api/v1/social/users/<str:username>/posts/', api_profile.profile_posts, name='react_profile_posts'),
     path('api/v1/social/users/<str:username>/connections/<str:list_type>/', api_profile.profile_connections, name='react_profile_connections'),

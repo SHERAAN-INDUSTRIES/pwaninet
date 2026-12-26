@@ -341,6 +341,14 @@ def toggle_post_like_for_user(post, user):
         import logging
         logging.getLogger(__name__).warning(f"Error broadcasting like update via WebSocket: {e}")
 
+    if is_liked:
+        # VREA-01 WP-A: server-authoritative like event (best-effort).
+        try:
+            from recommendations.services.events import record_server_event
+            record_server_event(user, target, 'like')
+        except Exception:
+            pass
+
     return {
         "post": target,
         "is_liked": is_liked,

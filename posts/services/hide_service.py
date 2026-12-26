@@ -20,6 +20,12 @@ def hide_post(user, post):
         raise ValidationError("You have already hidden this post.")
     
     hidden_post = HiddenPost.objects.create(user=user, post=post)
+    # VREA-01 WP-A: server-authoritative hide event (best-effort).
+    try:
+        from recommendations.services.events import record_server_event
+        record_server_event(user, post, 'hide')
+    except Exception:
+        pass
     return hidden_post
 
 

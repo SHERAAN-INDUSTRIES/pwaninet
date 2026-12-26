@@ -4,7 +4,7 @@ Signal handlers for Posts app to emit PlatformEvents for the notification engine
 import logging
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
-from posts.models import Like, Comment, Repost, Post
+from posts.models import Like, Comment, Repost, Post, SharedPost
 from notifications.events import publish_event, EventTypes, EventSources, EventActions
 
 logger = logging.getLogger(__name__)
@@ -21,6 +21,11 @@ def like_deleted(sender, instance, **kwargs):
 def comment_created(sender, instance, created, **kwargs):
     """Emit event when a comment is created."""
     if created:
+        try:
+            from recommendations.services.events import record_server_event
+            record_server_event(instance.author, instance.post, 'comment')
+        except Exception:
+            pass
         if instance.parent_comment:
             # This is a reply
             # Get thumbnail URL for notification preview
@@ -111,6 +116,11 @@ def repost_created(sender, instance, created, **kwargs):
     logger.info(f'[repost_created] Signal triggered, created={created}, reposter={instance.reposter.username}')
     
     if created:
+        try:
+            from recommendations.services.events import record_server_event
+            record_server_event(instance.reposter, instance.original_post, 'repost')
+        except Exception:
+            pass
         # Get thumbnail URL for notification preview
         thumbnail_url = None
         if instance.original_post.thumbnail:
@@ -218,6 +228,11 @@ def post_created(sender, instance, created, **kwargs):
         logger.info(f'[post_repost_created] Signal triggered, created={created}, reposter={instance.author.username}')
         
         original_post = instance.repost_of
+        try:
+            from recommendations.services.events import record_server_event
+            record_server_event(instance.author, original_post, 'repost')
+        except Exception:
+            pass
         
         # Get thumbnail URL for notification preview
         thumbnail_url = None
@@ -261,3 +276,21 @@ def post_created(sender, instance, created, **kwargs):
         )
         
         logger.info(f'[post_repost_created] Event published successfully')
+
+
+@receiver(post_save, sender=SharedPost)
+def shared_post_created(sender, instance, created, **kwargs):
+    """VREA-01 WP-A: server-authoritative share_dm / share_external events."""
+    if not created or not instance.original_post_id:
+        return
+    if instance.shared_to_id:
+        event_type = 'share_dm'
+    elif instance.shared_link:
+        event_type = 'share_external'
+    else:
+        return
+    try:
+        from recommendations.services.events import record_server_event
+        record_server_event(instance.sharer, instance.original_post, event_type)
+    except Exception:
+        pass
