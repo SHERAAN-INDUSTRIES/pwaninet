@@ -18,7 +18,7 @@ The original specification was architecturally sound but had ten classes of defe
 | Issue | Correction |
 |---|---|
 | Ingest contract did not specify durability boundary | API-CONTRACTS §2.4 now defines an explicit 7-step pipeline; Postgres `COMMIT` is the durability point; Redis updates are post-commit best-effort |
-| No dedupe guarantee | `PostEngagementEvent.event_id` UNIQUE + `bulk_create(ignore_conflicts=True)` → DB-enforced idempotency (PostgreSQL `ON CONFLICT` docs cited) |
+| No dedupe guarantee | `PostEngagementEvent.event_id` UNIQUE + `INSERT ... ON CONFLICT DO NOTHING RETURNING` → DB-enforced idempotency (mechanism corrected in second pass — `bulk_create` cannot return per-row counts) (PostgreSQL `ON CONFLICT` docs cited) |
 | Redis could be sole dedup authority | Canonical rule: Redis is never dedup authority; all Redis state rebuildable from Postgres |
 | No failure matrix | Full 9-row matrix (API-CONTRACTS §2.5): rejection, txn failure, duplicate, lost response, Redis failure, Redis down, worker crash, replay — each with HTTP status, retryability, recovery |
 | No outbox decision | Transactional outbox **evaluated and rejected for v1** (Redis state is reconstructible; hourly `reconcile_recs_redis` gives same guarantee with less machinery); revisit criterion defined |
@@ -82,7 +82,7 @@ The original specification was architecturally sound but had ten classes of defe
 - TEST: seed audience 200 followers + 100 academic + 50 discovery, **unique impressions only**; min 300 unique impressions AND Wilson lower-bound satisfaction thresholds before evaluation.
 - PROMOTE: Wilson 95% lower bound on satisfaction composite > author baseline (Bayesian-smoothed, ≥30 impressions) → SATURATED-eligible pool.
 - SATURATED: steady-state scoring; per-author exposure cap (max 2 concurrent TEST reels/author, max 15% of page slots/author/day).
-- SUPPRESS: Wilson upper bound < baseline → suppressed; **REVIEW** state for recovery path (re-test after 7d with fresh seed, or permanent suppress on repeated failure).
+- SUPPRESS: Wilson upper bound < baseline → suppressed; **REVIEW** state for recovery path (transition rules corrected in second pass — canonical cooldowns/re-entry limits in RANKING-SPEC §5).
 - Cold start: `Q_author=0.5` prior; new creators get reserved discovery slots (adaptive quota) — prevents popular-author monopoly of test audiences.
 - Expired/deleted content: auto-transition to terminal, state row retained for audit.
 - All thresholds labelled **PROVISIONAL** pending WP-G calibration; each transition is a pure function → unit-testable.
@@ -207,7 +207,7 @@ Consistency audit performed across all eight files. Verified:
 | CD-5 | Session bound | `M_session ∈ [0.75,1.25]` | RANKING, ARCH, ROADMAP | Canonical |
 | CD-6 | `'less'` penalty | `n_author = 0.5` | RANKING, API, ROADMAP | Canonical |
 | CD-7 | Ranking window | 48h velocity | RANKING, DATA, ARCH | Canonical |
-| CD-8 | Reels lifecycle | TEST→PROMOTE→SATURATED→SUPPRESS(+REVIEW), Wilson bounds | RANKING, ROADMAP, DATA | Canonical; thresholds PROVISIONAL |
+| CD-8 | Reels lifecycle | TEST→PROMOTE→SATURATED→SUPPRESS→REVIEW(+terminal); Wilson bounds on `completion_prop`; canonical transitions per second pass (RANKING-SPEC §5) | RANKING, ROADMAP, DATA | Canonical; thresholds PROVISIONAL |
 | CD-9 | Consent | `RecommendationConsent` gate before telemetry; WP-0 first | API, DATA, ROADMAP, EXEC | Canonical mechanism; **default = D11 open** |
 | CD-10 | Capacity model | ~90 ev/user/day; T1–T8 triggers; projections not measurements | DATA, ROADMAP | Canonical |
 | CD-11 | Product objectives | Feed=useful discovery; Reels=satisfying discovery; no watch-time-only | RANKING §7, EXEC §4 | Canonical |
@@ -218,6 +218,11 @@ Consistency audit performed across all eight files. Verified:
 | CD-16 | Server Save | — | DATA, API, EXEC | **Open — D12** |
 | CD-17 | Verified-author flag | — | RANKING F11, EXEC | **Open — D13** |
 | CD-18 | Opportunity typing | — | RANKING F12, EXEC | **Open — D14** |
+| CD-19 | Ingest insert mechanism | `INSERT ... ON CONFLICT (event_id) DO NOTHING RETURNING event_id` (bulk_create rejected — no per-row counts) | API §2.4, DATA §7, ARCH | Canonical (2nd pass) |
+| CD-20 | Playback authority | A1 server-authoritative / A2 validated client-observed trust tiers + playback validation | DATA §2.1b, RANKING F3/R1, API §2.7, ARCH §3.1 | Canonical (2nd pass) |
+| CD-21 | Reels completion metric | Per-user best-outcome model → `completion_prop` ∈[0,1] + `satisfaction` mean; Wilson on proportion | RANKING §4/§5, DATA §2.8 | Canonical (2nd pass) |
+| CD-22 | Reels re-entry policy | Performance-SUPPRESS→REVIEW auto @14d; REVIEW→TEST human-gated, ≤2 re-entries, 2nd suppression terminal; policy/media need human action | RANKING §5, DATA §2.8, ROADMAP WP-D | Canonical (2nd pass) |
+| CD-23 | Save metrics | Reserved-inactive until D12; excluded from ranking weights, experiment metrics, objectives | DATA §2.1a/§2.7, RANKING F3/F12/§7, API §4, ROADMAP WP-G, EXEC §4 | Canonical gating (2nd pass) |
 
 ## 7. Updated dependency graph
 

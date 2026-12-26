@@ -71,10 +71,10 @@ Phase 2 (similarity/bandits/embeddings) after WP-G proves value.
 ### WP-A — Event instrumentation
 
 - `PostEngagementEvent` migration (fields per DATA-MODEL §2.1 incl. `source`, `playback_id`, `session_id` CharField(36)).
-- `POST /api/v1/social/feed/events/` — full contract API-CONTRACTS §2: consent gate, rate limits, `visible_posts_for` resolution, single txn `bulk_create(ignore_conflicts=True)`, post-commit Redis, failure matrix behaviour.
+- `POST /api/v1/social/feed/events/` — full contract API-CONTRACTS §2: consent gate, rate limits, `visible_posts_for` resolution, single txn `INSERT ... ON CONFLICT (event_id) DO NOTHING RETURNING event_id`, post-commit Redis, failure matrix behaviour.
 - Server-authoritative emission in mutation paths (API-CONTRACTS §4) — like/comment/repost/share/hide/follow.
 - Client emitter `recommendation-events.ts` + emitters at verified hook points (API-CONTRACTS §8): post-card visibility, video-player timeupdate, fullscreen-reel milestones/swipe, share sheet.
-- Tests: idempotent replay, consent gate, rate limit, invisible-post drop, self-event flag, milestone dedupe per `playback_id`, offline outbox, fault isolation.
+- Tests: idempotent replay with accurate accepted/deduped counts, consent gate, rate limit, invisible-post drop, self-event flag, milestone dedupe per `playback_id`, playback-validation suspicious flags (DATA-MODEL §2.1b), offline outbox, fault isolation.
 
 **Acceptance:** [ ] ≥95% impressions produce rows ≤60s; [ ] replay → `deduped`, zero dupes; [ ] ingest p95 <150ms @50-event batches; [ ] server mutations emit events without client telemetry; [ ] opted-out user → 403, zero rows.
 
@@ -110,7 +110,7 @@ Phase 2 (similarity/bandits/embeddings) after WP-G proves value.
 - Frontend: `reels-page.tsx` → new endpoint; reel watch events `surface='reels'`.
 - Tests: state machine fixture transitions, Wilson bounds, landscape exclusion, per-author caps, deletion cascade.
 
-**Acceptance:** [ ] TEST→PROMOTE/SUPPRESS per thresholds; [ ] landscape never served; [ ] SUPPRESS reversible via REVIEW; [ ] reels p95 ≤ feed p95.
+**Acceptance:** [ ] TEST→PROMOTE/SUPPRESS per thresholds (R1 outcome model); [ ] landscape never served; [ ] performance-SUPPRESS auto-enters REVIEW after 14d cooldown; policy/media suppressions require human action; REVIEW→TEST human-gated, max 2 re-entries, second suppression terminal; [ ] reels p95 ≤ feed p95.
 
 ### WP-E — Session personalisation
 
@@ -133,7 +133,7 @@ Phase 2 (similarity/bandits/embeddings) after WP-G proves value.
 
 ### WP-G — Evaluation & experimentation
 
-- Nightly metrics rollup from `PostEngagementEvent` (RANKING-SPEC §9): satisfaction, share/save rate, CTR, negative rate, diversity index, creator exposure, freshness, latency.
+- Nightly metrics rollup from `PostEngagementEvent` (RANKING-SPEC §9): satisfaction, share rate, CTR, negative rate, diversity index, creator exposure, freshness, latency. **Save rate is reported as `unavailable` until D12 is approved** — localStorage saves are not server data and must not appear in experiment success metrics.
 - `RecommendationExperiment` deterministic assignment; `algo=shadow` mode.
 - Guardrail alerts + auto-hold; kill-switch.
 - **Baseline capture on v1 BEFORE v2 ramp** — required.

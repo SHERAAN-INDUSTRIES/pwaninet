@@ -94,6 +94,26 @@ models.Index(fields=['user', 'created_at'])                     # retention/dele
 - Ordering: `occurred_at` for behavioural semantics; `created_at` for ingestion order. Delayed delivery up to 24h accepted; older dropped.
 - Schema versioning: envelope `version` (currently 1); per-event `metadata.schema_v` optional; unknown `event_type` → that event dropped, batch still accepted.
 
+#### 2.1b Trust tiers & playback validation (canonical — resolves client/server authority ambiguity)
+
+**Trust tiers for aggregation:**
+
+| Tier | Events | Aggregation treatment |
+|---|---|---|
+| **A1 — server-authoritative** (`source='server'`) | `like, comment, repost, share_dm, share_external, follow_from_post, save*, hide` | Full weight in all aggregates. Emitted inside mutation paths; client copies never substitute |
+| **A2 — validated client-observed** (`source='client'`) | `impression, watch_start, watch_25/50/95, watch_complete, replay, skip_fast, profile_tap, not_interested, dwell` | Eligible for watch/impression/session features **only after playback validation (§below)**; watch milestones contribute to engagement velocity **once per (user, post) per 48h window at the user's best valid outcome** — never per-playback |
+
+\* `save` exists only if/when D12 (server Save) is approved — until then the event type is reserved and contributes nothing.
+
+**Playback validation rules (server-side, at ingest + re-checked at aggregation):**
+
+1. **Milestone monotonicity:** per `playback_id`, thresholds must be non-decreasing in watch position (`watch_start` → `watch_25` → `watch_50` → `watch_95` → `watch_complete`). `watch_complete` subsumes earlier milestones — a playback reaching completion does not require all milestone rows to exist. Out-of-order or impossible sequences (e.g., `watch_complete` with `occurred_at` before `watch_start`, `watch_95` value <0.95) → playback marked `metadata.suspicious='sequence'`.
+2. **Value plausibility:** `value` (watch_ratio) must be ∈ [0,1]; `watched_seconds` implied by ratio×duration must not exceed `duration × 1.5`. Duration outside reel bounds [3s,180s] or feed bounds [3s,600s] → playback invalid.
+3. **Replay cap:** max 2 `replay` events counted per `playback_id`; excess flagged suspicious.
+4. **Best-outcome dedupe:** per (user, post, window), only the user's single best valid playback outcome counts toward completion/velocity metrics (completed > near_complete > partial > skipped) — one user cannot inflate metrics via repeated playbacks.
+5. **Suspicious handling:** suspicious playbacks are **excluded from aggregates but retained** with `metadata.suspicious=<reason>` for security review — never silently deleted (audit trail), never counted (integrity). Threshold for flagging: any rule violation; aggregation additionally drops users flagged `suspicious` on >20% of their playbacks in a window.
+6. **Cross-check:** `playback_id` reuse across different posts → all associated events dropped (gaming vector, API §2.7).
+
 **Volume/retention:** see §6 (amended capacity model). Raw events retained **90 days**, then batch-deleted by `occurred_at` range (see §4).
 
 ### 2.2 `UserAuthorAffinity` — creator affinity
@@ -187,7 +207,7 @@ technology, design, news, community, entrepreneurship, films, other
 | `format` | CharField(16) | Denormalised for rank-time O(1) |
 | `computed_at` | DateTimeField | Freshness marker |
 
-`engagement_*` weights (canonical, RANKING-SPEC F3): like=1.0, comment=2.5, repost=4.0, share_dm/share_external=6.0, watch_complete=3.0, watch_95=2.0, save=5.0 (when server Save exists). Server-source events only; client duplicates excluded.
+`engagement_*` weights (canonical, RANKING-SPEC F3): like=1.0, comment=2.5, repost=4.0, share_dm/share_external=6.0, **watch_complete=3.0, watch_95=2.0 — from validated client telemetry (A2) only, once per (user,post,48h) at best outcome (§2.1b)**; save=5.0 **reserved but inactive until D12 approves a server Save**. Client-submitted copies of server-authoritative types are excluded (`derived_candidate`).
 
 ### 2.8 `ReelDistributionState` — reels lifecycle (amended)
 
@@ -197,11 +217,15 @@ technology, design, news, community, entrepreneurship, films, other
 | `state` | CharField(16) choices: `TEST, PROMOTE, SATURATED, SUPPRESS, REVIEW` | Single writer: `reel_distribution_tick` |
 | `seed_impressions` | IntegerField default 0 | **Unique** impressions served in TEST |
 | `seed_watch_starts` | IntegerField default 0 | Unique users starting playback |
-| `metrics` | JSONField | Snapshot at each transition: `{completion_lb, completion_ub, skip_rate, share_rate, baseline, sample_sizes}` |
+| `metrics` | JSONField | Snapshot at each transition: `{completion_prop, satisfaction, ci_lower, ci_upper, skip_rate, share_rate, baseline, n_valid, outcome_counts}` |
+| `suppression_kind` | CharField(16) null choices: `performance, policy, media` | Distinguishes metric-driven suppression from moderation/media failures — governs REVIEW eligibility (RANKING-SPEC §5) |
+| `reentry_count` | IntegerField default 0 | TEST re-entries via REVIEW; max 2 per reel lifetime |
+| `cooldown_until` | DateTimeField null | Earliest automatic SUPPRESS→REVIEW eligibility |
 | `state_changed_at`, `promoted_at` | DateTime null | |
-| `review_reason` | CharField(64) null | Why REVIEW/SUPPRESS triggered |
+| `review_reason` | CharField(64) null | Why REVIEW/SUPPRESS triggered; `repeat_failure` marks terminal suppression |
+| `reviewed_by` | FK → User, null | Moderator who approved/denied REVIEW→TEST (human gate, RANKING-SPEC §5 rule 2) |
 
-Transitions fully specified in RANKING-SPEC §5 (amended). All thresholds marked PROVISIONAL pending WP-G experiment data.
+Transitions fully specified in RANKING-SPEC §5 (second-pass canonical). All thresholds marked PROVISIONAL pending WP-G experiment data.
 
 ### 2.9 `RecommendationExperiment` — A/B framework
 
@@ -272,7 +296,7 @@ Namespace `recs:` via `pwaninet/redis_client.py` pooled client. **Every key is r
 
 | Data | Retention | Mechanism |
 |---|---|---|
-| `PostEngagementEvent` | **90 days** | Nightly `prune_events`: delete by `occurred_at < now−90d` in **range-scaled batches** — batch size = `max(10k, projected_daily_volume/20)` capped 200k, looped until done, off-peak. When monthly partitioning lands (capacity trigger T6), retention becomes `DROP PARTITION` — O(1). |
+| `PostEngagementEvent` | **90 days** | Nightly `prune_events`: delete by `occurred_at < now−90d` in **range-scaled batches** — batch size = `max(10k, projected_daily_volume/20)` capped 200k, looped until done, off-peak. When monthly partitioning lands (capacity trigger **T2** — events table >50M rows or >100 GB heap), retention becomes `DROP PARTITION` — O(1). |
 | Affinity rows | Indefinite while score > prune floor (~0.01); else swept | `decay_affinities` daily |
 | `FeedSession` | 30 min TTL semantics; rows deleted by `expires_at` sweep hourly | `purge_feed_sessions` Beat task |
 | `ReelDistributionState`, `PostScore`, `RecommendationExperiment` | Indefinite (operational/analytical) | — |
@@ -349,7 +373,7 @@ These are **projections for capacity planning, not measurements**. Actuals come 
 
 ## 7. Consistency & failure model
 
-- **Ingest idempotent:** `event_id` UNIQUE + `INSERT … ON CONFLICT DO NOTHING` (`bulk_create(ignore_conflicts=True)`); duplicate submissions return `deduped` counts.
+- **Ingest idempotent & countable:** single parameterized multi-row `INSERT INTO post_engagement_event (...) VALUES (...),(...) ON CONFLICT (event_id) DO NOTHING RETURNING event_id` inside `transaction.atomic()` (API-CONTRACTS §2.4). `accepted` = rows returned by `RETURNING`; `deduped` = valid submissions − accepted. Django's `bulk_create(ignore_conflicts=True)` cannot report per-row insertion and is **not** used for the response contract; the raw cursor is the specified mechanism (≤50 rows/batch — one round trip). Duplicate submissions return accurate `deduped` counts with zero duplicate rows.
 - **Aggregation at-least-once:** watermark `(last_created_at, last_id)` in Redis `recs:agg:watermark`; window recompute (not blind increments) where feasible → reprocessing is naturally idempotent; crash mid-window → watermark unchanged → replay.
 - **Redis loss:** rebuild from Postgres; feed degrades to Postgres affinity reads until mirror repopulates.
 - **Postgres loss:** events are telemetry, not user content — loss acceptable and disclosed; affinities rebuild from remaining events.

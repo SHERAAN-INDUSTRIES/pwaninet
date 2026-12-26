@@ -57,12 +57,14 @@
 | `playback_id` | Client-generated per playback session, ≤64 chars; required for `watch_*`/`replay`/`skip_fast`; used for milestone dedupe |
 | `events` | Array **1–50** items; >50 → `400 batch_too_large`; empty → `400` |
 | `event_id` | UUID; **DB-enforced idempotency key** (`PostEngagementEvent.event_id` UNIQUE) |
-| `type` | Client-telemetry enum ONLY: `impression, watch_start, watch_25, watch_50, watch_95, watch_complete, replay, skip_fast, profile_tap, not_interested, dwell` (DATA-MODEL §2.1a). Server-authoritative types (`like, comment, repost, share_dm, share_external, follow_from_post, save, hide`) submitted by client → accepted but stored `source='client'`, `metadata.derived_candidate=true`, **excluded from aggregates** |
+| `type` | Client-telemetry enum ONLY: `impression, watch_start, watch_25, watch_50, watch_95, watch_complete, replay, skip_fast, profile_tap, not_interested, dwell` (DATA-MODEL §2.1a). Server-authoritative types (`like, comment, repost, share_dm, share_external, follow_from_post, save*, hide`) submitted by client → accepted but stored `source='client'`, `metadata.derived_candidate=true`, **excluded from aggregates** |
 | `post` | `share_id` UUID; resolved via `visible_posts_for` (`users/services/privacy.py:112`); invisible/unknown → that event dropped, batch continues |
 | `occurred_at` | ISO-8601; clamped to `[now−24h, now+5min]`; older → dropped |
 | `value` | Optional float ≥0, per-type bounds (watch_ratio ≤1.0, dwell_ms ≤3,600,000); out-of-range → clamped for ratio types, dropped for others |
 | `surface` | `feed \| reels \| carousel \| profile` |
 | `position`, `shelf` | Optional ints/enum strings — analytics dimensions only |
+
+\* `save` is reserved-inactive until founder decision D12 (server Save model) — no `save` events are emitted or counted meanwhile.
 
 ### 2.3 Transport & ordering
 
@@ -81,16 +83,25 @@
 3. Rate-limit increment                     [Redis — security telemetry]
 4. Resolve share_id→post PKs                [1 visibility-filtered IN query]
 5. BEGIN;
-     INSERT events  (bulk_create,
-                    ignore_conflicts=True  → ON CONFLICT DO NOTHING
-                    on event_id UNIQUE)
+     INSERT INTO post_engagement_event (event_id, user_id, post_id, ...)
+       VALUES (...), (...), ...
+       ON CONFLICT (event_id) DO NOTHING
+       RETURNING event_id;                ← one statement, ≤50 rows
    COMMIT;                                   ← durability point
 6. AFTER COMMIT (best-effort, never blocks response):
      Redis: session hash updates, post counters, consent cache touch
-7. Return 202                               ← even if step 6 failed
+7. Return 202 {accepted, deduped, dropped} ← even if step 6 failed
 ```
 
-**Step 5 is the transaction boundary.** Steps 1–4 failures → request rejected, nothing persisted (retryable or permanent per §2.5). Step 6 failures → events are durable; Redis drift repaired by `reconcile_recs_redis` (hourly Beat).
+**Step 5 is the transaction boundary — implemented as raw SQL, not `bulk_create`.** Django's `bulk_create(ignore_conflicts=True)` cannot report *which* rows were inserted, so it cannot produce accurate `accepted`/`deduped` counts. The specified mechanism is a single parameterized multi-row `INSERT ... ON CONFLICT (event_id) DO NOTHING RETURNING event_id` executed on `connection.cursor()` inside `transaction.atomic()`:
+
+- `RETURNING` yields exactly the newly-inserted `event_id`s → `accepted = len(returned)`.
+- `deduped = valid_submitted − accepted` (rows skipped by `ON CONFLICT`).
+- `dropped = events filtered before insert` (schema-invalid, invisible post, cross-post `playback_id` reuse, suspicious-sequence flags per DATA-MODEL §2.1b).
+- The statement is atomic: any DB error rolls back the whole batch → `503 ingest_unavailable` (retryable; `event_id` dedupe makes client retry safe).
+- Self-events are inserted normally with `metadata.self=true` and counted in `accepted` (they are durable rows, excluded only from aggregation).
+
+Steps 1–4 failures → request rejected, nothing persisted (retryable or permanent per §2.5). Step 6 failures → events are durable; Redis drift repaired by `reconcile_recs_redis` (hourly Beat).
 
 ### 2.5 Failure semantics & retry classification
 
@@ -122,13 +133,17 @@
 }
 ```
 
-`accepted` = newly inserted rows; `deduped` = `event_id` conflicts; `dropped` = invalid/invisible/self-filtered (self-events are `accepted` but flagged — counted in `accepted`, excluded later). `redis_degraded` = step-6 partial failure signal (informational; client need not act).
+`accepted` = `event_id`s returned by `INSERT ... RETURNING` (newly persisted rows). `deduped` = valid events whose `event_id` already existed (`ON CONFLICT DO NOTHING` skipped them). `dropped` = events rejected before insert: schema-invalid, unknown `post`, post invisible via `visible_posts_for`, `playback_id` reused across posts, or flagged suspicious by playback validation (DATA-MODEL §2.1b — row still stored with `metadata.suspicious`, counted in `accepted` if inserted, excluded from aggregates). `redis_degraded` = step-6 partial failure signal (informational; client need not act).
+
+**Retry accounting guarantee:** if the client never receives the 202 (lost response, disconnect) and resubmits the same batch, every `event_id` conflicts → response is `accepted: 0, deduped: N` — accurate, idempotent, zero duplicate rows. At-least-once delivery with DB-enforced idempotency; no exactly-once claim across Postgres/Redis/HTTP.
 
 ### 2.7 Abuse protections
 
 - New accounts (<24h, <5 followers): events accepted but aggregation weights them 0.3× (RANKING-SPEC F3).
 - Per-(user,post) event rate cap: >50 events/min on one post → excess dropped (prevents metric stuffing).
 - `playback_id` must be unique per playback; reuse across posts → events dropped (replay-milestone gaming).
+- **Playback validation (server-side, DATA-MODEL §2.1b):** milestone monotonicity per `playback_id`, value/duration plausibility, replay cap 2, best-outcome dedupe per (user,post,window). Violations → `metadata.suspicious=<reason>`, excluded from aggregates, retained for security review — legitimate users are never silently corrupted because validation only excludes the *playback*, not the user's other events.
+- Client-observed watch events are **observational telemetry, never server-authoritative** — they feed aggregates only through the A2 trust tier at reduced, capped influence (DATA-MODEL §2.1b); social mutations remain the authoritative record of likes/comments/shares.
 - IP/session clustering checks deferred to security telemetry layer — not recs scope.
 
 ---
@@ -171,7 +186,7 @@ Social mutations emit `PostEngagementEvent` rows **server-side** (`source='serve
 | External share | share with `shared_link` | `share_external` |
 | Hide | `hide_post` (`hide_service.py:5`) | `hide` |
 | Follow-from-post | follow endpoint when post context attributable | `follow_from_post` |
-| Save | **Only when server Save exists** — currently client-localStorage (`saved-posts.ts`); WP-F decision D12 | `save` |
+| Save | **Reserved-inactive until founder approves D12 (server Save model)** — currently client-localStorage (`saved-posts.ts`); no `save` events are emitted or counted meanwhile | `save` |
 
 Server emission is best-effort post-commit (event insert failure must not fail the mutation — logged + retried by reconcile sweep over Like/Comment/Repost/SharedPost deltas; **the social object is the source of truth**, events are derived analytics).
 

@@ -46,8 +46,8 @@ Consent-gated, durable, idempotent telemetry → Postgres-authoritative event st
 
 ## 4. Vasto product objectives (explicit, per amendment §3.I)
 
-- **Feed objective:** useful discovery — institutional updates, internships/opportunities, academic content, community discussion, creator content, social updates. Ranking must surface *actionable* content (open/save/share opportunity) over raw engagement.
-- **Reels objective:** satisfying video discovery — completion, rewatch, shares; watch time necessary but **not sufficient** (saves/shares/follows weighted comparably).
+- **Feed objective:** useful discovery — institutional updates, internships/opportunities, academic content, community discussion, creator content, social updates. Ranking must surface *actionable* content (open/share opportunity; **save gated on D12**) over raw engagement.
+- **Reels objective:** satisfying video discovery — completion, rewatch, shares; watch time necessary but **not sufficient** (shares/follows weighted comparably; **saves excluded until D12**).
 - **Neither surface optimises time-spent as sole metric.** Guardrail metrics (negative-feedback rate, repetition rate, creator-exposure distribution) gate every rollout.
 
 ---

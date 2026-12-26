@@ -53,7 +53,7 @@
 | Source | What it verifies | Relevance |
 |---|---|---|
 | ✅ [PostgreSQL — INSERT … ON CONFLICT](https://www.postgresql.org/docs/current/sql-insert.html) | `ON CONFLICT DO NOTHING` upsert semantics | `event_id` dedupe mechanism (API-CONTRACTS §2.4) |
-| ✅ [Django — `bulk_create(ignore_conflicts=True)`](https://docs.djangoproject.com/en/stable/ref/models/querysets/#bulk-create) | DB-enforced conflict ignoring on unique constraints | Ingest implementation path |
+| ✅ [PostgreSQL — INSERT … ON CONFLICT … RETURNING](https://www.postgresql.org/docs/current/sql-insert.html) | `ON CONFLICT DO NOTHING RETURNING` yields inserted rows only — accurate accepted/deduped accounting | Ingest response contract (API §2.4); `bulk_create(ignore_conflicts=True)` evaluated and rejected — cannot report per-row insertion |
 | ✅ [Django — database transactions](https://docs.djangoproject.com/en/stable/topics/db/transactions/) | `atomic()` boundaries, commit durability | Ingest transaction boundary design |
 | ✅ [Redis — data types (hashes, sorted sets)](https://redis.io/docs/latest/develop/data-types/) | `HINCRBY`, `ZADD`/`ZRANGE` semantics | Session/counter/score mirrors (DATA-MODEL §3) |
 | ✅ [Celery — periodic tasks / beat](https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html) | `CELERY_BEAT_SCHEDULE` mechanics | Aggregation/reconcile/distribution jobs (verified configured at `settings/base.py:554`) |

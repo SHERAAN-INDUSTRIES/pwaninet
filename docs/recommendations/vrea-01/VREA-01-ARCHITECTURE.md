@@ -81,7 +81,7 @@ All claims verified against source. References use `repo/path:line`.
                                    ▼
 ┌─────────────────────────────── INGEST (Django) ──────────────────────────────┐
 │ consent check → rate limit → schema validate → dedupe-ready                  │
-│   BEGIN: bulk_create PostEngagementEvent (event_id UNIQUE, ON CONFLICT)      │
+│   BEGIN: INSERT..ON CONFLICT(event_id)..RETURNING PostEngagementEvent      │
 │   COMMIT ──────────────► durable authority (Postgres)                        │
 │   AFTER COMMIT (best-effort): Redis session/counter updates                  │
 │        │ failures → reconcile_recs_redis (hourly)                            │
@@ -123,9 +123,9 @@ All claims verified against source. References use `repo/path:line`.
 ### 3.1 Behavioural Intelligence
 
 - **Client emitter** (`recommendation-events.ts`): session UUID (sessionStorage), `playback_id` per media mount, consent pre-check, queue, 20-event/10s flush, `keepalive`+`sendBeacon`, IndexedDB outbox (500 FIFO), full fault isolation.
-- **Ingest** (`posts/api_feed_events.py` proposed): consent gate → rate limit → validate → `visible_posts_for` resolution → single Postgres transaction (`bulk_create(ignore_conflicts=True)`) → post-commit best-effort Redis → 202. Full contract: API-CONTRACTS §2.
+- **Ingest** (`posts/api_feed_events.py` proposed): consent gate → rate limit → validate (+playback validation) → `visible_posts_for` resolution → single Postgres transaction (`INSERT ... ON CONFLICT (event_id) DO NOTHING RETURNING event_id` — accurate accepted/deduped counts) → post-commit best-effort Redis → 202. Full contract: API-CONTRACTS §2.
 - **Server-authoritative events:** like/comment/repost/share/hide/follow emitted inside existing mutation paths (`source='server'`) — never dependent on browser telemetry (API-CONTRACTS §4).
-- **Aggregation** (Celery Beat): watermark-driven window recompute → affinity EMAs, `PostScore`, Redis mirrors; hourly Redis reconcile.
+- **Aggregation** (Celery Beat): watermark-driven window recompute → affinity EMAs, `PostScore`, Redis mirrors; hourly Redis reconcile. Aggregation is **trust-tiered** (DATA-MODEL §2.1b): server-authoritative mutation events count at full weight; client-observed watch/impression telemetry counts only after playback validation, capped at one best outcome per (user,post,window); suspicious playbacks excluded-but-retained.
 
 ### 3.2 User Interest Modelling
 
@@ -213,7 +213,7 @@ GET /feed/?algo=v2[&cursor=v2|sid|off|cfg]
 ```
 client ──batch──► POST /feed/events/
    consent? → rate limit? → validate → resolve posts
-   → BEGIN bulk_create(ignore_conflicts) → COMMIT
+   → BEGIN INSERT..ON CONFLICT..RETURNING → COMMIT
    → post-commit Redis (best-effort) → 202
 Celery: aggregate(15m) · reconcile Redis(1h) · prune events(90d, nightly)
         reel tick(10m) · purge sessions(1h) · purge telemetry(on withdrawal)
