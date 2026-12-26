@@ -69,7 +69,6 @@ models.Index(fields=['user', 'created_at'])                     # retention/dele
 | `replay` | `currentTime` reset to ≤5% after reaching ≥80%, max 2 counted per `playback_id` | loop_index (1–2) |
 | `skip_fast` | Advance/close with <2s watched OR <10% of duration on reels; on feed: scroll-pause within 3s of autoplay start | watch_ratio |
 | `profile_tap` | Author avatar/name tapped | — |
-| `not_interested` | Explicit negative feedback (also via `/feed/feedback/`) | — |
 | `dwell` | Accumulated visible-but-not-playing time on a card (optional, batched) | dwell_ms |
 
 **Server-authoritative (`source='server'` — emitted by backend on successful mutation, never trusted from client telemetry):**
@@ -82,12 +81,15 @@ models.Index(fields=['user', 'created_at'])                     # retention/dele
 | `share_dm` | `share_post_view` / share API success with `shared_to` user (`posts/views.py:1446`, `models.py:837`) | — |
 | `share_external` | share with `shared_link`/external target | — |
 | `follow_from_post` | follow action attributed to post context (when attributable) | — |
+| `not_interested` | **`POST /feed/feedback/` only — the single authoritative path for explicit negative feedback** (API §3); writes `UserNegativePreference` + this event | — |
 | `save` | **Only if/when a server-side Save endpoint exists — currently client-localStorage only (`saved-posts.ts`); WP-F decision D12** | — |
 | `hide` | `hide_post` success (`hide_service.py:5`) | — |
 
 **Rules:**
 - `watch_95` ≠ `watch_complete`: 95% is a milestone crossing; `watch_complete` requires media end/≥99.5%. Both may fire for one playback.
 - `share_dm` is canonical; `send_in_chat` is **removed** (was duplicate semantics).
+- Explicit negative feedback has **one authoritative path**: `POST /api/v1/social/feed/feedback/` → `UserNegativePreference` write + `source='server'` `not_interested` event. A client-submitted `not_interested` telemetry event is **not in the client enum** (removed — it was a duplicate authority path).
+- `watch_95` and `watch_complete` are **raw milestone signals, not outcomes**. Each `playback_id` produces exactly **one exclusive outcome** by precedence: `completed` (end/≥99.5%) > `near_complete` (≥95%) > `partial` (≥25%) > `skipped` (<25% or `skip_fast`) > `invalid` (failed validation). A playback crossing 95% then completing yields `completed` only — never two outcomes.
 - Client-submitted rows with server-authoritative types are stored `source='client'`, flagged `metadata.derived_candidate=true`, and **excluded from engagement aggregates** — they corroborate but never count.
 - Self-events (`post.author == user`): stored with `metadata.self=true`, excluded from all affinity/score aggregation.
 - Duplicate watch milestones for the same `playback_id` are deduped client-side (emitted once) AND server-side (aggregation counts `DISTINCT playback_id` per threshold).
@@ -100,8 +102,8 @@ models.Index(fields=['user', 'created_at'])                     # retention/dele
 
 | Tier | Events | Aggregation treatment |
 |---|---|---|
-| **A1 — server-authoritative** (`source='server'`) | `like, comment, repost, share_dm, share_external, follow_from_post, save*, hide` | Full weight in all aggregates. Emitted inside mutation paths; client copies never substitute |
-| **A2 — validated client-observed** (`source='client'`) | `impression, watch_start, watch_25/50/95, watch_complete, replay, skip_fast, profile_tap, not_interested, dwell` | Eligible for watch/impression/session features **only after playback validation (§below)**; watch milestones contribute to engagement velocity **once per (user, post) per 48h window at the user's best valid outcome** — never per-playback |
+| **A1 — server-authoritative** (`source='server'`) | `like, comment, repost, share_dm, share_external, follow_from_post, not_interested, save*, hide` | Full weight in all aggregates. Emitted inside mutation paths; client copies never substitute |
+| **A2 — validated client-observed** (`source='client'`) | `impression, watch_start, watch_25/50/95, watch_complete, replay, skip_fast, profile_tap, dwell` | Eligible for watch/impression/session features **only after playback validation (§below)**. **Influence cap (canonical):** per (user, post, 48h window) a user contributes at most **one** watch outcome — `completed`→weight 3.0, `near_complete`→weight 2.0, all other outcomes→0 — so A2 watch input to `E(p)` is bounded at 3.0 per user per post per window and can never exceed the A1 social-mutation weights in aggregate |
 
 \* `save` exists only if/when D12 (server Save) is approved — until then the event type is reserved and contributes nothing.
 
@@ -110,8 +112,11 @@ models.Index(fields=['user', 'created_at'])                     # retention/dele
 1. **Milestone monotonicity:** per `playback_id`, thresholds must be non-decreasing in watch position (`watch_start` → `watch_25` → `watch_50` → `watch_95` → `watch_complete`). `watch_complete` subsumes earlier milestones — a playback reaching completion does not require all milestone rows to exist. Out-of-order or impossible sequences (e.g., `watch_complete` with `occurred_at` before `watch_start`, `watch_95` value <0.95) → playback marked `metadata.suspicious='sequence'`.
 2. **Value plausibility:** `value` (watch_ratio) must be ∈ [0,1]; `watched_seconds` implied by ratio×duration must not exceed `duration × 1.5`. Duration outside reel bounds [3s,180s] or feed bounds [3s,600s] → playback invalid.
 3. **Replay cap:** max 2 `replay` events counted per `playback_id`; excess flagged suspicious.
-4. **Best-outcome dedupe:** per (user, post, window), only the user's single best valid playback outcome counts toward completion/velocity metrics (completed > near_complete > partial > skipped) — one user cannot inflate metrics via repeated playbacks.
-5. **Suspicious handling:** suspicious playbacks are **excluded from aggregates but retained** with `metadata.suspicious=<reason>` for security review — never silently deleted (audit trail), never counted (integrity). Threshold for flagging: any rule violation; aggregation additionally drops users flagged `suspicious` on >20% of their playbacks in a window.
+4. **Best-outcome dedupe:** per (user, post, window), only the user's single best valid playback outcome counts toward completion/velocity metrics (completed > near_complete > partial > skipped) — one user cannot inflate metrics via repeated playbacks. This is also the **A2 influence cap**: max one outcome, weights {completed:3.0, near_complete:2.0, else:0}.
+5. **Suspicious handling — two canonical levels, applied identically everywhere:**
+   - **Level 1 (playback):** a playback failing any validation rule is flagged `metadata.suspicious=<reason>`, **persisted** (audit trail), and **excluded from all aggregates** — the row is never deleted for being suspicious.
+   - **Level 2 (user-window):** if **>20% of a user's playbacks within an aggregation window are suspicious**, **all** of that user's A2 watch events for that window are excluded from aggregates (persisted rows untouched). Level-2 exclusion applies to watch/impression/session features only — A1 server-authoritative events are unaffected.
+   - Suspicious events are reported separately in the ingest response (`suspicious` count — API §2.6) and never silently corrupt legitimate behaviour: only flagged playbacks/users are excluded, never whole accounts.
 6. **Cross-check:** `playback_id` reuse across different posts → all associated events dropped (gaming vector, API §2.7).
 
 **Volume/retention:** see §6 (amended capacity model). Raw events retained **90 days**, then batch-deleted by `occurred_at` range (see §4).
@@ -207,7 +212,7 @@ technology, design, news, community, entrepreneurship, films, other
 | `format` | CharField(16) | Denormalised for rank-time O(1) |
 | `computed_at` | DateTimeField | Freshness marker |
 
-`engagement_*` weights (canonical, RANKING-SPEC F3): like=1.0, comment=2.5, repost=4.0, share_dm/share_external=6.0, **watch_complete=3.0, watch_95=2.0 — from validated client telemetry (A2) only, once per (user,post,48h) at best outcome (§2.1b)**; save=5.0 **reserved but inactive until D12 approves a server Save**. Client-submitted copies of server-authoritative types are excluded (`derived_candidate`).
+`engagement_*` weights (canonical, RANKING-SPEC F3): like=1.0, comment=2.5, repost=4.0, share_dm/share_external=6.0 (A1); **watch term = 3.0·U_completed + 2.0·U_near_complete** where U_* = distinct users whose single best valid A2 outcome in the window is that class — mutually exclusive, ≤3.0 watch-weight per user per post per window (§2.1b); save=5.0 **reserved but inactive until D12 approves a server Save**. Client-submitted copies of server-authoritative types are excluded (`derived_candidate`).
 
 ### 2.8 `ReelDistributionState` — reels lifecycle (amended)
 
@@ -216,8 +221,8 @@ technology, design, news, community, entrepreneurship, films, other
 | `post` | OneToOneField → Post | Reel posts only |
 | `state` | CharField(16) choices: `TEST, PROMOTE, SATURATED, SUPPRESS, REVIEW` | Single writer: `reel_distribution_tick` |
 | `seed_impressions` | IntegerField default 0 | **Unique** impressions served in TEST |
-| `seed_watch_starts` | IntegerField default 0 | Unique users starting playback |
-| `metrics` | JSONField | Snapshot at each transition: `{completion_prop, satisfaction, ci_lower, ci_upper, skip_rate, share_rate, baseline, n_valid, outcome_counts}` |
+| `seed_watch_starts` | IntegerField default 0 | Unique users starting playback — informational; the TEST gate uses `n_valid` (valid outcomes, RANKING-SPEC §5) |
+| `metrics` | JSONField | Snapshot at each transition: `{p_obs, p_est, ci_lower, ci_upper, sat, insufficient_data, skip_rate, share_rate, baseline, n_valid, outcome_counts}` — three separate quantities per RANKING-SPEC §4/§5 |
 | `suppression_kind` | CharField(16) null choices: `performance, policy, media` | Distinguishes metric-driven suppression from moderation/media failures — governs REVIEW eligibility (RANKING-SPEC §5) |
 | `reentry_count` | IntegerField default 0 | TEST re-entries via REVIEW; max 2 per reel lifetime |
 | `cooldown_until` | DateTimeField null | Earliest automatic SUPPRESS→REVIEW eligibility |

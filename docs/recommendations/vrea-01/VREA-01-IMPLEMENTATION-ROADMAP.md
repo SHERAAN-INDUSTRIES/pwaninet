@@ -110,7 +110,7 @@ Phase 2 (similarity/bandits/embeddings) after WP-G proves value.
 - Frontend: `reels-page.tsx` → new endpoint; reel watch events `surface='reels'`.
 - Tests: state machine fixture transitions, Wilson bounds, landscape exclusion, per-author caps, deletion cascade.
 
-**Acceptance:** [ ] TEST→PROMOTE/SUPPRESS per thresholds (R1 outcome model); [ ] landscape never served; [ ] performance-SUPPRESS auto-enters REVIEW after 14d cooldown; policy/media suppressions require human action; REVIEW→TEST human-gated, max 2 re-entries, second suppression terminal; [ ] reels p95 ≤ feed p95.
+**Acceptance:** [ ] TEST→PROMOTE/SUPPRESS per canonical transition table (RANKING-SPEC §5); [ ] landscape never served; [ ] performance-SUPPRESS auto-enters REVIEW after 14d cooldown; policy/media suppressions have no automatic exit (human → REVIEW only); REVIEW→TEST human-gated, max 2 re-entries (3 TEST entries total), second performance failure or exhausted re-entries → terminal SUPPRESS; `n_valid=0` → insufficient_data, no transition; [ ] reels p95 ≤ feed p95.
 
 ### WP-E — Session personalisation
 

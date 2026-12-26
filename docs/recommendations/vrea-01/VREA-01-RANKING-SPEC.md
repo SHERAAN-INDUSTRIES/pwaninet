@@ -47,9 +47,9 @@ squash(x) = clip(0.5 + 0.125·clip(x, −4, 4), 0, 1)
 ### F3 — Engagement velocity `φ_engagement` (canonical window: 48h)
 
 - **Definition:** current momentum, not lifetime popularity.
-- **Formula:** `E(p) = 1.0·L + 2.5·C + 4.0·R + 6.0·S + 3.0·WC + 2.0·W95` over **trailing 48h**, **trust-tiered sources (DATA-MODEL §2.1b):**
-  - `L, C, R, S` = **server-authoritative events only** (`source='server'`; `S`/`save` reserved-inactive until D12).
-  - `WC, W95` = **validated client-observed watch outcomes** (`source='client'`, tier A2) — counted **once per (user, post) per 48h window at the user's best valid playback outcome** (§2.1b rule 4), never per-playback, never for suspicious playbacks.
+- **Formula:** `E(p) = 1.0·L + 2.5·C + 4.0·R + 6.0·S + 3.0·U_cmp + 2.0·U_near` over **trailing 48h**, **trust-tiered sources (DATA-MODEL §2.1b):**
+  - `L, C, R, S` = **A1 server-authoritative events only** (`source='server'`; `S`/`save` reserved-inactive until D12; `not_interested` is a negative signal, not in `E`).
+  - `U_cmp`, `U_near` = **distinct users whose single best valid A2 playback outcome** in the window is `completed` / `near_complete` (§2.1b rules 2–4). Outcomes are **mutually exclusive per user** — `watch_95`+`watch_complete` in one playback yields only `completed`; partial/skipped/invalid yield 0. **Hard cap: ≤3.0 watch-weight per user per post per window.**
   - Client-submitted copies of server-authoritative types are excluded (`derived_candidate`).
 - **Normalisation:** `φ_engagement = E / (E + K)` where `K = max(1, median(E over candidate pool))`. **Fallbacks:** empty pool → K=1; all E=0 → `median=0` → `K = max(1, global_median_48h)` from `PostScore` stats cache; if still degenerate (all zero) → `φ_engagement = 0` uniformly.
 - **Source:** `PostScore.engagement_48h` (canonical ranking field; `engagement_24h`/`engagement_7d` are analytics-only).
@@ -156,31 +156,36 @@ Separate pool, separate score. `media=video` is deprecated in favour of `/api/v1
 
 **Per-user dedup:** `user_outcome(u, reel)` = best outcome across the user's valid playbacks (completed > near_complete > partial > skipped). One user contributes **exactly one** outcome per reel per evaluation window — repeated playbacks cannot inflate counts. Users with only invalid playbacks are excluded from the denominator.
 
-**Population metrics** (all over distinct users, TEST window or trailing 48h):
+**Population metrics** (all over distinct users, TEST window or trailing 48h) — **three separate quantities, never conflated:**
 
 ```
-n_valid        = users with ≥1 valid playback outcome
-completion_prop = completed_users / n_valid                    ∈ [0,1]   ← binomial proportion
-satisfaction    = (1.00·C + 0.75·NC + 0.35·P + 0.00·SK) / n_valid  ∈ [0,1]
+n_valid   = users with ≥1 valid playback outcome
+C, NC, P, SK = user counts per outcome class (mutually exclusive, sum = n_valid)
+
+p_obs  = C / n_valid                                    ← raw observed proportion, ∈[0,1]
+p_est  = (C + 2) / (n_valid + 7)                       ← Bayesian posterior mean, Beta(2,5) prior → (C+α)/(n+α+β)
+CI     = Wilson 95% interval on p_obs (n = n_valid)     ← valid: independent per-user binary outcomes
+sat    = (1.00·C + 0.75·NC + 0.35·P + 0.00·SK) / n_valid  ∈ [0,1]  (weighted mean, separate from proportion)
 ```
 
-- `completion_prop` is a true proportion — **Wilson score interval (95%) is statistically valid** on it (n = `n_valid`, independent per-user outcomes). The old `(WC + 0.5·W95)/WS` formula is **removed**: it could exceed 1 because one playback emits both `watch_95` and `watch_complete`.
-- `satisfaction` is the bounded weighted mean used inside `ψ_watch` (finer granularity than the binary proportion).
-- `skip_rate(post) = skip_fast_events / max(1, impressions_48h)`; `share_rate(post) = (share_dm + share_external) / max(1, impressions_48h)` (server-authoritative only; `save` excluded until D12).
+- **Zero-valid behaviour:** `n_valid = 0` → `p_obs` undefined; `p_est = 2/7 ≈ 0.286` (prior mean); CI undefined → metrics snapshot records `insufficient_data=true`; state machine treats evaluation as **inconclusive → extend TEST** (never promotes/suppresses on zero data).
+- **Usage:** `sat` feeds `ψ_watch`; `p_obs`/`CI`/`p_est` feed the state machine (§5). Author baseline and PROMOTE/SUPPRESS decisions use `p_est` (smoothed — small samples can't produce extreme estimates) with CI computed on `p_obs`.
+- The old `(WC + 0.5·W95)/WS` formula is **removed**: it could exceed 1 (one playback emits both milestones) and mixed per-event and per-user units.
+- `skip_rate(post) = skip_fast_events / max(1, impressions_48h)`; `share_rate(post) = (share_dm + share_external) / max(1, impressions_48h)` (A1 only; `save` excluded until D12).
 
 ```
 ψ_watch = clip(
-    0.45·satisfaction_norm + 0.20·author_reel_aff_norm
+    0.45·sat_norm + 0.20·author_reel_aff_norm
   + 0.15·share_rate_norm      + 0.10·topic_match_norm
   + 0.10·freshness_norm, 0, 1)
 ```
 
-- `_norm` variants: per-request `x/(x+K_reel)` with `K_reel` = candidate-pool median (same fallback rules as F3).
+- `_norm` variants: per-request `x/(x+K_reel)` with `K_reel` = candidate-pool median (same fallback rules as F3); `sat_norm` normalises `sat` (§4 metrics).
 - `author_reel_aff_norm` = `squash` of author affinity **computed over reel-format events only** (format-filtered aggregation — aggregation job emits per-(user,author,format) rows or a reel-only score column; WP-B detail).
 - **Predicted vs observed separation:** `ψ_watch` is the *predicted* component from population aggregates. Observed per-user evidence enters via `M_session` and `N_reel` — stated explicitly: `S_reel` blends predicted satisfaction (population) with observed signals (user/session), never conflates them.
-- **Watch-ratio semantics:** `watch_ratio = min(1, watched_seconds / duration)`; `watch_complete` requires ≥99.5% or `ended`; `replay` counts max 2 loops per `playback_id`; effective watch_seconds capped at duration; replays beyond 2 flagged suspicious (§2.1b).
-- **Worked example:** user U plays reel R once, crosses 95% then reaches the end → playback outcome = `completed` (precedence: complete subsumes 95%; the `watch_95` row still exists for milestone analytics but does not create a second outcome). U's second playback of R skips at 8% → ignored (best outcome wins). Result: U contributes exactly one `completed` outcome.
-- **Cold start:** reel with `n_valid < 30` → `completion_prop` uses Bayesian prior `Beta(α=2, β=5)` on the proportion (mean ≈0.29) — small samples regress to prior, cannot auto-promote (see §5).
+- **Watch-ratio semantics:** `watch_ratio = min(1, watched_seconds / duration)`; `watch_complete` requires ≥99.5% or `ended`; `replay` counts max 2 loops per `playback_id`; effective watch_seconds capped at duration; replays beyond 2 flagged suspicious (§2.1b two-level policy).
+- **Worked example (metrics):** reel R TEST window: 100 valid users → outcomes C=40, NC=20, P=25, SK=15 (`n_valid=100`, `p_obs=0.40`, `p_est=(40+2)/107≈0.393`, Wilson95 CI on 0.40 ≈ [0.31, 0.50], `sat=(40+15+8.75)/100=0.6375`). User U's 95%-then-complete playback counts once as `completed` (precedence). If instead `n_valid=0`: `p_est=0.286`, `insufficient_data` → TEST extends, no transition.
+- **Cold start:** `n_valid < 30` → `p_est` uses prior `Beta(α=2, β=5)` (posterior mean formula above already encodes it); small samples regress toward 0.286 and cannot auto-promote (see §5).
 
 ### R2 — Reel score assembly
 
@@ -200,37 +205,49 @@ S_reel(u,p) = N_reel(u,p) · M_session(u,p) ·
 
 Single writer: `reel_distribution_tick` (Celery Beat, 10 min). All metrics use **unique users** (distinct `user` per event type per post) unless stated. All thresholds **PROVISIONAL** — validated via WP-G experiments before being treated as final.
 
-### States & transitions (second-pass canonical — single policy, no obsolete rules)
+### Canonical transition table (single source of truth — all other docs reference this)
 
-| State | Entry | Exit → next | Deterministic condition |
+| From | Trigger | To | Kind / condition |
 |---|---|---|---|
-| **TEST** | Reel `video_status=READY` + `is_reel` (DB-enforced) + duration ∈ [3s, 180s] + passes quality floor | → PROMOTE / → SUPPRESS / → REVIEW | Evaluate when `seed_impressions ≥ 300` AND `n_valid ≥ 100`, or after 72h with whatever sample exists |
-| **PROMOTE** | TEST exit-positive | → SATURATED / → SUPPRESS / → REVIEW | Broad pool; re-evaluate every tick |
-| **SATURATED** | PROMOTE strong performance | → SUPPRESS (rare) / → REVIEW | Top-quartile cohort metrics; τ=48h decay |
-| **SUPPRESS** | Any negative exit | → REVIEW (automatic, performance-kind only) / terminal | See rules below |
-| **REVIEW** | Automatic anomaly trigger OR SUPPRESS cooldown elapsed | → TEST (human-approved, bounded) / → SUPPRESS (terminal) | Human decision recorded in `review_reason` + `reviewed_by` |
+| — | Reel READY + `is_reel` + duration ∈[3s,180s] + quality floor | **TEST** | `reentry_count=0`, fresh seed |
+| TEST | metrics evaluation (min sample met or 72h elapsed) | PROMOTE | `p_est` CI-LB > author baseline AND skip_rate<0.40 AND share_rate≥median |
+| TEST | metrics evaluation | SUPPRESS(`performance`) | CI-UB < baseline OR skip_rate>0.60 ×2 evals |
+| TEST | anomaly trigger (§rules) | REVIEW | integrity signal — pauses distribution |
+| TEST | `n_valid=0` at evaluation | TEST (extend once, +200 impressions) | `insufficient_data` — never transitions on zero data |
+| PROMOTE | `impressions≥5000` OR 7d elapsed | SATURATED | strong performance |
+| PROMOTE | degraded metrics (same thresholds as TEST) | SUPPRESS(`performance`) | re-evaluated every tick |
+| PROMOTE | anomaly trigger | REVIEW | integrity signal |
+| SATURATED | top-quartile decay / degraded metrics | SUPPRESS(`performance`, rare) | τ=48h decay window |
+| SATURATED | anomaly trigger | REVIEW | integrity signal |
+| SUPPRESS(`performance`) | `cooldown_until` elapsed (= entry +14d) | REVIEW | **automatic**, tick-driven |
+| SUPPRESS(`policy`\|`media`) | — | *(no automatic exit)* | human moderator may send to REVIEW |
+| SUPPRESS(any, terminal) | — | *(no exits)* | `review_reason='repeat_failure'` or human-denied |
+| REVIEW | human approves AND `reentry_count<2` AND ≥30d since last SUPPRESS | TEST | `reentry_count+=1`, fresh seed, prior metrics discarded |
+| REVIEW | human denies OR `reentry_count≥2` | SUPPRESS(terminal) | `review_reason` records decision |
 
 ### Canonical transition rules
 
-1. **SUPPRESS → REVIEW is automatic for `suppression_kind='performance'` only**, after `cooldown_until = state_changed_at + 14 days` (tick-driven, no human needed to *enter* REVIEW). `suppression_kind='policy'` or `'media'` suppressions do **not** auto-enter REVIEW — they require an explicit human moderation action to re-test (policy violations are not metric problems).
-2. **REVIEW → TEST requires human approval** (moderator records decision; no automatic re-test). Eligibility: `reentry_count < 2` AND ≥30 days since the reel's last SUPPRESS entry. Each approval increments `reentry_count` and resets the reel to TEST with a **fresh seed audience** (prior seed metrics do not carry over).
-3. **Repeated suppression is terminal:** a reel suppressed a second time (`reentry_count` would exceed 2, or second `suppression_kind='performance'` failure) → SUPPRESS permanent: `review_reason='repeat_failure'`, `suppression_kind` retained, **no outgoing transitions**. The reel never re-enters TEST.
-4. **REVIEW entry triggers (automatic, any state):** >10× cohort-median impressions/hour (velocity anomaly); >50% of early events from accounts <24h old (ring suspicion); moderation report on reel; `skip_rate > 0.8` in first 100 impressions. These set `review_reason` and pause distribution pending review — they are integrity signals, distinct from performance suppression.
-5. **suppression_kind values:** `performance` (metric thresholds below), `policy` (moderation/policy violation — human-set), `media` (`video_status → failed` or unplayable — automatic).
+1. **SUPPRESS → REVIEW is automatic for `suppression_kind='performance'` only**, after `cooldown_until = state_changed_at + 14 days`. `suppression_kind='policy'` or `'media'` suppressions have **no automatic exit** — a human moderator must explicitly move them to REVIEW (policy violations are not metric problems; media failures need human verification).
+2. **REVIEW → TEST requires human approval** (moderator recorded in `reviewed_by`; no automatic re-test). Eligibility: `reentry_count < 2` **and** ≥30 days since the reel's last SUPPRESS entry. A reel may therefore enter TEST at most **3 times total** (initial + 2 re-entries). Each approval increments `reentry_count` and resets to TEST with a **fresh seed audience** (prior seed metrics do not carry over).
+3. **Terminal suppression:** any SUPPRESS transition while `reentry_count ≥ 2`, any human-denied REVIEW, or a second `suppression_kind='performance'` failure → SUPPRESS permanent: `review_reason='repeat_failure'` (or `human_denied`), **no outgoing transitions**. The reel never re-enters TEST.
+4. **REVIEW entry triggers (automatic, any non-terminal state):** >10× cohort-median impressions/hour; >50% of early events from accounts <24h old; moderation report on reel; `skip_rate > 0.8` in first 100 impressions. These pause distribution pending review — integrity signals, distinct from performance suppression.
+5. **`suppression_kind` values:** `performance` (metric thresholds), `policy` (moderation violation — human-set), `media` (`video_status → failed`/unplayable — automatic).
 
 ### TEST details
 
 - **Seed audience (unique impressions):** author's followers cap **200** + academic peers (same programme/course/year) cap **100** + random discovery slice cap **50** = max **350** unique seed impressions per reel.
 - **Anti-monopoly:** per-author concurrent TEST cap **3**; max **5** new reels entering TEST per author per 24h; seed audience sampled without replacement across an author's simultaneous TEST reels.
 - **Min sample:** `seed_impressions ≥ 300` unique AND `n_valid ≥ 100` (users with ≥1 valid playback outcome, R1).
-- **Metrics at evaluation (R1 outcome model):**
-  - `completion_prop = completed_users / n_valid` — Wilson 95% CI computed on this proportion (statistically valid: independent per-user binary outcomes).
-  - `satisfaction` — weighted outcome mean (completed 1.0 / near 0.75 / partial 0.35 / skipped 0.0).
-  - `skip_rate = skip_fast_events / seed_impressions`; `share_rate = (share_dm+share_external) / seed_impressions` (server-authoritative only).
-- **Author baseline:** median `completion_prop` of author's last ≤10 reels (min 3 reels else population prior 0.29). New creators → population prior — **no special pleading, no penalty**.
+- **Metrics at evaluation (R1 outcome model — three separate quantities):**
+  - `p_obs = C/n_valid` — raw observed completion proportion.
+  - `p_est = (C+2)/(n_valid+7)` — Bayesian-smoothed estimate (Beta(2,5) prior); **the value compared against baselines**.
+  - `CI` — Wilson 95% interval on `p_obs` (n=`n_valid`); `insufficient_data` when `n_valid=0`.
+  - `sat` — weighted outcome mean feeding `ψ_watch`.
+  - `skip_rate = skip_fast_events / seed_impressions`; `share_rate = (share_dm+share_external) / seed_impressions` (A1 only).
+- **Author baseline:** median `p_est` of author's last ≤10 reels (min 3 reels else population prior 0.286). New creators → population prior — **no special pleading, no penalty**.
 - **Confidence bounds & decisions:**
-  - **PROMOTE iff:** `Wilson_LB(completion_prop) > author_baseline` AND `skip_rate < 0.40` AND `share_rate ≥ population_median_share_rate`.
-  - **SUPPRESS iff:** `Wilson_UB(completion_prop) < author_baseline` (`suppression_kind='performance'`) OR `skip_rate > 0.60` sustained over 2 evaluations.
+  - **PROMOTE iff:** `CI_LB(p_obs) > author_baseline` AND `skip_rate < 0.40` AND `share_rate ≥ population_median_share_rate`.
+  - **SUPPRESS(`performance`) iff:** `CI_UB(p_obs) < author_baseline` OR `skip_rate > 0.60` sustained over 2 evaluations.
   - **Inconclusive** (CI straddles baseline): extend TEST once (+200 impressions cap) then decide; second inconclusive → PROMOTE with SATURATED-fast-track flag (benefit of doubt to creators, bounded exposure).
 - **PROMOTE → SATURATED:** `impressions ≥ 5000` OR 7d elapsed in PROMOTE; whichever first. SATURATED reels keep serving with decay; re-promotion impossible without new content (repost = new Post → new TEST, `reentry_count` resets per Post).
 - **Deletion/expiry:** post delete → cascade removes state row; `video_status → failed` → SUPPRESS `suppression_kind='media'`; opportunity-expired reels → excluded via F12 gate.

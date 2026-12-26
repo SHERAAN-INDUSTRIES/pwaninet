@@ -57,7 +57,7 @@
 | `playback_id` | Client-generated per playback session, ≤64 chars; required for `watch_*`/`replay`/`skip_fast`; used for milestone dedupe |
 | `events` | Array **1–50** items; >50 → `400 batch_too_large`; empty → `400` |
 | `event_id` | UUID; **DB-enforced idempotency key** (`PostEngagementEvent.event_id` UNIQUE) |
-| `type` | Client-telemetry enum ONLY: `impression, watch_start, watch_25, watch_50, watch_95, watch_complete, replay, skip_fast, profile_tap, not_interested, dwell` (DATA-MODEL §2.1a). Server-authoritative types (`like, comment, repost, share_dm, share_external, follow_from_post, save*, hide`) submitted by client → accepted but stored `source='client'`, `metadata.derived_candidate=true`, **excluded from aggregates** |
+| `type` | Client-telemetry enum ONLY: `impression, watch_start, watch_25, watch_50, watch_95, watch_complete, replay, skip_fast, profile_tap, dwell` (DATA-MODEL §2.1a — `not_interested` removed: explicit feedback has one authoritative path, `/feed/feedback/` §3). Server-authoritative types (`like, comment, repost, share_dm, share_external, follow_from_post, not_interested, save*, hide`) submitted by client → accepted but stored `source='client'`, `metadata.derived_candidate=true`, **excluded from aggregates** |
 | `post` | `share_id` UUID; resolved via `visible_posts_for` (`users/services/privacy.py:112`); invisible/unknown → that event dropped, batch continues |
 | `occurred_at` | ISO-8601; clamped to `[now−24h, now+5min]`; older → dropped |
 | `value` | Optional float ≥0, per-type bounds (watch_ratio ≤1.0, dwell_ms ≤3,600,000); out-of-range → clamped for ratio types, dropped for others |
@@ -97,7 +97,7 @@
 
 - `RETURNING` yields exactly the newly-inserted `event_id`s → `accepted = len(returned)`.
 - `deduped = valid_submitted − accepted` (rows skipped by `ON CONFLICT`).
-- `dropped = events filtered before insert` (schema-invalid, invisible post, cross-post `playback_id` reuse, suspicious-sequence flags per DATA-MODEL §2.1b).
+- `dropped = events filtered before insert` (schema-invalid, invisible post, cross-post `playback_id` reuse, unknown `event_type`). Playback-plausibility failures are NOT dropped — they are inserted with `metadata.suspicious` and counted in `suspicious` (DATA-MODEL §2.1b).
 - The statement is atomic: any DB error rolls back the whole batch → `503 ingest_unavailable` (retryable; `event_id` dedupe makes client retry safe).
 - Self-events are inserted normally with `metadata.self=true` and counted in `accepted` (they are durable rows, excluded only from aggregation).
 
@@ -126,14 +126,21 @@ Steps 1–4 failures → request rejected, nothing persisted (retryable or perma
 ```json
 {
   "version": 1,
-  "accepted": 48,
+  "accepted": 46,
   "deduped": 2,
-  "dropped": 0,
+  "dropped": 2,
+  "suspicious": 3,
   "redis_degraded": false
 }
 ```
 
-`accepted` = `event_id`s returned by `INSERT ... RETURNING` (newly persisted rows). `deduped` = valid events whose `event_id` already existed (`ON CONFLICT DO NOTHING` skipped them). `dropped` = events rejected before insert: schema-invalid, unknown `post`, post invisible via `visible_posts_for`, `playback_id` reused across posts, or flagged suspicious by playback validation (DATA-MODEL §2.1b — row still stored with `metadata.suspicious`, counted in `accepted` if inserted, excluded from aggregates). `redis_degraded` = step-6 partial failure signal (informational; client need not act).
+- `accepted` = `event_id`s returned by `INSERT ... RETURNING` (newly persisted rows).
+- `deduped` = valid events whose `event_id` already existed (`ON CONFLICT DO NOTHING` skipped them) — i.e., **previously persisted**.
+- `dropped` = events **rejected without persistence**: schema-invalid, unknown `post`, post invisible via `visible_posts_for`, `playback_id` reused across posts, unknown `event_type`.
+- `suspicious` = **separate informational count** of persisted rows (subset of `accepted`+`deduped`) flagged `metadata.suspicious` by playback validation (DATA-MODEL §2.1b) — they ARE stored for audit but excluded from recommendation aggregates. The three primary counts are mutually exclusive and sum to `len(events)`; `suspicious` overlaps them by design.
+- `redis_degraded` = step-6 partial failure signal (informational; client need not act).
+
+**Canonical accounting example:** batch of 50 → `accepted:46, deduped:2, dropped:2, suspicious:3` means 48 rows persisted (46 new + 2 prior), 2 rejected pre-insert, and 3 of the persisted rows carry suspicious flags excluded from aggregates.
 
 **Retry accounting guarantee:** if the client never receives the 202 (lost response, disconnect) and resubmits the same batch, every `event_id` conflicts → response is `accepted: 0, deduped: N` — accurate, idempotent, zero duplicate rows. At-least-once delivery with DB-enforced idempotency; no exactly-once claim across Postgres/Redis/HTTP.
 
@@ -142,7 +149,7 @@ Steps 1–4 failures → request rejected, nothing persisted (retryable or perma
 - New accounts (<24h, <5 followers): events accepted but aggregation weights them 0.3× (RANKING-SPEC F3).
 - Per-(user,post) event rate cap: >50 events/min on one post → excess dropped (prevents metric stuffing).
 - `playback_id` must be unique per playback; reuse across posts → events dropped (replay-milestone gaming).
-- **Playback validation (server-side, DATA-MODEL §2.1b):** milestone monotonicity per `playback_id`, value/duration plausibility, replay cap 2, best-outcome dedupe per (user,post,window). Violations → `metadata.suspicious=<reason>`, excluded from aggregates, retained for security review — legitimate users are never silently corrupted because validation only excludes the *playback*, not the user's other events.
+- **Playback validation (server-side, DATA-MODEL §2.1b — two canonical levels):** Level 1 — each failing playback is persisted with `metadata.suspicious=<reason>` and excluded from aggregates. Level 2 — if >20% of a user's playbacks in a window are suspicious, all that user's A2 watch events for the window are excluded (A1 server events unaffected). Legitimate users are never silently corrupted: exclusions are per-playback or per-user-window, never whole-account.
 - Client-observed watch events are **observational telemetry, never server-authoritative** — they feed aggregates only through the A2 trust tier at reduced, capped influence (DATA-MODEL §2.1b); social mutations remain the authoritative record of likes/comments/shares.
 - IP/session clustering checks deferred to security telemetry layer — not recs scope.
 
