@@ -69,7 +69,33 @@ def create_version(document: VvlDocument, *, files, created_by=None,
                 size_bytes=size, checksum=checksum, storage_key=key)
         document.status = VvlDocument.LifecycleStatus.PROCESSING
         document.save(update_fields=['status', 'updated_at'])
+        # Durable trigger: once the version + originals commit, kick off
+        # the processing pipeline. on_commit guarantees the run is only
+        # created for a fully persisted version, and start_processing is
+        # idempotent so duplicate calls collapse to one active run.
+        transaction.on_commit(
+            lambda: _auto_start_processing(version.pk))
     return version
+
+
+def _auto_start_processing(version_id: int):
+    """Post-commit hook: enqueue pipeline processing for a new version.
+
+    Runs outside the create_version transaction; failures are logged,
+    never raised into the upload path — a missed enqueue leaves a
+    PENDING run that ``sweep_stuck_runs`` recovers.
+    """
+    import logging
+    log = logging.getLogger('vvl.services')
+    try:
+        version = VvlDocumentVersion.objects.get(pk=version_id)
+        if version.status == VvlDocumentVersion.Status.DELETED:
+            return
+        from . import processing
+        processing.start_processing(version)
+    except Exception:  # noqa: BLE001 — never break the write path
+        log.exception('vvl auto-processing start failed version=%s',
+                      version_id)
 
 
 def store_canonical(version: VvlDocumentVersion, canonical_doc: dict) -> VvlCanonicalDocument:

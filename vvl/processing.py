@@ -64,7 +64,12 @@ def start_processing(version: VvlDocumentVersion,
             doc.status = doc.LifecycleStatus.PROCESSING
             doc.save(update_fields=['status', 'updated_at'])
 
-    _enqueue(run.pk, STAGES[0])
+    try:
+        _enqueue(run.pk, STAGES[0])
+    except Exception:  # noqa: BLE001 — broker down must not fail intake
+        logger.exception('vvl enqueue failed run=%s stage=%s — run left '
+                         'PENDING for sweep_stuck_runs recovery',
+                         run.pk, STAGES[0])
     logger.info('vvl processing started run=%s version=%s',
                 run.pk, version.pk)
     return run
@@ -128,7 +133,11 @@ def retry_processing(version: VvlDocumentVersion, *,
 
     first_pending = STAGES[resume_idx] if resume_idx < len(STAGES) \
         else STAGES[-1]
-    _enqueue(run.pk, first_pending)
+    try:
+        _enqueue(run.pk, first_pending)
+    except Exception:  # noqa: BLE001
+        logger.exception('vvl retry enqueue failed run=%s stage=%s',
+                         run.pk, first_pending)
     logger.info('vvl processing retry run=%s version=%s from=%s',
                 run.pk, version.pk, from_stage or 'start')
     return run

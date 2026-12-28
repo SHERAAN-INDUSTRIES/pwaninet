@@ -9,13 +9,18 @@ import io
 import json
 import os
 import tempfile
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
+from rest_framework.authtoken.models import Token
+from rest_framework.test import APIClient
+from users.models import ServiceAccount
 
 from vvl import processing, services, storage
+from vvl.ids import mint_version_id
 from vvl.models import (VvlCanonicalDocument, VvlDerivedArtifact,
                         VvlDocument, VvlDocumentVersion, VvlMetadataAssertion,
                         VvlOriginalFile, VvlOutboxEvent,
@@ -465,3 +470,116 @@ class TaskWiringTest(PipelineBase):
             res = run_stage_task.apply(args=[run.pk, 'identify'])
         self.assertTrue(res.get().get('idempotent'))
         delay.assert_called_once_with(run.pk, 'validate')
+
+
+# ---------------------------------------------------------------------------
+# WP-C: durable auto-trigger — create_version → run → stages → READY → ack
+# ---------------------------------------------------------------------------
+
+@override_settings(VVL_SPARK_ENABLED=True,
+                   VVL_SPARK_SERVICE_ACCOUNTS='spark-cli')
+class AutoTriggerEndToEndTest(TransactionTestCase):
+    """TransactionTestCase (real commits) so the on_commit hook fires —
+    exactly the production path."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._tmp = tempfile.TemporaryDirectory(prefix='vvl-e2e-')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+        super().tearDownClass()
+
+    def setUp(self):
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp.name)
+        self._media_override.enable()
+        storage.reset_storage_cache()
+        self.user = User.objects.create_user(
+            username='e2e-owner', email='e@x.com', password='x')
+        svc_user = User.objects.create_user(
+            username='spark_svc_e2e', password=None)
+        svc_user.set_unusable_password()
+        svc_user.save()
+        ServiceAccount.objects.create(
+            user=svc_user, name='spark-cli', is_active=True)
+        self.svc_token = Token.objects.create(user=svc_user)
+        self.doc = services.create_document(
+            title='E2E Doc', owner=self.user, visibility='private')
+
+    def tearDown(self):
+        self._media_override.disable()
+
+    def test_create_version_auto_processes_to_spark_ack(self):
+        data = fx.pdf_bytes()
+        f = io.BytesIO(data)
+        f.name = 'e2e.pdf'
+        # on_commit fires inside create_version's atomic exit → real run
+        with mock.patch('vvl.processing._enqueue') as enq:
+            version = services.create_version(
+                self.doc, files=[f], created_by=self.user)
+
+        run = VvlProcessingRun.objects.get(version=version)
+        self.assertEqual(run.status, VvlProcessingRun.Status.PENDING)
+        self.assertEqual(
+            VvlProcessingStageRun.objects.filter(run=run).count(),
+            len(STAGES))
+        enq.assert_called_once_with(run.pk, 'identify')
+
+        # idempotent: an explicit second start returns the same run
+        with mock.patch('vvl.processing._enqueue'):
+            self.assertEqual(
+                processing.start_processing(version).pk, run.pk)
+
+        for stage in STAGES:
+            runner.execute_stage(run.pk, stage)
+        run.refresh_from_db()
+        version.refresh_from_db()
+        self.assertEqual(run.status, VvlProcessingRun.Status.SUCCEEDED)
+        self.assertEqual(version.status,
+                         VvlDocumentVersion.Status.READY)
+        self.assertTrue(VvlDerivedArtifact.objects.filter(
+            version=version).exists())
+        self.assertTrue(VvlOutboxEvent.objects.filter(
+            aggregate_version_id__endswith=str(version.pk),
+            event_type='document.version.ready').exists())
+        self.assertTrue(VvlSparkIngestionState.objects.filter(
+            version=version,
+            ack_status=VvlSparkIngestionState.AckStatus.ANNOUNCED).exists())
+
+        # Spark acknowledges ingestion through the real API path
+        r = APIClient().post(
+            '/api/v1/vvl/spark/ingestion/ack/',
+            {
+                'document_version_id': mint_version_id(version.pk),
+                'canonical_document_hash':
+                    version.canonical_document_hash,
+                'index_version_id': 'idxver:spark.e2e',
+                'status': 'complete',
+                'indexed_elements': 5, 'chunks': 2, 'embedded_chunks': 2,
+                'failed_embeddings': 0,
+                'indexed_at': '2026-12-28T00:00:00Z',
+            }, format='json',
+            HTTP_AUTHORIZATION=f'Token {self.svc_token.key}')
+        self.assertEqual(200, r.status_code, r.content)
+        st = VvlSparkIngestionState.objects.get(
+            version=version, index_version_id='idxver:spark.e2e')
+        self.assertEqual(VvlSparkIngestionState.AckStatus.ACKED,
+                         st.ack_status)
+
+    def test_sweep_recovers_orphaned_pending_run(self):
+        """Enqueue lost (broker down at create) → sweep re-enqueues."""
+        f = io.BytesIO(fx.txt_bytes())
+        f.name = 'lost.txt'
+        # _enqueue patched → run created but no broker message sent
+        with mock.patch('vvl.processing._enqueue'):
+            version = services.create_version(
+                self.doc, files=[f], created_by=self.user)
+        run = VvlProcessingRun.objects.get(version=version)
+        # force the run stale
+        VvlProcessingRun.objects.filter(pk=run.pk).update(
+            created_at=timezone.now() - timedelta(hours=2))
+        with mock.patch('vvl.tasks.run_stage.delay') as delay:
+            runner.sweep_stuck_runs(stale_seconds=60)
+        delay.assert_called_once_with(run.pk, 'identify')

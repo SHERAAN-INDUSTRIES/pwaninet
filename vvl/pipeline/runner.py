@@ -895,19 +895,45 @@ def _jsonable(obj):
 
 
 def sweep_stuck_runs(stale_seconds: int = 2400, limit: int = 100) -> dict:
-    """Recovery: re-enqueue stage runs stuck RUNNING past the Celery hard
-    limit (worker death). Called by a beat task."""
+    """Recovery sweep, called by a beat task.
+
+    Two orphan classes:
+    - stage runs stuck ``RUNNING`` past the Celery hard limit (worker
+      death) → reset to ``PENDING`` and re-enqueued;
+    - runs stuck ``PENDING`` whose enqueue was lost (broker outage at
+      start/retry) → first never-attempted stage re-enqueued. Runs whose
+      stages already have attempts are left alone — a live Celery retry
+      may own them.
+    """
     from datetime import timedelta
+    from ..tasks import run_stage
     cutoff = timezone.now() - timedelta(seconds=stale_seconds)
+    requeued = 0
+
     stuck = (VvlProcessingStageRun.objects
              .filter(status=VvlProcessingStageRun.Status.RUNNING,
                      started_at__lt=cutoff)
              .select_related('run')[:limit])
-    requeued = 0
     for sr in stuck:
         sr.status = VvlProcessingStageRun.Status.PENDING
         sr.save(update_fields=['status'])
-        from ..tasks import run_stage
         run_stage.delay(sr.run_id, sr.stage)
         requeued += 1
+
+    pending_runs = (VvlProcessingRun.objects
+                    .filter(status=VvlProcessingRun.Status.PENDING,
+                            created_at__lt=cutoff)
+                    .prefetch_related('stage_runs')[:limit])
+    for run in pending_runs:
+        stage_runs = list(run.stage_runs.all())
+        if any(sr.attempt_count for sr in stage_runs):
+            continue  # a retry chain owns this run
+        first = next((sr for sr in stage_runs
+                      if sr.status == VvlProcessingStageRun.Status.PENDING),
+                     None)
+        if first is None:
+            continue
+        run_stage.delay(run.pk, first.stage)
+        requeued += 1
+
     return {'requeued': requeued}
