@@ -75,6 +75,40 @@ services:
       - /srv/prod-app/data/media:/app/media
       - /srv/prod-app/src/firebase-adminsdk.json:/app/firebase-adminsdk.json:ro
     command: celery -A pwaninet worker -l info --concurrency=2 -Q default,media_queue,docs_queue,search_queue,vvl_queue
+    deploy:
+      resources:
+        limits:
+          # VVL OCR measured ~300 MB per worker process (RapidOCR/ONNX,
+          # cached engine); 4 GiB leaves headroom for media/docs queues
+          # on the 2 vCPU / 8 GB host. Tune via compose override if
+          # video workloads need more.
+          memory: 4g
+          cpus: '2.0'
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - pwaninet_net
+  celery_beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pwaninet_beat
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DJANGO_ENV: ${DJANGO_ENV:-production}
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-pwaninet.settings.production}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+    volumes:
+      - /srv/prod-app/src:/app
+      - /srv/prod-app/data/media:/app/media
+      - /srv/prod-app/src/firebase-adminsdk.json:/app/firebase-adminsdk.json:ro
+    # Schedule file lives on the src mount so beat survives container
+    # recreation without re-firing every periodic task.
+    command: celery -A pwaninet beat -l info --schedule=/app/celerybeat-schedule
     depends_on:
       db:
         condition: service_healthy
