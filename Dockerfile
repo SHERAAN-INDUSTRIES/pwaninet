@@ -16,6 +16,9 @@ RUN apt-get update \
         ffmpeg \
         curl \
         git \
+        libmagic1 \
+        libgl1 \
+        libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
@@ -23,7 +26,10 @@ COPY requirements.txt /app/
 
 RUN pip install --no-cache-dir --upgrade pip     && pip install --no-cache-dir -r requirements.txt
 
-RUN playwright install --with-deps chromium
+# PLAYWRIGHT_DOWNLOAD_HOST allows a mirror for networks that cannot reach
+# cdn.playwright.dev (e.g. --build-arg PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright)
+ARG PLAYWRIGHT_DOWNLOAD_HOST=
+RUN PLAYWRIGHT_DOWNLOAD_HOST="${PLAYWRIGHT_DOWNLOAD_HOST:-https://cdn.playwright.dev}" playwright install --with-deps chromium
 
 # Copy project
 COPY . /app/
