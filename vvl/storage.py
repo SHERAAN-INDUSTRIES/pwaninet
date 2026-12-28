@@ -51,9 +51,12 @@ class LocalVvlStorage:
     """Private filesystem backend — no public URL exposure, ever."""
 
     def __init__(self, root=None):
-        self.root = Path(root or getattr(
-            settings, 'VVL_STORAGE_ROOT',
-            Path(settings.MEDIA_ROOT) / 'vvl-private'))
+        # VVL_STORAGE_ROOT='' (env default) must fall back to MEDIA_ROOT —
+        # Path('') resolves to the process cwd and leaks storage into
+        # the repo tree.
+        configured = root or getattr(settings, 'VVL_STORAGE_ROOT', '') \
+            or (Path(settings.MEDIA_ROOT) / 'vvl-private')
+        self.root = Path(configured)
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _path(self, key: str) -> Path:
