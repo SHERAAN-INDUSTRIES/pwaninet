@@ -69,6 +69,10 @@ locust-cloud
 MarkupSafe
 msgpack
 multidict
+numpy
+onnxruntime
+opencv-python
+openpyxl
 packaging
 pillow
 platformdirs
@@ -77,6 +81,7 @@ propcache
 psutil
 psycopg2-binary
 py-ubjson
+pyclipper
 py-vapid
 pyasn1
 pyasn1_modules
@@ -88,6 +93,7 @@ pyotp
 python-dateutil
 python-decouple
 python-docx
+python-magic
 Pygments
 reportlab
 python-dotenv
@@ -99,6 +105,7 @@ pywebpush
 PyMuPDF
 PyYAML
 pyzmq
+rapidocr-onnxruntime
 redis
 referencing
 requests

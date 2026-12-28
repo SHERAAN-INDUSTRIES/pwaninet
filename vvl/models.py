@@ -377,3 +377,32 @@ class VvlModerationRecord(models.Model):
     reason = models.TextField(blank=True, default='')
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class VvlMetadataAssertion(models.Model):
+    """Candidate metadata value with provenance + verification state.
+
+    AI/heuristic-extracted values are stored UNVERIFIED and must never be
+    treated as authoritative institutional data without a separate
+    verification step (Phase-2 classification foundation).
+    """
+
+    class VerificationStatus(models.TextChoices):
+        UNVERIFIED = 'unverified', 'Unverified'
+        VERIFIED = 'verified', 'Verified'
+        REJECTED = 'rejected', 'Rejected'
+
+    document = models.ForeignKey(
+        VvlDocument, on_delete=models.CASCADE,
+        related_name='metadata_assertions')
+    version = models.ForeignKey(
+        VvlDocumentVersion, on_delete=models.CASCADE,
+        related_name='metadata_assertions')
+    field = models.CharField(max_length=64, db_index=True)
+    value = models.TextField()
+    source = models.CharField(max_length=64, blank=True, default='')
+    confidence = models.FloatField(null=True, blank=True)
+    verification_status = models.CharField(
+        max_length=16, choices=VerificationStatus.choices,
+        default=VerificationStatus.UNVERIFIED, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)

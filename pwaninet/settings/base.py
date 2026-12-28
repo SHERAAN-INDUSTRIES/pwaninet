@@ -599,6 +599,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': float(os.environ.get('VVL_OBSERVABILITY_SECONDS', '300.0')),
         'options': {'queue': 'vvl_queue'},
     },
+    'vvl-sweep-stuck-runs': {
+        'task': 'vvl.tasks.sweep_stuck_runs',
+        'schedule': float(os.environ.get('VVL_SWEEP_SECONDS', '120.0')),
+        'options': {'queue': 'vvl_queue'},
+    },
     'users-expire-device-verifications': {
         'task': 'users.tasks.expire_device_verifications',
         'schedule': 900.0,  # every 15 minutes
@@ -1170,6 +1175,23 @@ VVL_OUTBOX_CONTROL_SHARE = float(os.environ.get('VVL_OUTBOX_CONTROL_SHARE', '0.7
 # Ingestion reconciliation: re-announce versions still ANNOUNCED after
 # this many seconds without a Spark ack (contract §5.4 drift recovery).
 VVL_RECONCILE_UNACKED_SECONDS = int(os.environ.get('VVL_RECONCILE_UNACKED_SECONDS', '3600'))
+
+# VVL Phase-2 processing pipeline — resource limits and stage policy.
+# All values are env-overridable; defaults are conservative for the
+# 1 vCPU / 8 GB production host.
+VVL_MAX_FILE_BYTES = int(os.environ.get('VVL_MAX_FILE_BYTES', str(50 * 1024 * 1024)))
+VVL_MAX_FILES_PER_VERSION = int(os.environ.get('VVL_MAX_FILES_PER_VERSION', '20'))
+VVL_MAX_PAGES = int(os.environ.get('VVL_MAX_PAGES', '1000'))
+VVL_MAX_ELEMENTS = int(os.environ.get('VVL_MAX_ELEMENTS', '20000'))
+VVL_MAX_ZIP_MEMBERS = int(os.environ.get('VVL_MAX_ZIP_MEMBERS', '2048'))
+VVL_MAX_IMAGE_PIXELS = int(os.environ.get('VVL_MAX_IMAGE_PIXELS', '40000000'))
+VVL_OCR_MIN_CHARS_PER_PAGE = int(os.environ.get('VVL_OCR_MIN_CHARS_PER_PAGE', '20'))
+VVL_OCR_DPI = int(os.environ.get('VVL_OCR_DPI', '200'))
+VVL_OCR_MAX_PAGES = int(os.environ.get('VVL_OCR_MAX_PAGES', '300'))
+# auto | rapidocr | tesseract | none — 'auto' picks the first available.
+VVL_OCR_PROVIDER = os.environ.get('VVL_OCR_PROVIDER', 'auto')
+VVL_STAGE_MAX_ATTEMPTS = int(os.environ.get('VVL_STAGE_MAX_ATTEMPTS', '3'))
+VVL_STAGE_RETRY_BASE_SECONDS = int(os.environ.get('VVL_STAGE_RETRY_BASE_SECONDS', '5'))
 
 # Voice backend foundation. Enable only in a controlled development environment
 # until media cleanup and native incoming-call adapters are verified.
