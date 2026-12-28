@@ -89,6 +89,59 @@ RapidOCR provider.
   `ack_status=announced`) — handoff is announcement-only; Spark owns
   consumption.
 
+## Spark enablement semantics
+
+`VVL_SPARK_ENABLED` gates the **Spark-facing API surface**
+(`vvl/api/permissions.py` → service-account auth on
+`spark/capabilities/*` and `spark/ingestion/ack/`). It does **not** gate
+ingestion-state creation or `document.version.ready` emission:
+`services.mark_ready()` unconditionally records the `ANNOUNCED`
+`VvlSparkIngestionState` row and outbox event per contract §5.1.
+
+Consequences:
+
+- With the flag `false`, ready events still publish to
+  `vvl:events:content` and ANNOUNCED rows accumulate; reconcile keeps
+  re-announcing unacked versions. This is bounded — outbox rows exhaust
+  `VVL_OUTBOX_MAX_ATTEMPTS` into the DLQ and stream length is capped by
+  `VVL_STREAM_MAXLEN` — but it is noise. Set
+  `VVL_SPARK_ENABLED=true` **only** when a Spark consumer is deployed.
+- A stricter "fully off" mode (skip state rows + emission) is a
+  Phase-3 contract decision, not a config toggle today.
+
+## Broker credentials
+
+`CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` must embed Redis auth
+directly, e.g. `redis://:PASSWORD@redis:6379/0` — unlike the channels
+layer, no `REDIS_PASSWORD` injection exists for Celery
+(`pwaninet/settings/base.py:484`). Prod Redis runs `--requirepass`;
+verify the prod `.env` broker URLs contain credentials before deploy.
+The beat and worker share the same broker — a missing beat service
+(previously absent from `docker-compose.prod.yml`) meant *no* scheduled
+VVL tasks ran; `celery_beat` is now a first-class prod service.
+
+## Historical tracked artifacts (separate decision)
+
+59 files under `vvl/<doc>/<ver>/original|artifact/…` are tracked in git
+history — leaked storage output from before the `VVL_STORAGE_ROOT`
+fix (`d14eaae`). They are intentionally preserved. Removing them is a
+repo-hygiene decision (history rewrite vs. `.gitignore` + delete), to
+be handled separately — do **not** fold it into pipeline work.
+
+## Artifact retrieval endpoint — design requirements (Phase 3, not built)
+
+When an authorized download/inspect API is added it must:
+
+- authenticate the caller and evaluate `VvlAccessGrant`/document
+  visibility before streaming bytes;
+- resolve `VvlDerivedArtifact`/`VvlOriginalFile` rows server-side —
+  storage keys must never appear in API payloads;
+- stream through the storage backend (no public URLs for `local`
+  backend; signed URLs only for `django`/S3 backends);
+- record access in `VvlModerationRecord` or an audit log;
+- apply the same checks to `canonical.json`, `metadata.json`,
+  `extract-*.json`, `ocr-page-*.json`, `ir.json`, `structure.json`.
+
 ## Security notes
 
 - Uploaded bytes are never executed; OOXML is parsed as zip with member/
