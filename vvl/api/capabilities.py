@@ -425,6 +425,29 @@ class VvlCapabilityView(APIView):
             result['candidates'] = candidates
         return _ok(self.capability, result)
 
+    def _cap_documents_authorized_versions(self, request, payload):
+        """WP-F2.1 retrieval allowlist — every docver ``user`` may read.
+
+        Delegated-user only (indexer mode is denied by
+        ``INDEXER_CAPABILITIES``). The payload is the Django-authoritative
+        input to Spark's SQL-level retrieval filter; it is recomputed on
+        every call so revocation is immediate. Unpaginated by design —
+        docver ids are small and the current corpus is modest; revisit
+        with cursor pagination if libraries grow.
+        """
+        user, is_indexer = _principal(request)
+        if is_indexer:
+            return _error(self.capability, 'forbidden',
+                          'capability not available to indexer',
+                          http=status.HTTP_403_FORBIDDEN)
+        versions = [{
+            'document_id': mint_document_id(document.pk),
+            'document_version_id': mint_version_id(version.pk),
+            'version_number': version.version_number,
+            'title': document.title,
+        } for document, version in access.iter_retrievable_versions(user)]
+        return _ok(self.capability, {'document_versions': versions})
+
     def _cap_documents_list(self, request, payload):
         user, is_indexer = _principal(request)
         qs = VvlDocument.objects.exclude(

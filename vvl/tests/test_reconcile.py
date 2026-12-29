@@ -29,6 +29,12 @@ class ReconcileIngestionTest(TestCase):
             title='Recon Doc', owner=self.user, visibility='public')
         self.version = services.create_version(
             self.doc, files=[io.BytesIO(b'data')])
+        # WP-F2.7: approve after the version exists — creating a version
+        # on an approved document resets it to review.
+        # Public documents must be moderation-approved before they are
+        # indexing-eligible — mirror that here.
+        self.doc.moderation_state = VvlDocument.ModerationState.APPROVED
+        self.doc.save(update_fields=['moderation_state'])
         services.store_canonical(self.version, _vector_doc())
         services.mark_ready(self.version)
 
@@ -69,6 +75,27 @@ class ReconcileIngestionTest(TestCase):
         from vvl.reconcile import reconcile_ingestion
         stats = reconcile_ingestion()
         self.assertEqual(1, stats['hash_reannounced'])
+
+    def test_hash_drift_on_acked_reopens_announce(self):
+        # A settled (ACKED) announce ledger row whose announced hash no
+        # longer matches must be re-announced AND reopened to ANNOUNCED,
+        # otherwise the next ack can never settle it again.
+        state = VvlSparkIngestionState.objects.get(
+            version=self.version, index_version_id='')
+        state.ack_status = VvlSparkIngestionState.AckStatus.ACKED
+        state.acked_at = timezone.now()
+        state.announced_hash = 'sha256:' + '0' * 64
+        state.save(update_fields=['ack_status', 'acked_at',
+                                  'announced_hash'])
+        from vvl.reconcile import reconcile_ingestion
+        stats = reconcile_ingestion()
+        self.assertEqual(1, stats['hash_reannounced'])
+        state.refresh_from_db()
+        self.assertEqual(VvlSparkIngestionState.AckStatus.ANNOUNCED,
+                         state.ack_status)
+        self.assertIsNone(state.acked_at)
+        self.assertEqual(self.version.canonical_document_hash,
+                         state.announced_hash)
 
     def test_acked_state_not_reannounced(self):
         state = VvlSparkIngestionState.objects.get(

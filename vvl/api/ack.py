@@ -126,6 +126,26 @@ class VvlIngestionAckView(APIView):
         state.acked_at = timezone.now()
         state.save()
 
+        # Settle the announce ledger row (``index_version_id=''``). A
+        # ``complete`` ack means Spark finished the announced content, so
+        # the announce is no longer unacked — ``reconcile_ingestion`` keys
+        # its stale check off this row and would otherwise re-announce
+        # every indexed version on every pass. Non-complete acks leave it
+        # ANNOUNCED so a lost/failed ingestion is still retried.
+        if ack_status == 'complete':
+            announce, _ = VvlSparkIngestionState.objects.get_or_create(
+                version=version, index_version_id='',
+                defaults={
+                    'ack_status': VvlSparkIngestionState.AckStatus.ANNOUNCED,
+                    'announced_hash': version.canonical_document_hash,
+                    'announced_at': timezone.now(),
+                })
+            announce.ack_status = VvlSparkIngestionState.AckStatus.ACKED
+            announce.announced_hash = version.canonical_document_hash
+            announce.acked_at = timezone.now()
+            announce.save(update_fields=['ack_status', 'announced_hash',
+                                         'acked_at', 'updated_at'])
+
         ack_id = _ack_id(version, idxver)
         logger.info('vvl spark ack version=%s idxver=%s status=%s ack=%s',
                     version_id, idxver, ack_status, ack_id)

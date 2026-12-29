@@ -583,3 +583,60 @@ class AutoTriggerEndToEndTest(TransactionTestCase):
         with mock.patch('vvl.tasks.run_stage.delay') as delay:
             runner.sweep_stuck_runs(stale_seconds=60)
         delay.assert_called_once_with(run.pk, 'identify')
+
+
+class SectionHierarchyRegressionTest(TestCase):
+    """WP-F5: PDF heading levels mis-parented chapters 9-17 under
+    'Disclaimer' in doc:vvl.3. Chapter-numbered headings must derive as
+    top-level sections regardless of their reported level."""
+
+    def _el(self, eid, order, page, etype, text, level=None):
+        el = {
+            'element_id': eid,
+            'element_type': etype,
+            'reading_order': order,
+            'page_number': page,
+            'text': text,
+            'content_hash': 'sha256:' + '0' * 64,
+            'provenance': {'extraction_quality': 'verified'},
+        }
+        if level is not None:
+            el['level'] = level
+        return el
+
+    def test_chapter_headings_become_top_level(self):
+        from vvl.pipeline.structure import _derive_sections
+        elements = [
+            self._el('e1', 1, 42, 'heading', 'Disclaimer', level=1),
+            self._el('e2', 2, 42, 'paragraph', 'disclaimer body text'),
+            self._el('e3', 3, 56, 'heading',
+                     'Chapter 13 Summary : 12. Own a Motorcycle', level=3),
+            self._el('e4', 4, 56, 'paragraph', 'motorcycle summary text'),
+            self._el('e5', 5, 60, 'heading',
+                     'Chapter 14 Summary : 13. Master Violence', level=3),
+            self._el('e6', 6, 60, 'paragraph', 'violence summary text'),
+        ]
+        sections = _derive_sections(elements)
+        by_title = {s['title']: s for s in sections}
+        ch13 = by_title['Chapter 13 Summary : 12. Own a Motorcycle']
+        ch14 = by_title['Chapter 14 Summary : 13. Master Violence']
+        # Chapters are siblings — neither is parented under Disclaimer.
+        self.assertIsNone(ch13['parent_section_id'])
+        self.assertIsNone(ch14['parent_section_id'])
+        self.assertEqual(ch13['level'], 1)
+        self.assertEqual(ch14['level'], 1)
+        # Member elements bind to their own chapter section.
+        self.assertEqual(elements[3]['section_id'], ch13['section_id'])
+        self.assertEqual(elements[5]['section_id'], ch14['section_id'])
+
+    def test_non_chapter_headings_keep_reported_levels(self):
+        from vvl.pipeline.structure import _derive_sections
+        elements = [
+            self._el('e1', 1, 1, 'heading', 'Part One', level=1),
+            self._el('e2', 2, 1, 'heading', 'Overview', level=2),
+            self._el('e3', 3, 1, 'paragraph', 'body'),
+        ]
+        sections = _derive_sections(elements)
+        overview = next(s for s in sections if s['title'] == 'Overview')
+        self.assertEqual(overview['level'], 2)
+        self.assertIsNotNone(overview['parent_section_id'])

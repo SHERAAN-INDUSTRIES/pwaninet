@@ -50,7 +50,10 @@
               "canonical_schema_version": { "type": "string" },
               "document_status": { "enum": ["ready", "processing", "failed", "unpublished"] },
               "metadata_revision": { "type": "integer", "minimum": 0 },
-              "eligibility": { "enum": ["spark", "excluded", "pending_review"] }
+              "eligibility": { "enum": ["spark", "excluded", "pending_review"] },
+              "visibility": { "enum": ["public", "unlisted", "restricted", "private"] },
+              "moderation_state": { "type": "string" },
+              "document_lifecycle": { "enum": ["draft", "processing", "ready", "restricted", "archived", "deleted"] }
             }
           }
         }

@@ -339,6 +339,14 @@ class AckContractTest(SparkAuthBase):
                          st.ack_status)
         self.assertEqual(10, st.indexed_diagnostics['indexed_elements'])
         self.assertEqual(3, st.indexed_diagnostics['chunks'])
+        # The announce ledger row (index_version_id='') must settle too —
+        # reconcile_ingestion treats a forever-ANNOUNCED row as unacked
+        # drift and would re-announce the version on every pass.
+        announce = VvlSparkIngestionState.objects.get(
+            version=self.version, index_version_id='')
+        self.assertEqual(VvlSparkIngestionState.AckStatus.ACKED,
+                         announce.ack_status)
+        self.assertIsNotNone(announce.acked_at)
 
     def test_invalid_status_rejected(self):
         r = self._ack(status='bogus')
@@ -375,6 +383,14 @@ class AckContractTest(SparkAuthBase):
         r = self._ack(status='partial', index_version_id='idxver:spark.78')
         self.assertEqual(200, r.status_code)
         self.assertEqual('partial', r.json()['state'])
+        # Non-complete acks must NOT settle the announce ledger — the
+        # ingestion is still in flight or failed and reconcile should
+        # keep the version eligible for re-announcement.
+        announce = VvlSparkIngestionState.objects.get(
+            version=self.version, index_version_id='')
+        self.assertEqual(VvlSparkIngestionState.AckStatus.ANNOUNCED,
+                         announce.ack_status)
+        self.assertIsNone(announce.acked_at)
         r = self._ack(status='failed', index_version_id='idxver:spark.79',
                       error={'class': 'EmbedError', 'message': 'boom',
                              'retryable': True})

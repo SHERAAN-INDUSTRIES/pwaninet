@@ -431,6 +431,8 @@ urlpatterns = [
     path('api/spark/', include('pwanimate.api.spark_bridge')),
     # VVL: independent virtual-library domain — SARA-C01 capability surface (D-BOUND-1)
     path('api/v1/vvl/', include('vvl.api.urls')),
+    # VVL browser API — session-authenticated uploads/delivery/status (WP-F2.4/F2.5)
+    path('api/vvl/', include('vvl.api.web_urls')),
     # JWT Token endpoints (temporarily disabled due to pkg_resources issue)
     # path('api/token/', include('rest_framework_simplejwt.urls')),
 ]

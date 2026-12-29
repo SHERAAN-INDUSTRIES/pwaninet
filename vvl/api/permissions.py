@@ -43,6 +43,9 @@ CAPABILITY_SCOPES = {
     'documents.expand': 'documents:read',
     'documents.inspect': 'documents:read',
     'citations.resolve': 'documents:read',
+    # WP-F2.1: retrieval allowlist — every docver the delegated user may
+    # read. Delegated-user only; never in INDEXER_CAPABILITIES.
+    'documents.authorized_versions': 'documents:read',
 }
 
 # Capabilities the indexer identity may call (ADR-015). Mutating surfaces
@@ -60,7 +63,10 @@ def _enabled() -> bool:
 
 def _allowed_service_accounts() -> set:
     raw = getattr(settings, 'VVL_SPARK_SERVICE_ACCOUNTS', None)
-    if raw is None:
+    # base.py defaults the setting to '' (env unset) — treat blank as
+    # unset so the documented SPARK_BRIDGE_SERVICE_ACCOUNTS fallback
+    # actually applies instead of producing an empty allowlist.
+    if not raw:
         raw = getattr(settings, 'SPARK_BRIDGE_SERVICE_ACCOUNTS', 'spark-cli')
     return {n.strip() for n in str(raw).split(',') if n.strip()}
 

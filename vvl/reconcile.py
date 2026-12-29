@@ -22,6 +22,7 @@ import logging
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from . import events
@@ -41,7 +42,9 @@ def _unacked_threshold() -> int:
 def reconcile_ingestion(*, limit: int = DEFAULT_LIMIT) -> dict:
     """Re-announce ingestion drift. Returns a stats dict.
 
-    For every READY + ``spark_eligible`` version of a non-deleted document:
+    For every indexing-eligible version (``access.indexing_eligible``:
+    READY + ``spark_eligible`` + not deleted + not quarantined/removed +
+    public⇒approved — WP-F2.3) of a non-deleted document:
 
     - no ``ANNOUNCED`` ingestion state → the announce step was lost
       (crash between commit and drain is covered by the outbox, but a
@@ -63,6 +66,15 @@ def reconcile_ingestion(*, limit: int = DEFAULT_LIMIT) -> dict:
         .filter(status=VvlDocumentVersion.Status.READY,
                 spark_eligible=True)
         .exclude(document__status=VvlDocument.LifecycleStatus.DELETED)
+        # WP-F2.3: mirror access.indexing_eligible in the queryset so
+        # ineligible versions are never announced (a public document
+        # must be approved; quarantined/removed never index).
+        .exclude(document__moderation_state__in=(
+            VvlDocument.ModerationState.QUARANTINED,
+            VvlDocument.ModerationState.REMOVED))
+        .exclude(Q(document__visibility='public')
+                 & ~Q(document__moderation_state=(
+                     VvlDocument.ModerationState.APPROVED)))
         .select_related('document')
         .order_by('pk')[:limit])
 
@@ -95,9 +107,12 @@ def reconcile_ingestion(*, limit: int = DEFAULT_LIMIT) -> dict:
                             events.ready_payload(version))
                 stats['announced'] += 1
             elif hash_drift:
+                state.ack_status = VvlSparkIngestionState.AckStatus.ANNOUNCED
+                state.acked_at = None
                 state.announced_hash = version.canonical_document_hash
                 state.announced_at = now
-                state.save(update_fields=['announced_hash', 'announced_at',
+                state.save(update_fields=['ack_status', 'acked_at',
+                                          'announced_hash', 'announced_at',
                                           'updated_at'])
                 events.emit('document.version.ready', version,
                             events.ready_payload(version))

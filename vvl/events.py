@@ -90,6 +90,12 @@ def ready_payload(version: VvlDocumentVersion) -> dict:
         'document_status': version.status,
         'metadata_revision': version.metadata_revision,
         'eligibility': 'spark' if version.spark_eligible else 'excluded',
+        # WP-F2.3: ingestion visibility gate inputs — the Spark consumer
+        # re-checks these against the same rule Django applies in
+        # ``access.indexing_eligible`` before fetching/chunking.
+        'visibility': version.document.visibility,
+        'moderation_state': version.document.moderation_state,
+        'document_lifecycle': version.document.status,
     }
 
 

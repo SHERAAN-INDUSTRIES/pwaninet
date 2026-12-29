@@ -24,7 +24,12 @@ class VvlDocument(models.Model):
 
     class ModerationState(models.TextChoices):
         UNREVIEWED = 'unreviewed', 'Unreviewed'
+        # WP-F2.7: explicit publication-review states. Submission never
+        # flips visibility — a document only becomes public through the
+        # approve → publish moderator path.
+        PENDING_REVIEW = 'pending_review', 'Pending review'
         APPROVED = 'approved', 'Approved'
+        REJECTED = 'rejected', 'Rejected'
         QUARANTINED = 'quarantined', 'Quarantined'
         REMOVED = 'removed', 'Removed'
 
@@ -244,6 +249,10 @@ class VvlAccessGrant(models.Model):
         READ = 'read', 'Read'
         WRITE = 'write', 'Write'
         ADMIN = 'admin', 'Admin'
+        # WP-F2.4: delivery/download is an independent axis — a read-only
+        # grant must never imply download, and a download grant must not
+        # imply inline read.
+        DOWNLOAD = 'download', 'Download'
 
     document = models.ForeignKey(
         VvlDocument, on_delete=models.CASCADE, related_name='access_grants')

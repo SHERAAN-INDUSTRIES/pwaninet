@@ -14,7 +14,17 @@ pre-grouped by adapters), tables keep their row grid, figures stay empty
 text + ``description``.
 """
 
+import re
+
 from .. import hashing, ids
+
+# WP-F5: PDF-derived heading levels are unreliable for major divisions —
+# Bookey-style "Chapter N Summary" headings arrive at arbitrary depths
+# and were observed to parent entire chapter runs under "Disclaimer".
+# Headings that explicitly declare a chapter number are always treated
+# as top-level (level 1) divisions; their true sub-headings keep their
+# relative nesting beneath them.
+_CHAPTER_HEADING_RE = re.compile(r'^\s*chapter\s+\d+', re.IGNORECASE)
 
 # block.kind → canonical element_type
 _KIND_MAP = {
@@ -269,6 +279,8 @@ def _derive_sections(elements):
     for el in elements:
         if el['element_type'] == 'heading':
             lvl = max(1, int(el.get('level') or 1))
+            if _CHAPTER_HEADING_RE.match(el.get('text') or ''):
+                lvl = 1
             title = el['text'].strip() or 'untitled'
             while stack and stack[-1]['level'] >= lvl:
                 stack.pop()
