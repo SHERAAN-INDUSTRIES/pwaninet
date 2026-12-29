@@ -128,9 +128,43 @@ fix (`d14eaae`). They are intentionally preserved. Removing them is a
 repo-hygiene decision (history rewrite vs. `.gitignore` + delete), to
 be handled separately — do **not** fold it into pipeline work.
 
-## Artifact retrieval endpoint — design requirements (Phase 3, not built)
+## Spark canonical-artifact retrieval (WP-A, built)
 
-When an authorized download/inspect API is added it must:
+`GET /api/v1/vvl/spark/documents/<document_version_id>/canonical/`
+(`vvl/api/artifacts.py`, route name `canonical_artifact`) lets the Spark
+ingestion consumer fetch the immutable `vvl-canonical/1.0` document for
+one version — the artifact-fetch leg of the ingestion contract.
+
+- **ID form:** `docver:vvl.<pk>` (the same identifier carried by
+  `document.version.ready` events and ack payloads). Other ID kinds and
+  malformed values return 404 `not_found`.
+- **Auth:** Spark service token (`ServiceAccount` in
+  `VVL_SPARK_SERVICE_ACCOUNTS`) + `X-Spark-App: spark`, then either
+  `X-VVL-Indexer: service` (restricted to `spark_eligible` READY versions
+  via `access.can_index`) or `X-Spark-Delegation` with `documents:read`
+  scope evaluated through `VvlAccessPolicy` (`access.can_read`; denials
+  collapse to 404 — no existence oracle). Gated by `VVL_SPARK_ENABLED`
+  like the rest of the Spark surface.
+- **Query:** optional `?artifact=canonical` (only supported value;
+  anything else → 400 `invalid_request`).
+- **Response 200:** body is the canonical JSON verbatim; headers carry
+  `X-VVL-Canonical-Hash`, `X-VVL-Schema-Version`,
+  `X-VVL-Document-Version-Id`; `Cache-Control: private, no-store`.
+- **Integrity:** the served payload is verified against the stored
+  `canonical_document_hash` (recomputed via `vvl.hashing`) before
+  release — drift returns 500 `integrity_error`, never partial content.
+- **Errors:** `invalid_request` 400, `not_found` 404, `forbidden` 403
+  (indexer-ineligible), `version_unavailable` 409 (not READY),
+  `canonical_unavailable` 404 (READY but no canonical row),
+  `integrity_error` 500. Bodies are `{"error": {"code", "message"}}`.
+- **Source of truth:** `VvlCanonicalDocument.canonical_json` (immutable
+  DB row) — storage backends and filesystem paths are never touched or
+  exposed.
+
+## Artifact retrieval endpoint — user-facing design requirements (Phase 3, not built)
+
+The endpoint above is service-only. When an authorized user-facing
+download/inspect API is added it must:
 
 - authenticate the caller and evaluate `VvlAccessGrant`/document
   visibility before streaming bytes;
@@ -149,5 +183,6 @@ When an authorized download/inspect API is added it must:
   pymupdf page cap.
 - Originals are immutable; all derived artifacts are namespaced under
   the version and checksum-recorded.
-- Private storage keys never appear in API payloads (artifact access is
-  deferred to a Phase-3 authorized endpoint).
+- Private storage keys never appear in API payloads (the Spark canonical
+  endpoint serves the DB-canonical JSON; byte-level artifact download
+  remains deferred to a Phase-3 authorized endpoint).
