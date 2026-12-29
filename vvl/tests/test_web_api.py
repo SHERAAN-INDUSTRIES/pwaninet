@@ -13,8 +13,10 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from vvl import services, storage
-from vvl.models import (VvlAccessGrant, VvlDocument, VvlDocumentVersion,
+from vvl.models import (VvlAccessGrant, VvlDerivedArtifact, VvlDocument,
+                        VvlDocumentVersion, VvlMetadataAssertion,
                         VvlOriginalFile)
+from vvl.tests import pipeline_fixtures as fx
 
 User = get_user_model()
 
@@ -47,6 +49,19 @@ def _file_url(doc, version, ordinal=0, **params):
         from urllib.parse import urlencode
         url += '?' + urlencode(params)
     return url
+
+
+def _pdf_with_pages(n: int) -> bytes:
+    """Guaranteed ``n``-page PDF (reportlab fixtures may under-fill pages)."""
+    import pymupdf
+    doc = pymupdf.open()
+    for i in range(n):
+        page = doc.new_page()
+        page.insert_text((72, 72), f'Page {i + 1}')
+    buf = io.BytesIO()
+    doc.save(buf)
+    doc.close()
+    return buf.getvalue()
 
 
 @override_settings(MEDIA_ROOT='/tmp/vvl-web-test-media')
@@ -381,3 +396,119 @@ class UploadWorkflowTest(TestCase):
         ver.save(update_fields=['status'])
         other = User.objects.create_user(username='up-other3')
         self.assertEqual(404, _client(other).post(url).status_code)
+
+
+@override_settings(MEDIA_ROOT='/tmp/vvl-web-test-media')
+class PreviewDeliveryTest(TestCase):
+    """Shelf-cover previews: authorized derived JPEG artifacts."""
+
+    def setUp(self):
+        storage.reset_storage_cache()
+        self.owner = User.objects.create_user(username='pv-owner')
+        self.other = User.objects.create_user(username='pv-other')
+        self.doc = services.create_document(
+            title='Algorithms', owner=self.owner, visibility='private')
+        f = io.BytesIO(_pdf_with_pages(3))
+        f.name = 'algorithms.pdf'
+        self.version = services.create_version(
+            self.doc, files=[f], created_by=self.owner)
+        self.original = self.version.original_files.get()
+
+    def _preview_url(self, page=None, ordinal=0, doc=None, version=None):
+        doc = doc or self.doc
+        version = version or self.version
+        url = _file_url(doc, version, ordinal=ordinal) + 'preview/'
+        if page is not None:
+            url += f'?page={page}'
+        return url
+
+    def test_owner_gets_jpeg_page_one(self):
+        r = _client(self.owner).get(self._preview_url())
+        self.assertEqual(200, r.status_code, r.content)
+        self.assertEqual('image/jpeg', r['Content-Type'])
+        self.assertTrue(r.content.startswith(b'\xff\xd8'))
+        self.assertIn('no-cache', r['Cache-Control'])
+        self.assertTrue(r['ETag'])
+
+    def test_page_three_and_cached_artifact(self):
+        r = _client(self.owner).get(self._preview_url(page=3))
+        self.assertEqual(200, r.status_code)
+        # Second hit serves the cached artifact — still exactly one row.
+        _client(self.owner).get(self._preview_url(page=3))
+        self.assertEqual(
+            1, VvlDerivedArtifact.objects.filter(
+                version=self.version,
+                kind=VvlDerivedArtifact.Kind.PREVIEW).count())
+
+    def test_out_of_range_page_404(self):
+        self.assertEqual(
+            404, _client(self.owner).get(
+                self._preview_url(page=99)).status_code)
+
+    def test_other_user_denied_private(self):
+        self.assertEqual(
+            404, _client(self.other).get(self._preview_url()).status_code)
+
+    def test_read_grant_allows_preview(self):
+        VvlAccessGrant.objects.create(
+            document=self.doc, subject_kind='user',
+            subject_id=self.other.pk,
+            permission=VvlAccessGrant.Permission.READ)
+        self.assertEqual(
+            200, _client(self.other).get(self._preview_url()).status_code)
+
+    def test_unsupported_original_404(self):
+        f = io.BytesIO(fx.txt_bytes())
+        f.name = 'notes.txt'
+        v2 = services.create_version(self.doc, files=[f])
+        self.assertEqual(
+            404, _client(self.owner).get(
+                self._preview_url(doc=self.doc, version=v2)).status_code)
+
+    def test_public_unapproved_denied_for_non_owner(self):
+        self.doc.visibility = 'public'
+        self.doc.moderation_state = VvlDocument.ModerationState.UNREVIEWED
+        self.doc.save(update_fields=['visibility', 'moderation_state'])
+        self.assertEqual(
+            404, _client(self.other).get(self._preview_url()).status_code)
+        self.assertEqual(
+            200, _client(self.owner).get(self._preview_url()).status_code)
+
+    def test_new_version_gets_fresh_preview(self):
+        f = io.BytesIO(fx.pdf_bytes(pages=1, text=False))
+        f.name = 'algorithms.pdf'
+        v2 = services.create_version(self.doc, files=[f])
+        r = _client(self.owner).get(
+            self._preview_url(doc=self.doc, version=v2))
+        self.assertEqual(200, r.status_code)
+        # Version-scoped keys: v1 and v2 artifacts never collide.
+        _client(self.owner).get(self._preview_url())
+        keys = set(VvlDerivedArtifact.objects.values_list(
+            'storage_key', flat=True))
+        self.assertEqual(2, len(keys))
+        self.assertTrue(any(f'/{v2.pk}/' in k for k in keys))
+        self.assertTrue(any(f'/{self.version.pk}/' in k for k in keys))
+
+    def test_page_count_and_metadata_in_payload(self):
+        original = self.version.original_files.get()
+        original.page_count = 3
+        original.save(update_fields=['page_count'])
+        VvlMetadataAssertion.objects.create(
+            document=self.doc, version=self.version, field='author',
+            value='A. Scholar', source='document_metadata', confidence=0.9,
+            verification_status='unverified')
+        r = _client(self.owner).get(DOCS_URL)
+        doc = r.json()['documents'][0]
+        files = doc['latest_version']['files']
+        self.assertEqual(3, files[0]['page_count'])
+        self.assertEqual('A. Scholar',
+                         doc['latest_version']['metadata']['author'])
+
+    def test_verified_assertion_not_surfaced(self):
+        VvlMetadataAssertion.objects.create(
+            document=self.doc, version=self.version, field='author',
+            value='Verified Name', source='manual', confidence=1.0,
+            verification_status='verified')
+        r = _client(self.owner).get(DOCS_URL)
+        version = r.json()['documents'][0]['latest_version']
+        self.assertNotIn('metadata', version)

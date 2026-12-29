@@ -7,7 +7,8 @@ kept separate from the Spark service surface at ``/api/v1/vvl/``.
 from django.urls import path
 
 from .web import (VvlDocumentDetailView, VvlDocumentListView,
-                  VvlFileContentView, VvlGrantListCreateView,
+                  VvlFileContentView, VvlFilePreviewView,
+                  VvlGrantListCreateView,
                   VvlGrantRevokeView, VvlModerationActionView,
                   VvlModerationHistoryView, VvlModerationQueueView,
                   VvlModerationSubmitView, VvlUploadView,
@@ -26,6 +27,9 @@ urlpatterns = [
          VvlVersionRetryView.as_view(), name='version_retry'),
     path('documents/<str:doc_id>/versions/<str:version_id>/files/<int:ordinal>/',
          VvlFileContentView.as_view(), name='file_content'),
+    path('documents/<str:doc_id>/versions/<str:version_id>/files/'
+         '<int:ordinal>/preview/',
+         VvlFilePreviewView.as_view(), name='file_preview'),
     # WP-F2.6 authenticated sharing
     path('documents/<str:doc_id>/grants/',
          VvlGrantListCreateView.as_view(), name='grant_list'),

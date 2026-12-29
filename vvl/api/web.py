@@ -37,7 +37,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .. import access, ids, processing, services, storage
+from .. import access, ids, previews, processing, services, storage
 from ..models import (VvlAccessGrant, VvlDocument, VvlDocumentVersion,
                       VvlOriginalFile)
 from ..pipeline.detect import inspect_bytes
@@ -92,7 +92,8 @@ def _parse_version_id(raw):
 
 def _get_document(pk):
     return (VvlDocument.objects
-            .prefetch_related('versions__original_files')
+            .prefetch_related('versions__original_files',
+                              'versions__metadata_assertions')
             .filter(pk=pk).first())
 
 
@@ -151,6 +152,32 @@ def _client_status(version, run_status=''):
     return 'uploaded'
 
 
+# Metadata-assertion fields surfaced on version payloads for shelf cover
+# rendering (spine author, subject line, format kind). These are *unverified*
+# pipeline candidates — the API exposes them as hints, never as verified
+# institutional metadata, and institutional fields are never guessed
+# upstream (vvl/pipeline/metadata.py).
+_VERSION_META_FIELDS = frozenset({'author', 'subject', 'kind'})
+
+
+def _version_metadata(version) -> dict:
+    """Best unverified assertion per allowlisted field for ``version``."""
+    best: dict[str, tuple[float, str]] = {}
+    for assertion in version.metadata_assertions.all():
+        if assertion.field not in _VERSION_META_FIELDS:
+            continue
+        if assertion.verification_status != 'unverified':
+            continue
+        value = (assertion.value or '').strip()
+        if not value:
+            continue
+        confidence = assertion.confidence or 0.0
+        current = best.get(assertion.field)
+        if current is None or confidence > current[0]:
+            best[assertion.field] = (confidence, value[:200])
+    return {field: value for field, (_, value) in best.items()}
+
+
 def _version_payload(version, user, include_files=True):
     status_info = processing.processing_status(version)
     run = status_info.get('run') or {}
@@ -173,7 +200,11 @@ def _version_payload(version, user, include_files=True):
             'filename': f.original_filename,
             'mime_type': f.mime_type,
             'size_bytes': f.size_bytes,
+            'page_count': f.page_count,
         } for f in version.original_files.all()]
+    metadata = _version_metadata(version)
+    if metadata:
+        payload['metadata'] = metadata
     return payload
 
 
@@ -330,7 +361,8 @@ class VvlDocumentListView(APIView):
     def get(self, request):
         docs = (VvlDocument.objects
                 .exclude(status=VvlDocument.LifecycleStatus.DELETED)
-                .prefetch_related('versions__original_files')
+                .prefetch_related('versions__original_files',
+                                  'versions__metadata_assertions')
                 .order_by('-updated_at'))
         out = []
         for doc in docs:
@@ -615,6 +647,82 @@ class VvlFileContentView(APIView):
             resp[k] = v
         resp['Content-Length'] = str(
             (parsed[1] - parsed[0] + 1) if parsed is not None else size)
+        return resp
+
+
+class VvlFilePreviewView(APIView):
+    """``GET .../files/<ordinal>/preview/?page=N`` — rendered page preview.
+
+    Same read-axis authorization and approved-publication gate as original
+    delivery; the bytes are a derived JPEG artifact, never the original
+    file. Unsupported originals and out-of-range pages return a uniform
+    404 so the client can render its designed fallback. Previews are
+    cached per (version, ordinal, page) — versions are immutable, so a
+    new version can never serve a stale image.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, doc_id, version_id, ordinal):
+        doc_pk = _parse_doc_id(doc_id)
+        ver_pk = _parse_version_id(version_id)
+        version = (_get_version(doc_pk, ver_pk)
+                   if doc_pk and ver_pk else None)
+        if version is None:
+            return _err('not_found', 'file not found',
+                        status.HTTP_404_NOT_FOUND)
+        try:
+            ordinal_int = int(ordinal)
+        except (TypeError, ValueError):
+            return _err('not_found', 'file not found',
+                        status.HTTP_404_NOT_FOUND)
+        original = (version.original_files
+                    .filter(ordinal=ordinal_int).first())
+        if original is None:
+            return _err('not_found', 'file not found',
+                        status.HTTP_404_NOT_FOUND)
+
+        decision = _delivery_decision(request.user, version.document,
+                                      version, download=False)
+        if decision.deny:
+            return _err('not_found', 'file not found',
+                        status.HTTP_404_NOT_FOUND)
+
+        try:
+            page = int(request.query_params.get('page') or 1)
+        except (TypeError, ValueError):
+            return _err('invalid_request', 'page must be an integer')
+        if page < 1:
+            return _err('invalid_request', 'page must be >= 1')
+
+        artifact = previews.preview_for(version, original, page)
+        if artifact is None:
+            return _err('preview_unavailable',
+                        'no preview available for this file',
+                        status.HTTP_404_NOT_FOUND)
+
+        backend = storage.get_storage()
+        try:
+            size = backend.size(artifact.storage_key)
+            with backend.open(artifact.storage_key) as fh:
+                payload = fh.read()
+        except Exception:  # noqa: BLE001
+            logger.exception('vvl preview read failed key=%s',
+                             artifact.storage_key)
+            return _err('storage_error', 'preview could not be read',
+                        status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        digest = (artifact.checksum or '').split(':', 1)[-1]
+        resp = HttpResponse(payload,
+                            content_type=artifact.mime_type
+                            or 'image/jpeg')
+        resp['X-Content-Type-Options'] = 'nosniff'
+        # Authorization is rechecked on every request — never allow a
+        # shared cache to outlive a revoked grant.
+        resp['Cache-Control'] = 'private, no-cache'
+        resp['Content-Length'] = str(size)
+        if digest:
+            resp['ETag'] = f'"{digest}"'
         return resp
 
 
@@ -921,7 +1029,8 @@ class VvlModerationQueueView(APIView):
                 .exclude(visibility='public')
                 .exclude(status=VvlDocument.LifecycleStatus.DELETED)
                 .select_related('owner', 'current_version')
-                .prefetch_related('versions__original_files')
+                .prefetch_related('versions__original_files',
+                                  'versions__metadata_assertions')
                 .order_by('updated_at')[:100])
         out = []
         for doc in docs:

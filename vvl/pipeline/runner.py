@@ -375,6 +375,12 @@ def _stage_extract(ctx: RunContext):
             result_dict, adapter = _run_extract_for_file(
                 ctx, of, path, family, mime)
             adapter_name = adapter.name
+        # Persist the per-file page count for shelf covers/metadata —
+        # VvlOriginalFile.page_count was previously never populated.
+        file_pages = len(result_dict.get('pages') or [])
+        if file_pages and of.page_count != file_pages:
+            of.page_count = file_pages
+            of.save(update_fields=['page_count'])
         # mark OCR need + fix page offsets; keep local index for renderers
         for p in result_dict.get('pages') or []:
             p['local_number'] = p['number']
