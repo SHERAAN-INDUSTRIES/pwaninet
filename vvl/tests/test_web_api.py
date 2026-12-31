@@ -344,6 +344,29 @@ class UploadWorkflowTest(TestCase):
         self.assertEqual(1, VvlDocument.objects.count())
         self.assertEqual(1, VvlDocumentVersion.objects.count())
 
+    def test_declared_kind_round_trips(self):
+        r = self.client.post(
+            UPLOAD_URL,
+            {'file': io.BytesIO(PDF_BYTES), 'kind': 'past_paper',
+             'title': 'Economics Paper 1'},
+            format='multipart')
+        self.assertEqual(201, r.status_code, r.content)
+        doc = VvlDocument.objects.get()
+        self.assertEqual('past_paper', doc.kind)
+        payload = r.json()['document']
+        self.assertEqual('past_paper', payload['kind'])
+        listed = self.client.get(DOCS_URL).json()['documents'][0]
+        self.assertEqual('past_paper', listed['kind'])
+
+    def test_invalid_kind_falls_back_to_auto(self):
+        r = self.client.post(
+            UPLOAD_URL,
+            {'file': io.BytesIO(PDF_BYTES), 'kind': 'not-a-kind'},
+            format='multipart')
+        self.assertEqual(201, r.status_code, r.content)
+        self.assertEqual('', VvlDocument.objects.get().kind)
+        self.assertIsNone(r.json()['document']['kind'])
+
     def test_spark_chat_source_metadata(self):
         r = self.client.post(
             UPLOAD_URL,

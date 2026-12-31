@@ -58,6 +58,15 @@ _SAFE_NAME = re.compile(r'[^A-Za-z0-9._ ()-]+')
 
 UPLOAD_SOURCES = frozenset({'library', 'spark_chat'})
 
+# Optional uploader-declared document type (WP-F2 shelf classification).
+# Values mirror the frontend shelf buckets; anything else — including a
+# missing field — falls back to pipeline/filename heuristics. Stored on
+# ``VvlDocument.kind``; never treated as verified institutional metadata.
+UPLOAD_KINDS = frozenset({
+    'book', 'past_paper', 'exam', 'cat', 'assignment',
+    'notes', 'research', 'slides', 'paper',
+})
+
 
 def _err(code, message, http=status.HTTP_400_BAD_REQUEST):
     return Response({'error': {'code': code, 'message': message}},
@@ -218,6 +227,7 @@ def _document_payload(document, user, detail=False):
     payload = {
         'document_id': ids.mint_document_id(document.pk),
         'title': document.title,
+        'kind': document.kind or None,
         'visibility': document.visibility,
         'moderation_state': document.moderation_state,
         'status': document.status,
@@ -259,7 +269,9 @@ class VvlUploadView(APIView):
     """``POST /api/vvl/uploads/`` — multipart ``file`` field.
 
     Optional fields: ``title``, ``source`` (``library``|``spark_chat``,
-    default ``library``), ``conversation_id`` (opaque Spark conversation
+    default ``library``), ``kind`` (uploader-declared document type from
+    ``UPLOAD_KINDS``; empty = auto-classify), ``conversation_id`` (opaque
+    Spark conversation
     reference stored as metadata only — VVL never imports pwanimate
     models), ``client_ref`` (idempotency key).
 
@@ -300,6 +312,9 @@ class VvlUploadView(APIView):
         source = (request.data.get('source') or 'library').strip()
         if source not in UPLOAD_SOURCES:
             source = 'library'
+        kind = (request.data.get('kind') or '').strip()
+        if kind not in UPLOAD_KINDS:
+            kind = ''
         conversation_id = (request.data.get('conversation_id') or '')[:128]
         client_ref = (request.data.get('client_ref') or '')[:128]
 
@@ -324,7 +339,8 @@ class VvlUploadView(APIView):
 
         try:
             document = services.create_document(
-                title=title[:512], owner=request.user, visibility='private')
+                title=title[:512], owner=request.user, visibility='private',
+                kind=kind)
             document.metadata = {
                 **(document.metadata or {}),
                 'source': source,
