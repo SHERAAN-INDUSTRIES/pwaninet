@@ -415,3 +415,99 @@ class VvlMetadataAssertion(models.Model):
         max_length=16, choices=VerificationStatus.choices,
         default=VerificationStatus.UNVERIFIED, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class VvlDocumentCatalogueMetadata(models.Model):
+    """Authoritative catalogue projection (M1).
+
+    Only declared or verified values are promoted; unknown is honest.
+    """
+
+    class MaterialType(models.TextChoices):
+        BOOK = 'book', 'Book'
+        TEXTBOOK = 'textbook', 'Textbook'
+        PAST_PAPER = 'past_paper', 'Past paper'
+        NOTES = 'notes', 'Notes'
+        PAPER = 'paper', 'Paper'
+        PROBLEM_SET = 'problem_set', 'Problem set'
+        SYLLABUS = 'syllabus', 'Syllabus'
+        REFERENCE = 'reference', 'Reference'
+        SLIDES = 'slides', 'Slides'
+        ASSIGNMENT = 'assignment', 'Assignment'
+        EXAM = 'exam', 'Exam'
+        CAT = 'cat', 'CAT'
+        OTHER = 'other', 'Other'
+        UNKNOWN = 'unknown', 'Unknown'
+
+    class Source(models.TextChoices):
+        DECLARED = 'declared', 'Declared'
+        VERIFIED_ASSERTION = 'verified_assertion', 'Verified assertion'
+        BACKFILL = 'backfill', 'Backfill'
+        UNKNOWN = 'unknown', 'Unknown'
+
+    document = models.OneToOneField(
+        VvlDocument, on_delete=models.CASCADE,
+        related_name='catalogue_metadata')
+    material_type = models.CharField(
+        max_length=32, choices=MaterialType.choices,
+        default=MaterialType.UNKNOWN, db_index=True)
+    category = models.CharField(max_length=128, blank=True, default='', db_index=True)
+    author = models.CharField(max_length=512, blank=True, default='', db_index=True)
+    institution = models.CharField(max_length=256, blank=True, default='', db_index=True)
+    language = models.CharField(max_length=16, blank=True, default='', db_index=True)
+    search_text = models.TextField(blank=True, default='')
+    raw_material_type = models.CharField(max_length=64, blank=True, default='')
+    metadata_source = models.CharField(
+        max_length=32, choices=Source.choices,
+        default=Source.UNKNOWN, db_index=True)
+    normalization_version = models.CharField(max_length=32, default='catalogue-v1')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['material_type', 'category'],
+                         name='vvl_cat_type_cat_idx'),
+        ]
+
+
+class VvlStructureManifest(models.Model):
+    """Validated per-version structural manifest. Only reliable manifests
+    permit chapter/section scope."""
+
+    class Status(models.TextChoices):
+        RELIABLE = 'reliable', 'Reliable'
+        PARTIAL = 'partial', 'Partial'
+        NEEDS_REPROCESS = 'needs_reprocess', 'Needs reprocess'
+        UNVERIFIED = 'unverified', 'Unverified'
+        UNAVAILABLE = 'unavailable', 'Unavailable'
+
+    version = models.ForeignKey(
+        VvlDocumentVersion, on_delete=models.CASCADE,
+        related_name='structure_manifests')
+    manifest_version = models.CharField(max_length=32, default='structure-v1')
+    canonical_hash = models.CharField(max_length=71, blank=True, default='')
+    status = models.CharField(
+        max_length=24, choices=Status.choices, db_index=True,
+        default=Status.UNAVAILABLE)
+    page_count = models.PositiveIntegerField(null=True, blank=True)
+    chapters = models.JSONField(default=list, blank=True)
+    diagnostics = models.JSONField(default=dict, blank=True)
+    is_current = models.BooleanField(default=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['version', 'manifest_version'],
+                name='vvl_unique_version_manifest_version'),
+            models.UniqueConstraint(
+                fields=['version'],
+                condition=models.Q(is_current=True),
+                name='vvl_unique_current_manifest_per_version'),
+        ]
+        indexes = [
+            models.Index(fields=['version', 'is_current'],
+                         name='vvl_manifest_ver_current_idx'),
+        ]

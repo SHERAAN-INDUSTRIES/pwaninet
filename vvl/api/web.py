@@ -140,12 +140,9 @@ def _publication_gate(user, document) -> access.AccessDecision:
 
 
 def _delivery_decision(user, document, version, download):
-    decision = (access.can_download(user, document, version)
-                if download else
-                access.can_read(user, document, version))
-    if decision.deny:
-        return decision
-    return _publication_gate(user, document)
+    return access.can_expose(
+        user, document, version, surface='delivery',
+        download=bool(download))
 
 
 def _iso(dt):
@@ -411,8 +408,10 @@ class VvlDocumentListView(APIView):
                 .order_by('-updated_at'))
         out = []
         for doc in docs:
-            if access.can_read(request.user, doc,
-                               doc.current_version).deny:
+            if (access.can_read(request.user, doc,
+                                doc.current_version).deny
+                    and not access.can_expose(
+                        request.user, doc, surface='management').allowed):
                 continue
             out.append(_document_payload(doc, request.user))
         return Response({'documents': out})
@@ -433,7 +432,8 @@ class VvlDocumentDetailView(APIView):
         # payload so unauthorized versions never leak metadata.
         if access.can_read(request.user, document,
                            document.current_version).deny \
-                and not _is_owner(request.user, document):
+                and not access.can_expose(
+                    request.user, document, surface='management').allowed:
             return _err('not_found', 'document not found',
                         status.HTTP_404_NOT_FOUND)
         return Response({'document': _document_payload(
@@ -505,7 +505,8 @@ class VvlVersionProcessingView(APIView):
                         status.HTTP_404_NOT_FOUND)
         if access.can_read(request.user, version.document,
                            version).deny \
-                and not _is_owner(request.user, version.document):
+                and not access.can_expose(
+                    request.user, version.document, surface='management').allowed:
             return _err('not_found', 'version not found',
                         status.HTTP_404_NOT_FOUND)
         info = processing.processing_status(version)

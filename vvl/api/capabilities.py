@@ -48,6 +48,9 @@ _ERROR_HTTP = {
     'version_unavailable': status.HTTP_404_NOT_FOUND,
     'unavailable': status.HTTP_503_SERVICE_UNAVAILABLE,
     'unauthenticated': status.HTTP_401_UNAUTHORIZED,
+    'context_unavailable': status.HTTP_404_NOT_FOUND,
+    'structure_unavailable': status.HTTP_409_CONFLICT,
+    'scope_outside_selection': status.HTTP_403_FORBIDDEN,
 }
 
 # Capabilities VVL declares but does not implement yet — honest gap, not
@@ -150,8 +153,6 @@ def _doc_ref(document: VvlDocument, version: VvlDocumentVersion = None) -> dict:
         'version_number': version.version_number,
         'coverage_state': _coverage_state(version),
     }
-    if document.share_ref is not None:
-        ref['share_ref'] = str(document.share_ref)
     idxver = _latest_index_version(version)
     if idxver:
         ref['index_version_id'] = idxver
@@ -259,13 +260,14 @@ class VvlCapabilityView(APIView):
         user, is_indexer = _principal(request)
         capability = self.capability
         if is_indexer:
-            if version is None or not access.can_index(user, version):
+            if version is None or not access.indexing_eligible(version):
                 return _error(capability, 'forbidden',
                               'document not eligible for indexing',
                               http=status.HTTP_403_FORBIDDEN)
             return None
-        decision = access.can_read(user, document, version,
-                                   share_ref=share_ref)
+        decision = access.can_read(
+            user, document, version, share_ref=share_ref,
+            surface='retrieval' if capability.startswith(('vvl.', 'documents.authorized')) else 'delivery')
         if decision.deny:
             # Sanitized: same shape for missing vs forbidden (no oracle).
             return _error(capability, 'not_found', 'document not found',
@@ -450,21 +452,145 @@ class VvlCapabilityView(APIView):
 
     def _cap_documents_list(self, request, payload):
         user, is_indexer = _principal(request)
-        qs = VvlDocument.objects.exclude(
-            status=VvlDocument.LifecycleStatus.DELETED)
-        refs = []
-        for doc in qs.order_by('-updated_at')[: int(payload.get('limit', 50))]:
-            version = doc.current_version
-            if is_indexer:
-                if version is None or not access.can_index(user, version):
-                    continue
-            else:
-                if access.can_read(user, doc, version).deny:
-                    continue
-            refs.append(_doc_ref(doc, version))
+        limit = payload.get('limit', 50)
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            return _error(self.capability, 'invalid_request',
+                          'limit must be a positive integer')
+        pairs = []
+        if is_indexer:
+            from ..models import VvlDocumentVersion
+            for version in (VvlDocumentVersion.objects
+                            .select_related('document')
+                            .filter(document__status__in=[
+                                VvlDocument.LifecycleStatus.READY,
+                                VvlDocument.LifecycleStatus.PROCESSING,
+                                VvlDocument.LifecycleStatus.DRAFT,
+                                VvlDocument.LifecycleStatus.RESTRICTED,
+                                VvlDocument.LifecycleStatus.ARCHIVED])
+                            .order_by('-document__updated_at', '-pk')):
+                if access.indexing_eligible(version):
+                    pairs.append((version.document, version))
+        else:
+            pairs = list(access.iter_retrievable_versions(user))
+        # Authorization happens above, before slicing/order pagination.
+        seen = set()
+        selected = []
+        for document, version in sorted(
+                pairs, key=lambda p: (-p[0].updated_at.timestamp(), p[1].pk)):
+            if document.pk in seen:
+                continue
+            seen.add(document.pk)
+            selected.append((document, version))
+        refs = [_doc_ref(d, v) for d, v in selected[:limit]]
         return _ok(self.capability, {
             'documents': refs,
-            'next_cursor': None,  # cursor pagination lands with traverse (Phase 2)
+            'next_cursor': None,
+        })
+
+    def _cap_vvl_catalogue_search(self, request, payload):
+        from .. import catalogue
+        user, is_indexer = _principal(request)
+        if is_indexer:
+            return _error(self.capability, 'forbidden',
+                          'capability not available to indexer',
+                          http=status.HTTP_403_FORBIDDEN)
+        try:
+            result = catalogue.search_catalogue(user, payload)
+        except catalogue.CatalogueError as exc:
+            return _error(self.capability, exc.code, exc.message,
+                          details=exc.details)
+        return _ok(self.capability, result)
+
+    def _cap_vvl_documents_resolve_scope(self, request, payload):
+        from .. import structure_quality
+        user, is_indexer = _principal(request)
+        if is_indexer:
+            return _error(self.capability, 'forbidden',
+                          'capability not available to indexer',
+                          http=status.HTTP_403_FORBIDDEN)
+        allowed_keys = {'contract_version', 'purpose', 'requests'}
+        if not isinstance(payload, dict):
+            return _error(self.capability, 'invalid_request',
+                          'payload must be an object')
+        unknown = sorted(set(payload) - allowed_keys)
+        if unknown:
+            return _error(self.capability, 'invalid_request', 'unknown field',
+                          details={'field': unknown[0],
+                                   'reason': 'unknown_field'})
+        purpose = payload.get('purpose', 'selected_context')
+        if purpose not in ('selected_context', 'retrieval'):
+            return _error(self.capability, 'invalid_request',
+                          'purpose must be selected_context or retrieval')
+        requests = payload.get('requests')
+        if not isinstance(requests, list) or not 1 <= len(requests) <= 5:
+            return _error(self.capability, 'invalid_request',
+                          'requests must contain 1-5 items')
+        resolved = []
+        allowed_versions = []
+        request_keys = {'document_id', 'document_version_id', 'scope',
+                        'share_ref'}
+        for index, item in enumerate(requests):
+            if not isinstance(item, dict):
+                return _error(self.capability, 'invalid_request',
+                              'request must be an object')
+            unknown = sorted(set(item) - request_keys)
+            if unknown:
+                return _error(
+                    self.capability, 'invalid_request', 'unknown field',
+                    details={'field': f'requests[{index}].{unknown[0]}',
+                             'reason': 'unknown_field'})
+            doc_id = item.get('document_id')
+            docver_id = item.get('document_version_id')
+            if not isinstance(doc_id, str) or not isinstance(docver_id, str):
+                return _error(self.capability, 'invalid_request',
+                              'document ids are required')
+            pd = parse_vvl_id(doc_id)
+            pv = parse_vvl_id(docver_id)
+            if (not pd or pd[0] != 'doc' or not pv or pv[0] != 'docver'):
+                return _error(self.capability, 'not_found',
+                              'document not found')
+            try:
+                doc_pk = int(pd[1].rsplit('.', 1)[-1])
+                ver_pk = int(pv[1].rsplit('.', 1)[-1])
+            except ValueError:
+                return _error(self.capability, 'not_found',
+                              'document not found')
+            version = (VvlDocumentVersion.objects.select_related('document')
+                       .filter(pk=ver_pk, document_id=doc_pk).first())
+            if version is None:
+                return _error(self.capability, 'not_found',
+                              'document not found')
+            share_ref = item.get('share_ref')
+            if share_ref is not None:
+                if purpose != 'selected_context' or not isinstance(share_ref, str):
+                    return _error(self.capability, 'invalid_request',
+                                  'share_ref is not permitted',
+                                  details={'field': f'requests[{index}].share_ref'})
+            decision = access.can_expose(
+                user, version.document, version, surface='retrieval',
+                share_ref=share_ref)
+            if decision.deny:
+                # Uniform, non-leaking shape for unknown/unauthorized.
+                return _error(self.capability, 'not_found',
+                              'document not found')
+            try:
+                scope_result = structure_quality.resolve_scope(
+                    version, item.get('scope'), index=index, purpose=purpose)
+            except structure_quality.StructureError as exc:
+                return _error(self.capability, exc.code, exc.message,
+                              details=exc.details)
+            resolved.append({
+                'document_id': doc_id,
+                'document_version_id': docver_id,
+                'title': version.document.title,
+                'scope_label': scope_result.get('scope_label', ''),
+                'normalized_scope': scope_result['normalized_scope'],
+                'structure': scope_result['structure'],
+            })
+            allowed_versions.append(docver_id)
+        return _ok(self.capability, {
+            'resolved': resolved,
+            'allowed_document_version_ids': list(dict.fromkeys(allowed_versions)),
         })
 
     def _deferred_or_unavailable(self, capability, payload, request):

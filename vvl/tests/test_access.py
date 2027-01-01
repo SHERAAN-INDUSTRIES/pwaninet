@@ -23,8 +23,16 @@ class AccessPolicyTest(TestCase):
         self.assertFalse(d.allowed)
         self.assertEqual('private', d.reason)
 
-    def test_public_allowed_for_anonymous(self):
+    def test_public_unapproved_denied_for_anonymous(self):
         self.doc.visibility = 'public'
+        self.doc.save()
+        self.assertFalse(access.can_read(self.anon, self.doc).allowed)
+        self.assertEqual('publication_unapproved',
+                         access.can_read(self.anon, self.doc).reason)
+
+    def test_public_approved_allowed_for_anonymous(self):
+        self.doc.visibility = 'public'
+        self.doc.moderation_state = VvlDocument.ModerationState.APPROVED
         self.doc.save()
         self.assertTrue(access.can_read(self.anon, self.doc).allowed)
 
@@ -33,11 +41,13 @@ class AccessPolicyTest(TestCase):
         self.doc.save()
         self.assertFalse(access.can_read(self.owner, self.doc).allowed)
 
-    def test_quarantined_denies_non_owner(self):
+    def test_quarantined_denies_content_for_everyone(self):
         self.doc.moderation_state = VvlDocument.ModerationState.QUARANTINED
         self.doc.save()
         self.assertFalse(access.can_read(self.other, self.doc).allowed)
-        self.assertTrue(access.can_read(self.owner, self.doc).allowed)
+        self.assertFalse(access.can_read(self.owner, self.doc).allowed)
+        self.assertTrue(access.can_expose(
+            self.owner, self.doc, surface='management').allowed)
 
     def test_unlisted_requires_share_ref(self):
         """F-09: unlisted = share_ref possession only, for everyone."""

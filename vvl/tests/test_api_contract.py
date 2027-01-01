@@ -68,6 +68,9 @@ class SparkAuthBase(TestCase):
             self.doc, files=[io.BytesIO(b'data')])
         services.store_canonical(self.version, _vector_doc())
         services.mark_ready(self.version)
+        if self.doc.visibility == 'public':
+            self.doc.moderation_state = VvlDocument.ModerationState.APPROVED
+            self.doc.save(update_fields=['moderation_state'])
 
     # -- clients ---------------------------------------------------------
 

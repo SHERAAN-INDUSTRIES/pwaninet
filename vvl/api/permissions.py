@@ -46,6 +46,10 @@ CAPABILITY_SCOPES = {
     # WP-F2.1: retrieval allowlist — every docver the delegated user may
     # read. Delegated-user only; never in INDEXER_CAPABILITIES.
     'documents.authorized_versions': 'documents:read',
+    # M1: native VVL capabilities — delegated-user only.
+    'vvl.catalogue.search': 'documents:read',
+    'vvl.documents.resolve_scope': 'documents:read',
+    'vvl.documents.summarize': 'documents:read',
 }
 
 # Capabilities the indexer identity may call (ADR-015). Mutating surfaces

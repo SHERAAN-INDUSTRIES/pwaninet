@@ -85,13 +85,14 @@ class VvlCanonicalArtifactView(APIView):
         404 as unknown versions (no existence oracle).
         """
         if getattr(request, 'vvl_indexer', False):
-            if not access.can_index(None, version):
+            if not access.indexing_eligible(version):
                 return _err('forbidden',
                             'document version is not eligible for indexing',
                             status.HTTP_403_FORBIDDEN)
             return None
         user = getattr(request, 'vvl_user', None)
-        decision = access.can_read(user, version.document, version)
+        decision = access.can_read(
+            user, version.document, version, surface='retrieval')
         if decision.deny:
             return _err('not_found', 'document version not found',
                         status.HTTP_404_NOT_FOUND)

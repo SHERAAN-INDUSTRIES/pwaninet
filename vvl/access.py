@@ -110,103 +110,119 @@ def share_ref_matches(document: VvlDocument, share_ref) -> bool:
     return secrets.compare_digest(presented, expected)
 
 
-def can_read(user, document: VvlDocument,
-             version: VvlDocumentVersion = None,
-             share_ref=None) -> AccessDecision:
-    """Read decision for ``user`` (may be AnonymousUser/None).
+SURFACES = frozenset({
+    'management', 'catalogue', 'delivery', 'retrieval', 'summary',
+})
+_MODEL_SURFACES = frozenset({'catalogue', 'retrieval', 'summary'})
 
-    ``share_ref`` is the optional share-reference credential presented by
-    the caller (e.g. a ``documents.resolve`` ``by=share_ref`` target). It is
-    the ONLY non-identity path to ``unlisted`` documents.
+
+def _is_owner(user, document: VvlDocument) -> bool:
+    return bool(
+        user is not None
+        and getattr(user, 'is_authenticated', False)
+        and document.owner_id is not None
+        and user.pk == document.owner_id
+    )
+
+
+def can_expose(
+    user,
+    document: VvlDocument,
+    version: VvlDocumentVersion = None,
+    *,
+    surface: str = 'delivery',
+    share_ref=None,
+    download: bool = False,
+) -> AccessDecision:
+    """Single authorization/publication decision for every VVL surface.
+
+    All VVL HTTP, artifact, catalogue and Spark capability paths call this.
+    ``share_ref`` is a credential input only and is never returned.
     """
+    if surface not in SURFACES:
+        raise ValueError(f'unknown VVL surface: {surface}')
     if document.status == VvlDocument.LifecycleStatus.DELETED:
         return AccessDecision(False, 'document_deleted')
+
+    if (version is not None
+            and version.document_id != document.pk):
+        return AccessDecision(False, 'version_unavailable')
     if version is not None and version.status in (
             VvlDocumentVersion.Status.DELETED,
-            VvlDocumentVersion.Status.REVOKED):
+            VvlDocumentVersion.Status.REVOKED,
+            VvlDocumentVersion.Status.UNPUBLISHED):
         return AccessDecision(False, 'version_unavailable')
 
-    is_owner = (
-        user is not None and getattr(user, 'is_authenticated', False)
-        and document.owner_id is not None and user.pk == document.owner_id)
-
-    if is_owner:
-        return AccessDecision(True, 'owner')
+    is_owner = _is_owner(user, document)
+    if surface == 'management':
+        if is_owner:
+            return AccessDecision(True, 'owner')
+        return AccessDecision(False, 'management_owner_only')
 
     if document.moderation_state in (
             VvlDocument.ModerationState.REMOVED,
             VvlDocument.ModerationState.QUARANTINED):
         return AccessDecision(False, 'moderation_hold')
 
-    grants = _active_grants(document, version, user, _READ_PERMISSIONS)
+    if version is not None:
+        if surface in _MODEL_SURFACES:
+            if version.status != VvlDocumentVersion.Status.READY:
+                return AccessDecision(False, 'version_not_ready')
+        elif surface == 'delivery' and not is_owner:
+            if version.status != VvlDocumentVersion.Status.READY:
+                return AccessDecision(False, 'version_not_ready')
+
+    # Public publication approval is mandatory for every non-owner path and
+    # for model-facing surfaces even for the owner (owner keeps management
+    # and private preview visibility; pending public content is not indexed
+    # or exposed as catalogue context until approved).
+    if document.visibility == 'public' and (
+        document.moderation_state != VvlDocument.ModerationState.APPROVED
+    ):
+        if not (is_owner and surface == 'delivery'):
+            return AccessDecision(False, 'publication_unapproved')
+
+    if is_owner:
+        return AccessDecision(True, 'owner')
+
+    permissions = (
+        _DOWNLOAD_PERMISSIONS if download or surface == 'delivery' and download
+        else _READ_PERMISSIONS
+    )
+    grants = _active_grants(document, version, user, permissions)
 
     if document.visibility == 'public':
         return AccessDecision(True, 'public')
     if grants:
         return AccessDecision(True, 'grant')
     if document.visibility == 'unlisted':
-        # security/01 §1: unlisted = read via share_ref only, for everyone.
-        # Ordinary authentication is NOT sufficient — document IDs are
-        # sequential and enumerable.
         if share_ref_matches(document, share_ref):
             return AccessDecision(True, 'share_ref')
         return AccessDecision(False, 'share_ref_required')
     if document.visibility == 'restricted':
         return AccessDecision(False, 'restricted_no_grant')
     return AccessDecision(False, 'private')
+
+
+def can_read(user, document: VvlDocument,
+             version: VvlDocumentVersion = None,
+             share_ref=None, *, surface: str = 'delivery') -> AccessDecision:
+    """Read decision; delegates to the single ``can_expose`` policy."""
+    return can_expose(user, document, version, surface=surface,
+                      share_ref=share_ref, download=False)
 
 
 def can_download(user, document: VvlDocument,
                  version: VvlDocumentVersion = None,
-                 share_ref=None) -> AccessDecision:
-    """Download decision (WP-F2.4) — independent of ``can_read``.
-
-    Mirrors ``can_read``'s decision order but evaluates grants against
-    ``_DOWNLOAD_PERMISSIONS``: a READ-only grant denies download, a
-    DOWNLOAD grant allows it without implying inline read, and
-    WRITE/ADMIN imply both. Visibility rules are identical: public
-    (modulo the approved-publication gate applied by callers),
-    unlisted via share_ref, restricted/private via grants only.
-    """
-    if document.status == VvlDocument.LifecycleStatus.DELETED:
-        return AccessDecision(False, 'document_deleted')
-    if version is not None and version.status in (
-            VvlDocumentVersion.Status.DELETED,
-            VvlDocumentVersion.Status.REVOKED):
-        return AccessDecision(False, 'version_unavailable')
-
-    is_owner = (
-        user is not None and getattr(user, 'is_authenticated', False)
-        and document.owner_id is not None and user.pk == document.owner_id)
-
-    if is_owner:
-        return AccessDecision(True, 'owner')
-
-    if document.moderation_state in (
-            VvlDocument.ModerationState.REMOVED,
-            VvlDocument.ModerationState.QUARANTINED):
-        return AccessDecision(False, 'moderation_hold')
-
-    grants = _active_grants(document, version, user, _DOWNLOAD_PERMISSIONS)
-
-    if document.visibility == 'public':
-        return AccessDecision(True, 'public')
-    if grants:
-        return AccessDecision(True, 'grant')
-    if document.visibility == 'unlisted':
-        if share_ref_matches(document, share_ref):
-            return AccessDecision(True, 'share_ref')
-        return AccessDecision(False, 'share_ref_required')
-    if document.visibility == 'restricted':
-        return AccessDecision(False, 'restricted_no_grant')
-    return AccessDecision(False, 'private')
+                 share_ref=None, *, surface: str = 'delivery') -> AccessDecision:
+    """Download decision; delegates to the single ``can_expose`` policy."""
+    return can_expose(user, document, version, surface=surface,
+                      share_ref=share_ref, download=True)
 
 
 def can_index(user, version: VvlDocumentVersion) -> bool:
-    """Service-scoped indexer predicate (ADR-015): reads only
-    ``spark_eligible`` versions; never impersonates a user."""
-    return bool(version.spark_eligible
-                and version.status == VvlDocumentVersion.Status.READY)
+    """Service-scoped indexer predicate; delegates to indexing_eligible."""
+    return indexing_eligible(version)
 
 
 def indexing_eligible(version: VvlDocumentVersion) -> bool:
@@ -250,46 +266,17 @@ def indexing_eligible(version: VvlDocumentVersion) -> bool:
 
 def iter_retrievable_versions(user):
     """Yield ``(document, version)`` pairs Spark retrieval may expose to
-    ``user`` (WP-F2.1).
-
-    This is the Django-authoritative allowlist source for Spark's
-    document-fragment retrieval. It is deliberately *stricter* than
-    ``can_read`` in exactly two places, and never weaker:
-
-    1. Only ``READY`` versions are yielded. ``can_read`` does not deny
-       ``UNPUBLISHED``/``SUPERSEDED``/in-flight versions, but retrieval
-       must never surface content whose publication lifecycle has moved
-       past ready (de-indexing is asynchronous — WP-F2.2 — so the
-       allowlist is the immediate-revocation boundary).
-    2. ``visibility='public'`` additionally requires
-       ``moderation_state='approved'``. ``can_read`` lets anyone read a
-       public-but-unreviewed document, but the approved product policy
-       admits public documents into retrieval only once publication
-       approval is satisfied.
-
-    Everything else defers to ``can_read``: owners, active read grants
-    (expiry enforced), share_ref/unlisted, restricted, private,
-    quarantined/removed moderation holds and deleted documents/versions
-    all behave exactly as the read policy dictates. Ownerless private
-    documents therefore yield nothing.
+    ``user`` through the unified retrieval exposure policy.
     """
     docs = (VvlDocument.objects
             .exclude(status=VvlDocument.LifecycleStatus.DELETED)
             .prefetch_related('versions')
             .order_by('pk'))
     for document in docs:
-        public_gate = (
-            document.visibility == 'public'
-            and document.moderation_state
-            != VvlDocument.ModerationState.APPROVED)
         for version in document.versions.all():
-            if version.status != VvlDocumentVersion.Status.READY:
-                continue
-            if public_gate:
-                continue
-            if can_read(user, document, version).deny:
-                continue
-            yield document, version
+            if can_expose(user, document, version,
+                          surface='retrieval').allowed:
+                yield document, version
 
 
 # ---------------------------------------------------------------------------
