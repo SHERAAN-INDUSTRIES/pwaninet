@@ -452,3 +452,75 @@ class PublicationLifecycleTest(TestCase):
         # Non-owner non-staff cannot read history.
         self.assertEqual(404, _client(self.b).get(
             f'{_doc_url(self.doc)}moderation/history/').status_code)
+
+
+QUEUE_URL = '/api/vvl/moderation/queue/'
+
+
+class ModerationQueueFilterTest(TestCase):
+    """GET /api/vvl/moderation/queue/ — staff-only state/search filters."""
+
+    def setUp(self):
+        storage.reset_storage_cache()
+        self.owner = User.objects.create_user(username='q-owner')
+        self.mod = User.objects.create_user(username='q-mod',
+                                            is_staff=True)
+        self.other = User.objects.create_user(username='q-other')
+        # pending review, private
+        self.pending, _ = _ready_doc(
+            self.owner, title='Pending Calc',
+            moderation=VvlDocument.ModerationState.PENDING_REVIEW)
+        # approved but unpublished
+        self.approved, _ = _ready_doc(
+            self.owner, title='Approved Unpublished',
+            moderation=VvlDocument.ModerationState.APPROVED)
+        # published
+        self.published, _ = _ready_doc(
+            self.owner, title='Published Biology', visibility='public',
+            moderation=VvlDocument.ModerationState.APPROVED)
+        # rejected
+        self.rejected, _ = _ready_doc(
+            self.owner, title='Rejected Physics',
+            moderation=VvlDocument.ModerationState.REJECTED)
+
+    def _titles(self, resp):
+        return {d['title'] for d in resp.json()['documents']}
+
+    def test_non_staff_denied(self):
+        for user in (self.owner, self.other, None):
+            r = _client(user).get(QUEUE_URL)
+            self.assertEqual(403, r.status_code)
+
+    def test_default_view_unchanged(self):
+        r = _client(self.mod).get(QUEUE_URL)
+        self.assertEqual(200, r.status_code)
+        titles = self._titles(r)
+        self.assertIn('Pending Calc', titles)
+        self.assertIn('Approved Unpublished', titles)
+        self.assertNotIn('Published Biology', titles)
+        self.assertNotIn('Rejected Physics', titles)
+
+    def test_state_filters(self):
+        cases = {
+            'pending_review': {'Pending Calc'},
+            'approved': {'Approved Unpublished'},
+            'rejected': {'Rejected Physics'},
+            'published': {'Published Biology'},
+            'all': {'Pending Calc', 'Approved Unpublished',
+                    'Published Biology', 'Rejected Physics'},
+        }
+        for state, expected in cases.items():
+            r = _client(self.mod).get(QUEUE_URL, {'state': state})
+            self.assertEqual(200, r.status_code, state)
+            self.assertEqual(expected, self._titles(r), state)
+
+    def test_invalid_state_400(self):
+        r = _client(self.mod).get(QUEUE_URL, {'state': 'bogus'})
+        self.assertEqual(400, r.status_code)
+
+    def test_search_filters_title(self):
+        r = _client(self.mod).get(
+            QUEUE_URL, {'state': 'all', 'q': 'biology'})
+        self.assertEqual({'Published Biology'}, self._titles(r))
+        r2 = _client(self.mod).get(QUEUE_URL, {'q': 'calc'})
+        self.assertEqual({'Pending Calc'}, self._titles(r2))

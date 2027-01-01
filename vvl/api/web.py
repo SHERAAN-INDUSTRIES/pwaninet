@@ -62,10 +62,19 @@ UPLOAD_SOURCES = frozenset({'library', 'spark_chat'})
 # Values mirror the frontend shelf buckets; anything else — including a
 # missing field — falls back to pipeline/filename heuristics. Stored on
 # ``VvlDocument.kind``; never treated as verified institutional metadata.
+# ``textbook``/``other`` extend the set for the professional upload form's
+# category picker (Books / Textbooks / Past Papers / Lecture Notes /
+# Assignments / Research Papers / Other Academic Materials).
 UPLOAD_KINDS = frozenset({
-    'book', 'past_paper', 'exam', 'cat', 'assignment',
-    'notes', 'research', 'slides', 'paper',
+    'book', 'textbook', 'past_paper', 'exam', 'cat', 'assignment',
+    'notes', 'research', 'slides', 'paper', 'other',
 })
+
+# Optional uploader-supplied descriptive metadata. Persisted on
+# ``VvlDocument.metadata`` (never verified institutional data) and
+# surfaced read-only on document payloads for the details page.
+UPLOAD_AUTHOR_MAX = 200
+UPLOAD_DESCRIPTION_MAX = 2000
 
 
 def _err(code, message, http=status.HTTP_400_BAD_REQUEST):
@@ -240,6 +249,19 @@ def _document_payload(document, user, detail=False):
         'created_at': _iso(document.created_at),
         'updated_at': _iso(document.updated_at),
     }
+    meta = document.metadata or {}
+    author = str(meta.get('author') or '').strip()
+    description = str(meta.get('description') or '').strip()
+    if author:
+        payload['author'] = author[:UPLOAD_AUTHOR_MAX]
+    if description:
+        payload['description'] = description[:UPLOAD_DESCRIPTION_MAX]
+    # Owner identity is only surfaced to principals already trusted with
+    # management-level access — never to plain readers of shared docs.
+    if (_is_owner(user, document) or _is_moderator(user)
+            or access.can_manage_grants(user, document)):
+        payload['owner_username'] = (
+            document.owner.username if document.owner else None)
     if detail:
         payload['versions'] = [
             _version_payload(v, user) for v in readable_versions]
@@ -341,12 +363,19 @@ class VvlUploadView(APIView):
             document = services.create_document(
                 title=title[:512], owner=request.user, visibility='private',
                 kind=kind)
+            author = str(request.data.get('author') or '').strip()
+            description = str(
+                request.data.get('description') or '').strip()
             document.metadata = {
                 **(document.metadata or {}),
                 'source': source,
                 'original_filename': filename[:512],
                 'client_ref': client_ref or None,
                 'conversation_id': conversation_id or None,
+                **({'author': author[:UPLOAD_AUTHOR_MAX]}
+                   if author else {}),
+                **({'description': description[:UPLOAD_DESCRIPTION_MAX]}
+                   if description else {}),
             }
             document.save(update_fields=['metadata', 'updated_at'])
             version = services.create_version(
@@ -407,6 +436,57 @@ class VvlDocumentDetailView(APIView):
                 and not _is_owner(request.user, document):
             return _err('not_found', 'document not found',
                         status.HTTP_404_NOT_FOUND)
+        return Response({'document': _document_payload(
+            document, request.user, detail=True)})
+
+    def patch(self, request, doc_id):
+        """``PATCH /api/vvl/documents/<doc_id>/`` — owner-only descriptive
+        metadata edit (title, kind, author, description). Canonical
+        content and versions are immutable; only document-level fields
+        the uploader supplied or declared are editable."""
+        pk = _parse_doc_id(doc_id)
+        document = _get_document(pk) if pk else None
+        if document is None or not _is_owner(request.user, document):
+            return _err('not_found', 'document not found',
+                        status.HTTP_404_NOT_FOUND)
+        data = request.data if isinstance(request.data, dict) else {}
+        update_fields = []
+
+        if 'title' in data:
+            title = str(data.get('title') or '').strip()
+            if not title or len(title) > 512:
+                return _err('invalid_title',
+                            'title must be 1-512 characters',
+                            status.HTTP_400_BAD_REQUEST)
+            document.title = title
+            update_fields.append('title')
+
+        if 'kind' in data:
+            kind = str(data.get('kind') or '').strip().lower()
+            if kind and kind not in UPLOAD_KINDS:
+                return _err('invalid_kind',
+                            'kind must be one of: ' + ', '.join(
+                                sorted(UPLOAD_KINDS)),
+                            status.HTTP_400_BAD_REQUEST)
+            document.kind = kind
+            update_fields.append('kind')
+
+        meta_updates = {}
+        for field, max_len in (('author', UPLOAD_AUTHOR_MAX),
+                               ('description', UPLOAD_DESCRIPTION_MAX)):
+            if field in data:
+                meta_updates[field] = str(
+                    data.get(field) or '').strip()[:max_len]
+        if meta_updates:
+            document.metadata = {
+                **(document.metadata or {}), **meta_updates}
+            update_fields.append('metadata')
+
+        if not update_fields:
+            return _err('empty_update',
+                        'no editable fields provided',
+                        status.HTTP_400_BAD_REQUEST)
+        document.save(update_fields=update_fields + ['updated_at'])
         return Response({'document': _document_payload(
             document, request.user, detail=True)})
 
@@ -1034,19 +1114,52 @@ class VvlModerationQueueView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    # Lifecycle states the queue can surface. Default (no ``state`` param)
+    # preserves the original pending-review + approved-unpublished view.
+    _QUEUE_STATES = {
+        'pending_review': [VvlDocument.ModerationState.PENDING_REVIEW],
+        'approved': [VvlDocument.ModerationState.APPROVED],
+        'rejected': [VvlDocument.ModerationState.REJECTED],
+        'published': ['__published__'],
+        'all': ['__all__'],
+    }
+
     def get(self, request):
         if not _is_moderator(request.user):
             return _err('forbidden', 'moderator access required',
                         status.HTTP_403_FORBIDDEN)
-        docs = (VvlDocument.objects
-                .filter(moderation_state__in=[
+        state = str(request.query_params.get('state') or '').strip()
+        states = self._QUEUE_STATES.get(state)
+        if state and states is None:
+            return _err('invalid_state',
+                        'state must be one of: pending_review, approved, '
+                        'rejected, published, all',
+                        status.HTTP_400_BAD_REQUEST)
+        query = str(request.query_params.get('q') or '').strip()
+
+        docs = VvlDocument.objects.exclude(
+            status=VvlDocument.LifecycleStatus.DELETED)
+        if states is None:
+            docs = docs.filter(
+                moderation_state__in=[
                     VvlDocument.ModerationState.PENDING_REVIEW,
-                    VvlDocument.ModerationState.APPROVED])
-                .exclude(visibility='public')
-                .exclude(status=VvlDocument.LifecycleStatus.DELETED)
+                    VvlDocument.ModerationState.APPROVED],
+            ).exclude(visibility='public')
+        elif '__all__' in states:
+            pass
+        elif '__published__' in states:
+            docs = docs.filter(visibility='public')
+        else:
+            docs = docs.filter(moderation_state__in=states)
+            if state == 'approved':
+                docs = docs.exclude(visibility='public')
+        if query:
+            docs = docs.filter(title__icontains=query)
+        docs = (docs
                 .select_related('owner', 'current_version')
                 .prefetch_related('versions__original_files',
-                                  'versions__metadata_assertions')
+                                  'versions__metadata_assertions',
+                                  'moderation_records')
                 .order_by('updated_at')[:100])
         out = []
         for doc in docs:

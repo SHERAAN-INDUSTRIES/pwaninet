@@ -471,3 +471,154 @@ class DocumentContextResolutionTests(TestCase):
         resp = orchestrator.run(req)
         self.assertIsNone(req.document_context)
         self.assertEqual(resp.provider, "mock")
+
+
+# ---------------------------------------------------------------------------
+# VVL document resources (doc:vvl.* / docver:vvl.*)
+# ---------------------------------------------------------------------------
+
+class VvlDocumentContextTests(TestCase):
+    """VVL contract resources resolve through vvl.access, never the legacy
+    integer-PK path. Evidence comes from the version's canonical document."""
+
+    def setUp(self):
+        import io
+        from vvl import services
+        from vvl.models import (VvlCanonicalDocument, VvlDocument,
+                                VvlDocumentVersion)
+        self.io = io
+        self.services = services
+        self.VvlCanonicalDocument = VvlCanonicalDocument
+        self.VvlDocument = VvlDocument
+        self.VvlDocumentVersion = VvlDocumentVersion
+
+        self.owner = User.objects.create_user(username='vvl_owner', email='vo@vasto.local')
+        self.student = User.objects.create_user(username='vvl_student', email='vs@vasto.local')
+        self.stranger = User.objects.create_user(username='vvl_stranger', email='vx@vasto.local')
+
+        self.doc, self.ver = self._make_vvl_doc(
+            'Atomic Habits', self.owner, visibility='private')
+
+    def _canonical_json(self, page_count=6):
+        pages, elements = [], []
+        seq = 0
+        for n in range(1, page_count + 1):
+            pages.append({'number': n})
+            for k in range(2):
+                seq += 1
+                elements.append({
+                    'page_number': n,
+                    'reading_order': seq,
+                    'text': f'page {n} atomic habits paragraph {k}',
+                })
+        return {'schema': 'vvl-canonical/1.0', 'pages': pages,
+                'elements': elements}
+
+    def _make_vvl_doc(self, title, owner, visibility='private',
+                      moderation='unreviewed', version_status=None):
+        doc = self.services.create_document(
+            title=title, owner=owner, visibility=visibility)
+        version = self.services.create_version(
+            doc, files=[self.io.BytesIO(b'%PDF-1.4 fake')], created_by=owner)
+        self.VvlCanonicalDocument.objects.create(
+            version=version,
+            canonical_json=self._canonical_json(),
+            canonical_document_hash='sha256:' + '0' * 64)
+        version.status = (version_status or
+                          self.VvlDocumentVersion.Status.READY)
+        version.save(update_fields=['status'])
+        doc.moderation_state = moderation
+        doc.save(update_fields=['moderation_state'])
+        return doc, version
+
+    def _res(self, **overrides):
+        base = {'type': 'document', 'title': 'Doc', 'pageNumber': 3}
+        base.update(overrides)
+        return base
+
+    def test_vvl_document_id_resolves_for_owner(self):
+        from vvl.ids import mint_document_id
+        ctx = DocumentTurnContext.resolve(self.owner, [self._res(
+            document_id=mint_document_id(self.doc.pk), pageNumber=3,
+        )], 'what is on this page?')
+        r = ctx.resolutions[0]
+        self.assertEqual(r.status, 'resolved')
+        self.assertTrue(r.is_vvl)
+        self.assertEqual(r.document_id, mint_document_id(self.doc.pk))
+        self.assertEqual(r.viewer_page, 3)
+        # VVL ids must never enter the legacy integer-PK filter scope.
+        self.assertNotIn(self.doc.pk, ctx.filter_document_ids)
+
+    def test_vvl_private_denies_stranger(self):
+        from vvl.ids import mint_document_id
+        ctx = DocumentTurnContext.resolve(self.stranger, [self._res(
+            document_id=mint_document_id(self.doc.pk), pageNumber=3,
+        )], 'hi')
+        self.assertEqual(ctx.resolutions[0].status, 'inaccessible')
+
+    def test_vvl_public_unapproved_denied_for_everyone(self):
+        from vvl.ids import mint_document_id
+        pub, _ = self._make_vvl_doc(
+            'Public Draft', self.owner, visibility='public',
+            moderation='unreviewed')
+        for user in (self.owner, self.stranger):
+            ctx = DocumentTurnContext.resolve(user, [self._res(
+                document_id=mint_document_id(pub.pk), pageNumber=1,
+            )], 'hi')
+            self.assertEqual(ctx.resolutions[0].status, 'inaccessible')
+
+    def test_vvl_public_approved_resolves_for_stranger(self):
+        from vvl.ids import mint_document_id
+        pub, _ = self._make_vvl_doc(
+            'Public Approved', self.owner, visibility='public',
+            moderation='approved')
+        ctx = DocumentTurnContext.resolve(self.stranger, [self._res(
+            document_id=mint_document_id(pub.pk), pageNumber=2,
+        )], 'hi')
+        self.assertEqual(ctx.resolutions[0].status, 'resolved')
+
+    def test_vvl_non_ready_version_awaits_processing(self):
+        from vvl.ids import mint_document_id
+        doc2, _ = self._make_vvl_doc(
+            'Still Processing', self.owner, visibility='private',
+            version_status=self.VvlDocumentVersion.Status.PROCESSING)
+        ctx = DocumentTurnContext.resolve(self.owner, [self._res(
+            document_id=mint_document_id(doc2.pk), pageNumber=1,
+        )], 'hi')
+        self.assertEqual(ctx.resolutions[0].status, 'awaiting_processing')
+
+    def test_vvl_version_id_pinning(self):
+        from vvl.ids import mint_document_id, mint_version_id
+        doc3, ver3 = self._make_vvl_doc(
+            'Pinned', self.owner, visibility='private')
+        ctx = DocumentTurnContext.resolve(self.owner, [self._res(
+            document_id=mint_document_id(doc3.pk),
+            document_version_id=mint_version_id(ver3.pk),
+            pageNumber=4,
+        )], 'hi')
+        r = ctx.resolutions[0]
+        self.assertEqual(r.status, 'resolved')
+        self.assertEqual(r.document_version_id, ver3.pk)
+
+    def test_vvl_mixed_legacy_and_vvl_ids_conflict(self):
+        from vvl.ids import mint_document_id
+        ctx = DocumentTurnContext.resolve(self.owner, [self._res(
+            document_id=mint_document_id(self.doc.pk),
+            documentShareId=str(uuid.uuid4()),
+            pageNumber=1,
+        )], 'hi')
+        self.assertEqual(ctx.resolutions[0].status, 'identifier_conflict')
+
+    def test_vvl_page_evidence_uses_canonical_text(self):
+        from vvl.ids import mint_document_id
+        ctx = DocumentTurnContext.resolve(self.owner, [self._res(
+            document_id=mint_document_id(self.doc.pk), pageNumber=3,
+        )], 'what is on this page?')
+        chunks = ctx.collect_page_evidence(self.owner, 'what is on this page?')
+        self.assertTrue(chunks)
+        first = chunks[0]
+        self.assertTrue(first.metadata.get('vvl'))
+        self.assertEqual(first.metadata.get('page_number'), 3)
+        self.assertEqual(first.metadata.get('retrieval_origin'),
+                         'active_viewer_page')
+        self.assertIn('page 3 atomic habits', first.snippet)

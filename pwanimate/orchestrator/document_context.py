@@ -213,6 +213,49 @@ def collect_document_identifiers(res: Dict[str, Any]) -> Tuple[List[int], List[u
     return pks, uuids
 
 
+def collect_vvl_identifiers(res: Dict[str, Any]) -> Tuple[List[int], List[int]]:
+    """
+    Collect VVL contract identifiers (``doc:vvl.<pk>`` / ``docver:vvl.<pk>``)
+    from the same alias fields legacy resources use. Returns
+    ``(document_pks, version_pks)`` — empty lists when the resource carries
+    no VVL reference. VVL ids are opaque strings, so they can never collide
+    with the integer-PK / UUID families above.
+    """
+    from vvl.ids import parse_vvl_id
+
+    doc_pks: List[int] = []
+    version_pks: List[int] = []
+
+    def _add(raw: Any):
+        if raw is None:
+            return
+        parsed = parse_vvl_id(str(raw).strip())
+        if parsed is None:
+            return
+        kind, rest = parsed
+        if kind == 'doc':
+            pk = _parse_positive_int(rest)
+            if pk is not None:
+                doc_pks.append(pk)
+        elif kind == 'docver':
+            pk = _parse_positive_int(rest)
+            if pk is not None:
+                version_pks.append(pk)
+
+    for key in (
+        "document_id", "documentId", "id",
+        "vvl_document_id", "vvlDocumentId",
+    ):
+        _add(res.get(key))
+    for key in (
+        "document_version_id", "documentVersionId", "versionId",
+        "vvl_document_version_id", "vvlDocumentVersionId",
+    ):
+        _add(res.get(key))
+
+    return list(dict.fromkeys(doc_pks)), list(dict.fromkeys(version_pks))
+
+
 @dataclass
 class DocumentResourceResolution:
     """Resolution result for a single document-type context resource."""
@@ -231,6 +274,17 @@ class DocumentResourceResolution:
     embeddings_pending: bool = False
     file_type: str = ""
     title: str = ""
+    # VVL branch (doc:vvl.* / docver:vvl.*): the resolved objects are
+    # VvlDocument / VvlDocumentVersion / VvlCanonicalDocument, not legacy
+    # Document rows. ``document_id`` carries the canonical ``doc:vvl.<pk>``
+    # string for diagnostics; it is never added to ``document_ids`` (the
+    # legacy integer-PK retrieval scope).
+    is_vvl: bool = False
+    vvl_version: Any = None
+    vvl_canonical: Any = None
+    vvl_page_count: Optional[int] = None
+    _vvl_page_text: Dict[int, str] = field(default_factory=dict)
+    _vvl_pages_built: bool = False
 
     @property
     def resolved(self) -> bool:
@@ -288,13 +342,202 @@ class DocumentTurnContext:
         for index, res in enumerate(context_resources):
             if not isinstance(res, dict) or not is_document_resource(res):
                 continue
-            resolution = cls._resolve_one(
-                index, res, user, Document, is_user_authorized_for_document, ctx.page_intent
-            )
+            vvl_doc_pks, vvl_version_pks = collect_vvl_identifiers(res)
+            if vvl_doc_pks or vvl_version_pks:
+                legacy_pks, legacy_uuids = collect_document_identifiers(res)
+                if legacy_pks or legacy_uuids:
+                    # A resource naming both identifier families is
+                    # ambiguous — fail closed like a legacy conflict.
+                    resolution = DocumentResourceResolution(
+                        index=index, resource=res,
+                        status="identifier_conflict",
+                        detail="conflicting_document_identifiers")
+                else:
+                    resolution = cls._resolve_vvl_one(
+                        index, res, user,
+                        vvl_doc_pks, vvl_version_pks, ctx.page_intent)
+            else:
+                resolution = cls._resolve_one(
+                    index, res, user, Document,
+                    is_user_authorized_for_document, ctx.page_intent)
             ctx.resolutions.append(resolution)
-            if resolution.resolved and resolution.document_id not in ctx.document_ids:
+            if (resolution.resolved and not resolution.is_vvl
+                    and resolution.document_id not in ctx.document_ids):
                 ctx.document_ids.append(resolution.document_id)
         return ctx
+
+    # -- VVL branch (doc:vvl.* / docver:vvl.*) -------------------------------
+
+    @staticmethod
+    def _resolve_vvl_one(
+        index: int,
+        res: Dict[str, Any],
+        user: Any,
+        doc_pks: List[int],
+        version_pks: List[int],
+        page_intent: Dict[str, Any],
+    ) -> DocumentResourceResolution:
+        """Resolve a VVL contract resource (``doc:vvl.<pk>``).
+
+        Mirrors the legacy lifecycle: identifiers resolve independently,
+        authorization runs through ``vvl.access.can_read`` (owner, active
+        grants, public visibility — never an existence oracle), only READY
+        versions surface, and public documents additionally require the
+        approved-moderation gate used by ``iter_retrievable_versions``.
+        Evidence is the version's latest canonical document — deterministic
+        page text, no embedding dependency.
+        """
+        from vvl import access as vvl_access
+        from vvl.ids import mint_document_id
+        from vvl.models import (VvlCanonicalDocument, VvlDocument,
+                                VvlDocumentVersion)
+
+        out = DocumentResourceResolution(index=index, resource=res)
+        out.is_vvl = True
+        out.title = str(res.get("title") or "")[:300]
+        out.file_type = str(
+            res.get("fileType") or res.get("file_type") or res.get("extension") or ""
+        ).lower().lstrip(".")
+
+        if len(set(doc_pks)) > 1:
+            out.status = "identifier_conflict"
+            out.detail = "conflicting_document_identifiers"
+            return out
+
+        document = None
+        if doc_pks:
+            document = (VvlDocument.objects
+                        .exclude(status=VvlDocument.LifecycleStatus.DELETED)
+                        .filter(pk=doc_pks[0]).first())
+        version = None
+        if version_pks:
+            version = (VvlDocumentVersion.objects
+                       .exclude(status__in=[
+                           VvlDocumentVersion.Status.DELETED,
+                           VvlDocumentVersion.Status.REVOKED])
+                       .filter(pk=version_pks[0]).first())
+            if version is not None and document is not None \
+                    and version.document_id != document.pk:
+                # Version belongs to a different document — conflict.
+                out.status = "identifier_conflict"
+                out.detail = "conflicting_document_identifiers"
+                return out
+            if document is None:
+                document = version.document
+        if version is None and document is not None:
+            version = (document.versions
+                       .exclude(status__in=[
+                           VvlDocumentVersion.Status.DELETED,
+                           VvlDocumentVersion.Status.REVOKED])
+                       .order_by('-version_number').first())
+        if document is None or version is None:
+            out.status = "inaccessible"
+            out.detail = "not_found_or_unauthorized"
+            return out
+
+        out.document = document
+        out.document_id = mint_document_id(document.pk)
+        out.vvl_version = version
+        out.document_version_id = version.pk
+        out.share_id = str(document.share_ref) if document.share_ref else None
+
+        try:
+            decision = vvl_access.can_read(user, document, version)
+            authorized = bool(getattr(decision, 'allowed', decision))
+        except Exception:
+            authorized = False
+        if not authorized:
+            out.status = "inaccessible"
+            out.detail = "not_found_or_unauthorized"
+            return out
+
+        # Retrieval policy mirrors iter_retrievable_versions: only READY
+        # versions surface, and public documents require approval — an
+        # unreviewed public upload must not leak into Spark context.
+        if version.status != VvlDocumentVersion.Status.READY:
+            out.status = "awaiting_processing"
+            out.detail = f"document_status_{version.status or 'unknown'}"
+            return out
+        if (document.visibility == 'public'
+                and document.moderation_state
+                != VvlDocument.ModerationState.APPROVED):
+            out.status = "inaccessible"
+            out.detail = "not_found_or_unauthorized"
+            return out
+
+        canonical = (VvlCanonicalDocument.objects
+                     .filter(version=version)
+                     .order_by('-created_at').first())
+        if canonical is None:
+            out.status = "unindexed"
+            out.detail = "no_canonical_document"
+            return out
+        out.vvl_canonical = canonical
+        out.vvl_page_count = DocumentTurnContext._vvl_page_count(canonical)
+
+        page_raw = (
+            res.get("pageNumber") or res.get("page_number") or res.get("page")
+        )
+        viewer_page = _parse_positive_int(page_raw)
+        out.viewer_page = viewer_page
+
+        explicit = list(page_intent.get("explicit_pages") or [])
+        targets: List[int] = []
+        if viewer_page is not None:
+            targets.append(viewer_page)
+        for page in explicit:
+            if page not in targets:
+                targets.append(page)
+        out.target_pages = targets[:MAX_TARGET_PAGES_PER_DOC]
+        out.document_wide = bool(page_intent.get("document_wide"))
+
+        if (viewer_page is not None and out.vvl_page_count
+                and viewer_page > out.vvl_page_count):
+            out.detail = "page_out_of_bounds"
+
+        out.status = "resolved"
+        return out
+
+    @staticmethod
+    def _vvl_page_count(canonical) -> Optional[int]:
+        try:
+            pages = (canonical.canonical_json or {}).get('pages') or []
+            numbers = [int(p.get('number')) for p in pages
+                       if isinstance(p, dict) and p.get('number')]
+            return max(numbers) if numbers else None
+        except Exception:
+            return None
+
+    @staticmethod
+    def _vvl_page_text_map(canonical) -> Dict[int, str]:
+        """page_number → joined element text, in reading order."""
+        try:
+            doc = canonical.canonical_json or {}
+        except Exception:
+            return {}
+        by_page: Dict[int, List[Any]] = {}
+        for el in doc.get('elements') or []:
+            if not isinstance(el, dict):
+                continue
+            page = el.get('page_number')
+            text = str(el.get('text') or '').strip()
+            if not isinstance(page, int) or page < 1 or not text:
+                continue
+            by_page.setdefault(page, []).append(el)
+        out: Dict[int, str] = {}
+        for page, elements in by_page.items():
+            elements.sort(key=lambda e: e.get('reading_order') or 0)
+            out[page] = '\n'.join(
+                str(e.get('text') or '').strip()
+                for e in elements if str(e.get('text') or '').strip())
+        return out
+
+    def _vvl_page_text(self, resolution) -> Dict[int, str]:
+        if not resolution._vvl_pages_built:
+            resolution._vvl_page_text = self._vvl_page_text_map(
+                resolution.vvl_canonical)
+            resolution._vvl_pages_built = True
+        return resolution._vvl_page_text
 
     @staticmethod
     def _resolve_one(
@@ -515,7 +758,8 @@ class DocumentTurnContext:
             return chosen
 
         for resolution in self.resolutions:
-            if not resolution.resolved or not resolution.share_id:
+            if (not resolution.resolved or not resolution.share_id
+                    or resolution.is_vvl):
                 continue
             doc = resolution.document
             share_id = resolution.share_id
@@ -595,8 +839,145 @@ class DocumentTurnContext:
                         except Exception as exc:
                             logger.debug("Neighbor page retrieval failed for doc %s p%s: %s", resolution.document_id, neighbor, exc)
 
+        # VVL resolutions: deterministic canonical page text — no embedding
+        # dependency, same page-intent priorities as the legacy path.
+        for resolution in self.resolutions:
+            if not resolution.resolved or not resolution.is_vvl:
+                continue
+            self._collect_vvl_evidence(
+                resolution, ordered, seen_chunk_ids,
+                document_wide=document_wide, page_scoped=page_scoped,
+                query_terms=query_terms, neighbor_radius=neighbor_radius,
+                per_page_cap=per_page_cap, total_budget=total_budget,
+            )
+
         self._page_chunks = ordered
         return list(ordered)
+
+    def _collect_vvl_evidence(
+        self,
+        resolution: DocumentResourceResolution,
+        ordered: List[Any],
+        seen_chunk_ids: set,
+        *,
+        document_wide: bool,
+        page_scoped: bool,
+        query_terms: set,
+        neighbor_radius: int,
+        per_page_cap: int,
+        total_budget: int,
+    ) -> None:
+        """Append page-scoped RetrievalResult evidence for a resolved VVL
+        document. Text comes from the canonical document's elements — the
+        same authorized content the reader displays."""
+        from pwanimate.retrieval.types import RetrievalResult, SourceType
+
+        page_text = self._vvl_page_text(resolution)
+        doc_ref = str(resolution.document_id or '')
+        title = resolution.title or (
+            resolution.document.title if resolution.document else 'Document')
+        chars_used = sum(len(getattr(r, 'snippet', '') or '') for r in ordered)
+
+        def _emit(page: Optional[int], text: str, origin: str,
+                  active_page: Optional[int]) -> bool:
+            nonlocal chars_used
+            text = (text or '').strip()
+            if not text:
+                return False
+            if chars_used + len(text) > total_budget:
+                self._page_chunks_partial = True
+                return False
+            chunk_id = f'{doc_ref}:p{page}' if page else f'{doc_ref}:overview'
+            if chunk_id in seen_chunk_ids:
+                return True
+            seen_chunk_ids.add(chunk_id)
+            meta = {
+                'document_id': doc_ref,
+                'vvl_document_version_id': (
+                    resolution.document_version_id),
+                'page_number': page,
+                'retrieval_origin': origin,
+                'vvl': True,
+            }
+            if active_page is not None:
+                meta['active_viewer_page'] = active_page
+            ordered.append(RetrievalResult(
+                source=SourceType.DOCUMENT,
+                object_id=chunk_id,
+                title=title,
+                snippet=text,
+                score=1.0,
+                url='',
+                citation=(f'{title}' + (f', page {page}' if page else '')),
+                metadata=meta,
+            ))
+            chars_used += len(text)
+            return True
+
+        def _page_snippet(page: int) -> str:
+            text = page_text.get(page) or ''
+            if len(text) <= 6000:
+                return text
+            # Bound oversized pages: prefer query-relevant windows.
+            terms = [t for t in query_terms if t]
+            best_start, best_score = 0, -1
+            window = 6000
+            for start in range(0, max(1, len(text) - window + 1), 1200):
+                seg = text[start:start + window].lower()
+                score = sum(1 for t in terms if t in seg)
+                if score > best_score:
+                    best_score, best_start = score, start
+            return text[best_start:best_start + window]
+
+        viewer_page = resolution.viewer_page
+        targets = [p for p in resolution.target_pages if p]
+
+        if document_wide:
+            overview = str(
+                getattr(resolution.vvl_canonical, 'search_vector', '') or '')
+            if not overview.strip():
+                overview = '\n'.join(
+                    page_text[p] for p in sorted(page_text)[:6])
+            _emit(None, overview[:6000], 'document_overview', viewer_page)
+            extra = []
+            if viewer_page is not None:
+                extra.append(viewer_page)
+            extra.extend(p for p in targets if p not in extra)
+            for page in extra:
+                _emit(page, _page_snippet(page),
+                      'active_viewer_page' if page == viewer_page
+                      else 'explicit_page',
+                      viewer_page or page)
+            return
+
+        primary_page = (viewer_page if viewer_page is not None
+                        else (targets[0] if targets else None))
+        emitted_primary = False
+        if primary_page is not None:
+            emitted_primary = _emit(
+                primary_page, _page_snippet(primary_page),
+                'active_viewer_page' if primary_page == viewer_page
+                else 'explicit_page',
+                viewer_page or primary_page)
+        for page in targets:
+            if page == primary_page:
+                continue
+            _emit(page, _page_snippet(page), 'explicit_page', viewer_page)
+        if page_scoped and primary_page is not None and neighbor_radius > 0:
+            for delta in range(1, neighbor_radius + 1):
+                for neighbor in (primary_page - delta,
+                                 primary_page + delta):
+                    if (neighbor < 1 or neighbor in targets
+                            or neighbor == primary_page
+                            or neighbor not in page_text):
+                        continue
+                    _emit(neighbor, _page_snippet(neighbor)[:2000],
+                          'neighbor_page', viewer_page)
+        if not emitted_primary and primary_page is None and page_text:
+            # No page intent at all — give the model the document opening.
+            first = min(page_text)
+            _emit(first, _page_snippet(first)[:3000],
+                  'document_opening', viewer_page)
 
     @property
     def page_chunks_partial(self) -> bool:

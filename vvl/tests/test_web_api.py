@@ -380,6 +380,75 @@ class UploadWorkflowTest(TestCase):
         self.assertEqual('conv-123', doc.metadata['conversation_id'])
         self.assertEqual('private', doc.visibility)
 
+    def test_author_description_kind_round_trip(self):
+        r = self.client.post(
+            UPLOAD_URL,
+            {'file': io.BytesIO(PDF_BYTES), 'kind': 'textbook',
+             'title': 'Linear Algebra', 'author': 'Gilbert Strang',
+             'description': 'A textbook on linear algebra.'},
+            format='multipart')
+        self.assertEqual(201, r.status_code, r.content)
+        doc = VvlDocument.objects.get()
+        self.assertEqual('textbook', doc.kind)
+        self.assertEqual('Gilbert Strang', doc.metadata['author'])
+        self.assertEqual('A textbook on linear algebra.',
+                         doc.metadata['description'])
+        payload = r.json()['document']
+        self.assertEqual('Gilbert Strang', payload['author'])
+        self.assertEqual('A textbook on linear algebra.',
+                         payload['description'])
+        listed = self.client.get(DOCS_URL).json()['documents'][0]
+        self.assertEqual('textbook', listed['kind'])
+
+    def test_upload_metadata_fields_truncated(self):
+        r = self.client.post(
+            UPLOAD_URL,
+            {'file': io.BytesIO(PDF_BYTES),
+             'author': 'x' * 500, 'description': 'y' * 5000},
+            format='multipart')
+        self.assertEqual(201, r.status_code, r.content)
+        doc = VvlDocument.objects.get()
+        self.assertEqual(200, len(doc.metadata['author']))
+        self.assertEqual(2000, len(doc.metadata['description']))
+
+    def test_other_kind_accepted(self):
+        r = self.client.post(
+            UPLOAD_URL,
+            {'file': io.BytesIO(PDF_BYTES), 'kind': 'other'},
+            format='multipart')
+        self.assertEqual(201, r.status_code, r.content)
+        self.assertEqual('other', VvlDocument.objects.get().kind)
+
+    def test_owner_metadata_patch(self):
+        self._upload()
+        doc = VvlDocument.objects.get()
+        url = f'{DOCS_URL}doc:vvl.{doc.pk}/'
+        r = self.client.patch(url, {
+            'title': 'Retitled', 'kind': 'notes',
+            'author': 'A. Author', 'description': 'Edited description',
+        }, format='json')
+        self.assertEqual(200, r.status_code, r.content)
+        doc.refresh_from_db()
+        self.assertEqual('Retitled', doc.title)
+        self.assertEqual('notes', doc.kind)
+        self.assertEqual('A. Author', doc.metadata['author'])
+        self.assertEqual('Edited description', doc.metadata['description'])
+        payload = r.json()['document']
+        self.assertEqual('Retitled', payload['title'])
+        self.assertEqual('A. Author', payload['author'])
+
+    def test_metadata_patch_denies_non_owner_and_bad_kind(self):
+        self._upload()
+        doc = VvlDocument.objects.get()
+        url = f'{DOCS_URL}doc:vvl.{doc.pk}/'
+        other = User.objects.create_user(username='patch-other')
+        r = _client(other).patch(url, {'title': 'X'}, format='json')
+        self.assertEqual(404, r.status_code)
+        r2 = self.client.patch(url, {'kind': 'bogus'}, format='json')
+        self.assertEqual(400, r2.status_code)
+        r3 = self.client.patch(url, {'title': '   '}, format='json')
+        self.assertEqual(400, r3.status_code)
+
     def test_list_and_detail(self):
         self._upload()
         other = User.objects.create_user(username='up-other')
